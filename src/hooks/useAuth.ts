@@ -11,11 +11,30 @@ export function useAuth() {
 
   const checkAdmin = useCallback(async (userId: string) => {
     try {
-      const { data } = await supabase.rpc("has_role", {
+      const rpcPromise = supabase.rpc("has_role", {
         _user_id: userId,
         _role: "admin",
       });
-      return !!data;
+
+      const timeoutPromise = new Promise<null>((resolve) =>
+        setTimeout(() => resolve(null), 4000)
+      );
+
+      const result = await Promise.race([rpcPromise, timeoutPromise]);
+
+      if (result === null) {
+        const { data, error } = await supabase
+          .from("user_roles")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("role", "admin")
+          .maybeSingle();
+
+        if (error) return false;
+        return !!data;
+      }
+
+      return !!result.data;
     } catch {
       return false;
     }
@@ -24,47 +43,50 @@ export function useAuth() {
   useEffect(() => {
     let mounted = true;
 
-    // Get initial session first, then set up listener
-    supabase.auth.getSession().then(async ({ data: { session: s } }) => {
+    const globalTimeout = setTimeout(() => {
       if (!mounted) return;
+      setLoading(false);
+      setAdminChecked(true);
+    }, 7000);
+
+    const resolveAuthState = async (s: Session | null) => {
+      if (!mounted) return;
+
       setSession(s);
       setUser(s?.user ?? null);
 
       if (s?.user) {
         const admin = await checkAdmin(s.user.id);
-        if (mounted) {
-          setIsAdmin(admin);
-          setAdminChecked(true);
-        }
+        if (!mounted) return;
+        setIsAdmin(admin);
       } else {
-        setAdminChecked(true);
+        setIsAdmin(false);
       }
-      if (mounted) setLoading(false);
-    });
+
+      setAdminChecked(true);
+      setLoading(false);
+      clearTimeout(globalTimeout);
+    };
+
+    supabase.auth
+      .getSession()
+      .then(({ data: { session: initialSession } }) => resolveAuthState(initialSession))
+      .catch(() => {
+        if (!mounted) return;
+        setLoading(false);
+        setAdminChecked(true);
+        clearTimeout(globalTimeout);
+      });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, newSession) => {
-        if (!mounted) return;
-        setSession(newSession);
-        setUser(newSession?.user ?? null);
-
-        if (newSession?.user) {
-          const admin = await checkAdmin(newSession.user.id);
-          if (mounted) {
-            setIsAdmin(admin);
-            setAdminChecked(true);
-            setLoading(false);
-          }
-        } else {
-          setIsAdmin(false);
-          setAdminChecked(true);
-          if (mounted) setLoading(false);
-        }
+        await resolveAuthState(newSession);
       }
     );
 
     return () => {
       mounted = false;
+      clearTimeout(globalTimeout);
       subscription.unsubscribe();
     };
   }, [checkAdmin]);
