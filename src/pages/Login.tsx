@@ -67,7 +67,7 @@ export default function Login() {
       <div className="flex flex-1 flex-col items-center px-6 pb-8">
         <div className="w-full max-w-sm -mt-8 relative">
           <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-foreground mb-2">Welcome Back</h1>
+            <h1 className="text-3xl font-bold text-foreground mb-2">Bem-vindo de Volta</h1>
             <p className="text-sm text-muted-foreground">
               Faça login no seu painel de administração
             </p>
@@ -76,7 +76,7 @@ export default function Login() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="space-y-2">
               <Label htmlFor="email" className="text-sm font-medium text-foreground">
-                Email Address
+                Endereço de Email
               </Label>
               <div className="relative">
                 <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -85,7 +85,7 @@ export default function Login() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="doctor@institution.com"
+                  placeholder="seu@email.com"
                   required
                   className="h-12 rounded-xl border-border/50 bg-card/50 pl-11 text-sm placeholder:text-muted-foreground/50 focus:border-primary focus:ring-primary"
                 />
@@ -95,14 +95,14 @@ export default function Login() {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password" className="text-sm font-medium text-foreground">
-                  Password
+                  Senha
                 </Label>
                 <button
                   type="button"
                   className="text-xs font-medium text-primary hover:underline"
                   onClick={() => toast.info("Funcionalidade em desenvolvimento.")}
                 >
-                  Forgot password?
+                  Esqueceu a senha?
                 </button>
               </div>
               <div className="relative">
@@ -124,7 +124,7 @@ export default function Login() {
               disabled={loading}
               className="w-full h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold shadow-lg shadow-primary/25"
             >
-              {loading ? "Entrando..." : "Login to Dashboard"}
+              {loading ? "Entrando..." : "Entrar no Painel"}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </form>
@@ -165,7 +165,7 @@ export default function Login() {
       {/* Footer */}
       <div className="border-t border-border/20 py-4 text-center">
         <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50">
-          Posologia Medical Aggregator © {new Date().getFullYear()}
+          Posologia Agregador Médico © {new Date().getFullYear()}
         </p>
       </div>
     </div>
