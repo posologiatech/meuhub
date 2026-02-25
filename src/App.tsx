@@ -1,8 +1,11 @@
+import { useEffect } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useSiteSettings } from "@/hooks/useServices";
+import { applyThemeToDOM } from "@/components/admin/ThemeEditorSection";
 import Index from "./pages/Index";
 import Login from "./pages/Login";
 import Admin from "./pages/Admin";
@@ -11,9 +14,20 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
+function ThemeApplier() {
+  const { data: settings } = useSiteSettings();
+  useEffect(() => {
+    if (settings?.theme) {
+      applyThemeToDOM(settings.theme);
+    }
+  }, [settings]);
+  return null;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
+      <ThemeApplier />
       <Toaster />
       <Sonner />
       <BrowserRouter>
