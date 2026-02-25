@@ -23,7 +23,6 @@ export function useAuth() {
   useEffect(() => {
     let mounted = true;
 
-    // Set up listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, newSession) => {
         if (!mounted) return;
@@ -43,7 +42,6 @@ export function useAuth() {
       }
     );
 
-    // Then get initial session
     supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
       if (!mounted) return;
       setSession(initialSession);
@@ -67,14 +65,18 @@ export function useAuth() {
   }, [checkAdmin]);
 
   const signIn = async (email: string, password: string) => {
-    const { error, data } = await supabase.auth.signInWithPassword({ email, password });
-    if (!error && data.user) {
+    try {
+      const { error, data } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) return { error, isAdmin: false };
+
       const admin = await checkAdmin(data.user.id);
       setIsAdmin(admin);
       setUser(data.user);
       setSession(data.session);
+      return { error: null, isAdmin: admin };
+    } catch (err: any) {
+      return { error: err, isAdmin: false };
     }
-    return { error, isAdmin: !error ? await checkAdmin(data.user?.id ?? "") : false };
   };
 
   const signOut = async () => {
