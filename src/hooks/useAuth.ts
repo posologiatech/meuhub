@@ -66,16 +66,10 @@ export function useAuth() {
 
   const signIn = async (email: string, password: string) => {
     try {
-      const { error, data } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) return { error, isAdmin: false };
-
-      const admin = await checkAdmin(data.user.id);
-      setIsAdmin(admin);
-      setUser(data.user);
-      setSession(data.session);
-      return { error: null, isAdmin: admin };
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      return { error };
     } catch (err: any) {
-      return { error: err, isAdmin: false };
+      return { error: err };
     }
   };
 

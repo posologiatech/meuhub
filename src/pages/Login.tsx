@@ -18,11 +18,9 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     try {
-      const { error, isAdmin } = await signIn(email, password);
+      const { error } = await signIn(email, password);
       if (error) {
         toast.error("Email ou senha incorretos.");
-      } else if (!isAdmin) {
-        toast.error("Você não tem permissão de administrador.");
       } else {
         navigate("/admin");
       }
