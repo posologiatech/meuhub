@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { ExternalLink } from "lucide-react";
 import { getIcon } from "@/lib/icons";
 import type { Service } from "@/hooks/useServices";
+import { trackClick } from "@/hooks/useServiceMetrics";
 
 interface ServiceCardProps {
   service: Service;
@@ -11,11 +12,16 @@ interface ServiceCardProps {
 export function ServiceCard({ service, index }: ServiceCardProps) {
   const Icon = getIcon(service.icon || "Globe");
 
+  const handleClick = () => {
+    trackClick(service.id);
+  };
+
   return (
     <motion.a
       href={service.url}
       target="_blank"
       rel="noopener noreferrer"
+      onClick={handleClick}
       initial={{ opacity: 0, y: 20 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
