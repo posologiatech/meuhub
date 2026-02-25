@@ -1,57 +1,68 @@
 
 
-# Automação de Envio de Métricas via Cron Job
+# Gerenciamento de API Keys de IA no Painel Admin
 
-## Problema Atual
-As Edge Functions `send-metrics-to-hub` existem nos projetos externos, mas precisam ser chamadas manualmente. Não há agendamento automático.
+## Resumo
+Adicionar uma nova aba "API Keys" no painel administrativo para configurar chaves de provedores de IA externos (Groq, OpenAI, Anthropic, OpenRouter, Google AI). O sistema de IA priorizara essas chaves e so usara o Lovable AI como fallback.
 
-## Solução
-Criar um **prompt template atualizado** que inclua a configuração de um cron job (`pg_cron` + `pg_net`) em cada projeto externo, para chamar a Edge Function automaticamente em um intervalo definido.
+## O que sera feito
 
-Além disso, adicionar no painel Admin do Hub uma indicação visual de **quando cada serviço enviou métricas pela última vez**.
+### 1. Nova aba "API Keys" no Admin
+- Adicionar uma 6a aba no `TabsList` chamada "API Keys"
+- Criar o componente `src/components/admin/ApiKeysSection.tsx`
+- Interface visual similar a imagem de referencia: cards para cada provedor com campo de input mascarado, botoes Editar/Salvar/Excluir
 
-## O que será feito
-
-### 1. Template de Prompt Atualizado (para colar nos projetos externos)
-O template incluirá instruções para:
-- Habilitar as extensões `pg_cron` e `pg_net`
-- Criar um cron job que chama `send-metrics-to-hub` a cada **24 horas** (configurável)
-- Usar o `SUPABASE_URL` e `anon key` do próprio projeto para invocar a função
-
-### 2. Indicador "Última atualização" no Hub
-No painel de Analytics (`AnalyticsSection.tsx`), mostrar para cada serviço a data/hora do último registro em `service_metrics`, para que você saiba se os dados estão chegando.
-
-## Detalhes Técnicos
-
-### Cron Job (executado em cada projeto externo via SQL)
-```sql
--- Habilitar extensões
-create extension if not exists pg_cron;
-create extension if not exists pg_net;
-
--- Agendar envio diário às 03:00 UTC
-select cron.schedule(
-  'send-metrics-daily',
-  '0 3 * * *',
-  $$
-  select net.http_post(
-    url := '<PROJECT_URL>/functions/v1/send-metrics-to-hub',
-    headers := '{"Content-Type":"application/json","Authorization":"Bearer <ANON_KEY>"}'::jsonb,
-    body := '{}'::jsonb
-  ) as request_id;
-  $$
-);
+### 2. Armazenamento das chaves
+- Usar a tabela `site_settings` existente com uma nova key `ai_api_keys`
+- O valor sera um objeto JSONB com a estrutura:
+```text
+{
+  "groq": { "key": "gsk_xxx", "enabled": true },
+  "openai": { "key": "sk-xxx", "enabled": true },
+  "anthropic": { "key": "sk-ant-xxx", "enabled": true },
+  "openrouter": { "key": "sk-or-xxx", "enabled": true },
+  "google": { "key": "AIza-xxx", "enabled": true }
+}
 ```
+- As chaves ficam protegidas pelo RLS (somente admins podem ler/editar `site_settings`)
 
-### Alteração no AnalyticsSection.tsx
-- Buscar o campo `metric_date` mais recente de `service_metrics` por `service_id`
-- Exibir um badge com "Última atualização: há X horas" ao lado de cada serviço
+### 3. Logica de fallback no Edge Function `ai-assistant`
+Atualizar a Edge Function para:
+1. Buscar as API keys configuradas na tabela `site_settings`
+2. Tentar chamar o provedor externo que tiver chave configurada (na ordem de prioridade: Groq > OpenAI > Google > Anthropic > OpenRouter)
+3. Se a chamada falhar (erro, timeout), fazer fallback automatico para o Lovable AI Gateway
+4. Retornar a resposta normalmente, independente da fonte
+
+### 4. Mapeamento de provedores
+
+| Provedor   | URL da API                                          | Modelo padrao                |
+|------------|-----------------------------------------------------|------------------------------|
+| Groq       | https://api.groq.com/openai/v1/chat/completions    | llama-3.3-70b-versatile      |
+| OpenAI     | https://api.openai.com/v1/chat/completions          | gpt-4o-mini                  |
+| Google     | https://generativelanguage.googleapis.com/v1beta/   | gemini-2.0-flash             |
+| Anthropic  | https://api.anthropic.com/v1/messages               | claude-3-5-haiku-20241022    |
+| OpenRouter | https://openrouter.ai/api/v1/chat/completions       | auto                         |
+
+### 5. Componente ApiKeysSection - Funcionalidades
+- Lista de provedores com icone de chave
+- Campo de input mascarado (mostra apenas prefixo + ultimos 4 caracteres)
+- Botao para revelar/ocultar a chave completa
+- Botao Editar para alterar a chave
+- Botao Excluir (icone lixeira) para remover a chave
+- Link "Adquira sua chave de API" apontando para o site de cada provedor
+- Indicador visual de status (configurado/nao configurado)
 
 ## Arquivos a criar/modificar
-- `src/components/admin/AnalyticsSection.tsx` — adicionar indicador de última atualização
-- Template de prompt será fornecido como texto para copiar e colar nos outros projetos
 
-## Frequência recomendada
-- **Diário (1x/dia)** — suficiente para métricas como usuários, receita, MRR
-- Se precisar de dados mais frequentes (ex: requests de IA em tempo real), pode mudar para a cada hora: `'0 * * * *'`
+| Arquivo | Acao |
+|---------|------|
+| `src/components/admin/ApiKeysSection.tsx` | Criar - componente da aba API Keys |
+| `src/pages/Admin.tsx` | Modificar - adicionar 6a aba "API Keys" |
+| `supabase/functions/ai-assistant/index.ts` | Modificar - logica de fallback com provedores externos |
+
+## Seguranca
+- As chaves sao armazenadas na tabela `site_settings` protegida por RLS (somente admins)
+- A Edge Function acessa as chaves via `service_role` key do Supabase (server-side)
+- As chaves nunca sao expostas no frontend alem do painel admin
+- O campo de input mascara a chave por padrao
 
