@@ -18,13 +18,19 @@ export default function Login() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error } = await signIn(email, password);
+    const { error, isAdmin } = await signIn(email, password);
     setLoading(false);
 
     if (error) {
       toast({
         title: "Erro ao entrar",
         description: "Email ou senha incorretos.",
+        variant: "destructive",
+      });
+    } else if (!isAdmin) {
+      toast({
+        title: "Acesso negado",
+        description: "Você não tem permissão de administrador.",
         variant: "destructive",
       });
     } else {
