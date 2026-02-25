@@ -17,6 +17,8 @@ export interface Service {
   category_id: string | null;
   display_order: number;
   is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface SiteSetting {
@@ -38,15 +40,15 @@ export function useCategories() {
   });
 }
 
-export function useServices() {
+export function useServices(includeInactive = false) {
   return useQuery({
-    queryKey: ["services"],
+    queryKey: ["services", includeInactive],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("services")
-        .select("*")
-        .eq("is_active", true)
-        .order("display_order");
+      let query = supabase.from("services").select("*").order("display_order");
+      if (!includeInactive) {
+        query = query.eq("is_active", true);
+      }
+      const { data, error } = await query;
       if (error) throw error;
       return data as Service[];
     },
