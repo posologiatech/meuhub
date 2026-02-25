@@ -9,14 +9,14 @@ export function Header() {
   const { user, isAdmin, signOut } = useAuth();
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-lg">
+    <header className="sticky top-0 z-50 border-b border-border/30 bg-background/60 backdrop-blur-xl">
       <div className="container mx-auto flex h-16 items-center justify-between px-4 lg:px-8">
-        <Link to="/" className="flex items-center gap-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-sm">
+        <Link to="/" className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs">
             SA
           </div>
-          <span className="text-lg font-semibold tracking-tight text-foreground">
-            Prof. Sérgio Araújo
+          <span className="text-sm font-semibold tracking-tight text-foreground">
+            Posologia
           </span>
         </Link>
 
@@ -29,7 +29,7 @@ export function Header() {
           </a>
           {user && isAdmin ? (
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="outline" size="sm" className="border-border/50" asChild>
                 <Link to="/admin">
                   <LayoutDashboard className="mr-1.5 h-4 w-4" />
                   Painel
@@ -40,10 +40,9 @@ export function Header() {
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" asChild>
+            <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
               <Link to="/login">
-                <LogIn className="mr-1.5 h-4 w-4" />
-                Admin
+                Entrar
               </Link>
             </Button>
           )}
@@ -58,7 +57,7 @@ export function Header() {
       </div>
 
       {mobileOpen && (
-        <div className="border-t border-border bg-background p-4 md:hidden">
+        <div className="border-t border-border/30 bg-background/95 backdrop-blur-xl p-4 md:hidden">
           <nav className="flex flex-col gap-3">
             <a
               href="#servicos"
@@ -88,10 +87,9 @@ export function Header() {
                 </Button>
               </>
             ) : (
-              <Button variant="outline" size="sm" asChild>
+              <Button size="sm" className="bg-primary text-primary-foreground" asChild>
                 <Link to="/login" onClick={() => setMobileOpen(false)}>
-                  <LogIn className="mr-1.5 h-4 w-4" />
-                  Admin
+                  Entrar
                 </Link>
               </Button>
             )}
