@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ export default function ChangePassword() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState(false);
   const { user, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -37,28 +38,36 @@ export default function ChangePassword() {
 
     setLoading(true);
 
-    // Verify current password by re-signing in
-    const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: user!.email!,
-      password: currentPassword,
-    });
+    try {
+      // Verify current password
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: user!.email!,
+        password: currentPassword,
+      });
 
-    if (signInError) {
+      if (signInError) {
+        setLoading(false);
+        toast({ title: "Erro", description: "Senha atual incorreta.", variant: "destructive" });
+        return;
+      }
+
+      // Update password
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+
       setLoading(false);
-      toast({ title: "Erro", description: "Senha atual incorreta.", variant: "destructive" });
-      return;
-    }
 
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setLoading(false);
-
-    if (error) {
-      toast({ title: "Erro", description: error.message, variant: "destructive" });
-    } else {
-      toast({ title: "Sucesso", description: "Senha alterada com sucesso!" });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      if (error) {
+        toast({ title: "Erro", description: error.message, variant: "destructive" });
+      } else {
+        setSuccess(true);
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        toast({ title: "Sucesso", description: "Senha alterada com sucesso!" });
+      }
+    } catch (err) {
+      setLoading(false);
+      toast({ title: "Erro", description: "Ocorreu um erro inesperado.", variant: "destructive" });
     }
   };
 
@@ -82,43 +91,52 @@ export default function ChangePassword() {
           <p className="mt-1 text-sm text-muted-foreground">{user?.email}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border bg-card p-6">
-          <div className="space-y-2">
-            <Label htmlFor="current">Senha atual</Label>
-            <Input
-              id="current"
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-            />
+        {success ? (
+          <div className="rounded-xl border border-border bg-card p-8 text-center">
+            <CheckCircle className="mx-auto mb-4 h-12 w-12 text-accent" />
+            <h2 className="mb-2 text-lg font-semibold text-card-foreground">Senha alterada!</h2>
+            <p className="mb-6 text-sm text-muted-foreground">Sua senha foi atualizada com sucesso.</p>
+            <Button onClick={() => navigate("/admin")}>Voltar ao Painel</Button>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="new">Nova senha</Label>
-            <Input
-              id="new"
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              minLength={6}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirm">Confirmar nova senha</Label>
-            <Input
-              id="confirm"
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              minLength={6}
-            />
-          </div>
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? "Alterando..." : "Alterar Senha"}
-          </Button>
-        </form>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-border bg-card p-6">
+            <div className="space-y-2">
+              <Label htmlFor="current">Senha atual</Label>
+              <Input
+                id="current"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="new">Nova senha</Label>
+              <Input
+                id="new"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm">Confirmar nova senha</Label>
+              <Input
+                id="confirm"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                minLength={6}
+              />
+            </div>
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? "Alterando..." : "Alterar Senha"}
+            </Button>
+          </form>
+        )}
       </div>
     </div>
   );
