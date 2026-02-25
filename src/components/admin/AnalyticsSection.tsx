@@ -11,7 +11,10 @@ import {
   DollarSign,
   ChevronDown,
   ChevronUp,
+  Clock,
 } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
+import { ptBR } from "date-fns/locale";
 import {
   BarChart,
   Bar,
@@ -308,6 +311,17 @@ export function AnalyticsSection({ services, categories }: AnalyticsSectionProps
                     {!svc.is_active && (
                       <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
                         Inativo
+                      </span>
+                    )}
+                    {m ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2 py-0.5 text-xs text-accent">
+                        <Clock className="h-3 w-3" />
+                        {formatDistanceToNow(new Date(m.metric_date), { addSuffix: true, locale: ptBR })}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3" />
+                        Sem dados
                       </span>
                     )}
                   </div>
