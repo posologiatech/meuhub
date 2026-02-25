@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
-import { LayoutDashboard, Globe, LogOut, Home } from "lucide-react";
+import { LayoutDashboard, Globe, LogOut, Home, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useServices, useCategories } from "@/hooks/useServices";
@@ -44,6 +44,12 @@ export default function Admin() {
               <Link to="/">
                 <Home className="mr-1.5 h-4 w-4" />
                 Ver Site
+              </Link>
+            </Button>
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/admin/senha">
+                <KeyRound className="mr-1.5 h-4 w-4" />
+                Alterar Senha
               </Link>
             </Button>
             <Button variant="ghost" size="sm" onClick={signOut}>
