@@ -1,1 +1,4 @@
 project_id = "slmnpcabhjsqithkmkxn"
+
+[functions.report-metrics]
+verify_jwt = false
