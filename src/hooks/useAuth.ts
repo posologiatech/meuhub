@@ -7,6 +7,7 @@ export function useAuth() {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminChecked, setAdminChecked] = useState(false);
 
   const checkAdmin = useCallback(async (userId: string) => {
     try {
@@ -23,6 +24,24 @@ export function useAuth() {
   useEffect(() => {
     let mounted = true;
 
+    // Get initial session first, then set up listener
+    supabase.auth.getSession().then(async ({ data: { session: s } }) => {
+      if (!mounted) return;
+      setSession(s);
+      setUser(s?.user ?? null);
+
+      if (s?.user) {
+        const admin = await checkAdmin(s.user.id);
+        if (mounted) {
+          setIsAdmin(admin);
+          setAdminChecked(true);
+        }
+      } else {
+        setAdminChecked(true);
+      }
+      if (mounted) setLoading(false);
+    });
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, newSession) => {
         if (!mounted) return;
@@ -33,30 +52,16 @@ export function useAuth() {
           const admin = await checkAdmin(newSession.user.id);
           if (mounted) {
             setIsAdmin(admin);
+            setAdminChecked(true);
             setLoading(false);
           }
         } else {
           setIsAdmin(false);
-          setLoading(false);
+          setAdminChecked(true);
+          if (mounted) setLoading(false);
         }
       }
     );
-
-    supabase.auth.getSession().then(async ({ data: { session: initialSession } }) => {
-      if (!mounted) return;
-      setSession(initialSession);
-      setUser(initialSession?.user ?? null);
-
-      if (initialSession?.user) {
-        const admin = await checkAdmin(initialSession.user.id);
-        if (mounted) {
-          setIsAdmin(admin);
-          setLoading(false);
-        }
-      } else {
-        if (mounted) setLoading(false);
-      }
-    });
 
     return () => {
       mounted = false;
@@ -73,12 +78,23 @@ export function useAuth() {
     }
   };
 
+  const signInWithGoogle = async () => {
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/admin",
+      },
+    });
+    return { error };
+  };
+
   const signOut = async () => {
     await supabase.auth.signOut();
     setIsAdmin(false);
+    setAdminChecked(false);
     setUser(null);
     setSession(null);
   };
 
-  return { user, session, loading, isAdmin, signIn, signOut };
+  return { user, session, loading, isAdmin, adminChecked, signIn, signInWithGoogle, signOut };
 }

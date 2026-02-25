@@ -13,7 +13,7 @@ import { DeleteConfirmDialog } from "@/components/admin/DeleteConfirmDialog";
 import { AnalyticsSection } from "@/components/admin/AnalyticsSection";
 
 export default function Admin() {
-  const { user, isAdmin, loading, signOut } = useAuth();
+  const { user, isAdmin, loading, adminChecked, signOut } = useAuth();
   const navigate = useNavigate();
   const { data: services = [] } = useServices(true);
   const { data: categories = [] } = useCategories();
@@ -25,12 +25,12 @@ export default function Admin() {
   const [deletingService, setDeletingService] = useState<Service | null>(null);
 
   useEffect(() => {
-    if (!loading && (!user || !isAdmin)) {
+    if (!loading && adminChecked && (!user || !isAdmin)) {
       navigate("/login");
     }
-  }, [user, isAdmin, loading, navigate]);
+  }, [user, isAdmin, loading, adminChecked, navigate]);
 
-  if (loading) {
+  if (loading || !adminChecked) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="text-muted-foreground">Carregando...</div>
