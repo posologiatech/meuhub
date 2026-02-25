@@ -15,6 +15,7 @@ import { AnalyticsSection } from "@/components/admin/AnalyticsSection";
 import { CategoriesSection } from "@/components/admin/CategoriesSection";
 import { ContentEditorSection } from "@/components/admin/ContentEditorSection";
 import { ThemeEditorSection } from "@/components/admin/ThemeEditorSection";
+import { ApiKeysSection } from "@/components/admin/ApiKeysSection";
 import { OnboardingOverlay } from "@/components/admin/OnboardingOverlay";
 
 export default function Admin() {
@@ -116,12 +117,13 @@ export default function Admin() {
 
       <div className="container mx-auto px-4 py-8">
         <Tabs defaultValue="analytics" className="w-full">
-          <TabsList className="grid w-full grid-cols-5 mb-8">
+          <TabsList className="grid w-full grid-cols-6 mb-8">
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
             <TabsTrigger value="services">Serviços</TabsTrigger>
             <TabsTrigger value="categories">Categorias</TabsTrigger>
             <TabsTrigger value="content">Conteúdo</TabsTrigger>
             <TabsTrigger value="theme">Visual</TabsTrigger>
+            <TabsTrigger value="apikeys">API Keys</TabsTrigger>
           </TabsList>
 
           <TabsContent value="analytics">
@@ -190,6 +192,10 @@ export default function Admin() {
 
           <TabsContent value="theme">
             <ThemeEditorSection settings={siteSettings} />
+          </TabsContent>
+
+          <TabsContent value="apikeys">
+            <ApiKeysSection />
           </TabsContent>
         </Tabs>
       </div>

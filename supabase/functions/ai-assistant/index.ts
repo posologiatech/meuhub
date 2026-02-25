@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -6,13 +7,90 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+interface ProviderConfig {
+  id: string;
+  url: string;
+  model: string;
+  isOpenAICompat: boolean;
+}
+
+const PROVIDERS: ProviderConfig[] = [
+  { id: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", isOpenAICompat: true },
+  { id: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", isOpenAICompat: true },
+  { id: "google", url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", model: "gemini-2.0-flash", isOpenAICompat: false },
+  { id: "anthropic", url: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-20241022", isOpenAICompat: false },
+  { id: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "auto", isOpenAICompat: true },
+];
+
+async function callOpenAICompat(url: string, apiKey: string, model: string, messages: any[]): Promise<string> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, messages, stream: false }),
+  });
+  if (!res.ok) throw new Error(`Provider error ${res.status}`);
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content || "";
+}
+
+async function callAnthropic(apiKey: string, model: string, messages: any[]): Promise<string> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages.filter((m: any) => m.role !== "system").map((m: any) => ({ role: m.role, content: m.content }));
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ model, max_tokens: 2048, system: systemMsg, messages: userMsgs }),
+  });
+  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
+  const data = await res.json();
+  return data.content?.[0]?.text || "";
+}
+
+async function callGoogle(apiKey: string, messages: any[]): Promise<string> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages.filter((m: any) => m.role !== "system");
+  const contents = userMsgs.map((m: any) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemMsg }] },
+      contents,
+    }),
+  });
+  if (!res.ok) throw new Error(`Google error ${res.status}`);
+  const data = await res.json();
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+}
+
+async function callLovableFallback(apiKey: string, messages: any[]): Promise<string> {
+  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "google/gemini-3-flash-preview", messages, stream: false }),
+  });
+
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("RATE_LIMIT");
+    if (res.status === 402) throw new Error("NO_CREDITS");
+    throw new Error(`Lovable gateway error ${res.status}`);
+  }
+  const data = await res.json();
+  return data.choices?.[0]?.message?.content || "";
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
     const { prompt, currentText, type } = await req.json();
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured");
 
     let systemPrompt = "";
     if (type === "rewrite") {
@@ -37,57 +115,84 @@ O usuário vai descrever o estilo desejado. Responda APENAS com um JSON válido 
 Onde HSL_VALUE é no formato "H S% L%" (ex: "220 70% 35%"). Sem explicações, apenas o JSON.`;
     }
 
-    const messages = [
-      { role: "system", content: systemPrompt },
-    ];
-
+    const messages = [{ role: "system", content: systemPrompt }];
     if (currentText) {
       messages.push({ role: "user", content: `Texto atual: "${currentText}"\n\nInstrução: ${prompt || "Reescreva de forma mais profissional."}` });
     } else {
       messages.push({ role: "user", content: prompt });
     }
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages,
-        stream: false,
-      }),
-    });
-
-    if (!response.ok) {
-      if (response.status === 429) {
-        return new Response(JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em instantes." }), {
-          status: 429,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+    // Fetch configured API keys from site_settings
+    let apiKeys: Record<string, { key: string; enabled: boolean }> = {};
+    try {
+      const supabaseAdmin = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+      );
+      const { data } = await supabaseAdmin
+        .from("site_settings")
+        .select("value")
+        .eq("key", "ai_api_keys")
+        .maybeSingle();
+      if (data?.value && typeof data.value === "object") {
+        apiKeys = data.value as any;
       }
-      if (response.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos insuficientes. Adicione créditos ao workspace." }), {
-          status: 402,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-      const t = await response.text();
-      console.error("AI gateway error:", response.status, t);
-      return new Response(JSON.stringify({ error: "Erro no gateway de IA" }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+    } catch (e) {
+      console.error("Failed to fetch API keys from site_settings:", e);
     }
 
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content || "";
+    // Try external providers in priority order
+    for (const provider of PROVIDERS) {
+      const config = apiKeys[provider.id];
+      if (!config?.key || !config.enabled) continue;
 
-    return new Response(JSON.stringify({ result: content }), {
-      status: 200,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+      try {
+        console.log(`Trying provider: ${provider.id}`);
+        let content = "";
+
+        if (provider.id === "anthropic") {
+          content = await callAnthropic(config.key, provider.model, messages);
+        } else if (provider.id === "google") {
+          content = await callGoogle(config.key, messages);
+        } else {
+          content = await callOpenAICompat(provider.url, config.key, provider.model, messages);
+        }
+
+        return new Response(JSON.stringify({ result: content, provider: provider.id }), {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      } catch (e) {
+        console.error(`Provider ${provider.id} failed:`, e);
+        // Continue to next provider
+      }
+    }
+
+    // Fallback to Lovable AI Gateway
+    console.log("Falling back to Lovable AI Gateway");
+    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured and no external providers available");
+
+    try {
+      const content = await callLovableFallback(LOVABLE_API_KEY, messages);
+      return new Response(JSON.stringify({ result: content, provider: "lovable" }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Unknown error";
+      if (msg === "RATE_LIMIT") {
+        return new Response(JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em instantes." }), {
+          status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (msg === "NO_CREDITS") {
+        return new Response(JSON.stringify({ error: "Créditos insuficientes. Adicione créditos ao workspace." }), {
+          status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      throw e;
+    }
   } catch (e) {
     console.error("ai-assistant error:", e);
     return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
