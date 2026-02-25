@@ -68,6 +68,94 @@ export type Database = {
         }
         Relationships: []
       }
+      service_clicks: {
+        Row: {
+          clicked_at: string
+          id: string
+          referrer: string | null
+          service_id: string
+          user_agent: string | null
+        }
+        Insert: {
+          clicked_at?: string
+          id?: string
+          referrer?: string | null
+          service_id: string
+          user_agent?: string | null
+        }
+        Update: {
+          clicked_at?: string
+          id?: string
+          referrer?: string | null
+          service_id?: string
+          user_agent?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_clicks_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_metrics: {
+        Row: {
+          active_users: number | null
+          ai_cost_usd: number | null
+          ai_requests: number | null
+          ai_tokens_used: number | null
+          created_at: string
+          id: string
+          metric_date: string
+          mrr_usd: number | null
+          revenue_usd: number | null
+          service_id: string
+          subscribers: number | null
+          total_users: number | null
+          updated_at: string
+        }
+        Insert: {
+          active_users?: number | null
+          ai_cost_usd?: number | null
+          ai_requests?: number | null
+          ai_tokens_used?: number | null
+          created_at?: string
+          id?: string
+          metric_date?: string
+          mrr_usd?: number | null
+          revenue_usd?: number | null
+          service_id: string
+          subscribers?: number | null
+          total_users?: number | null
+          updated_at?: string
+        }
+        Update: {
+          active_users?: number | null
+          ai_cost_usd?: number | null
+          ai_requests?: number | null
+          ai_tokens_used?: number | null
+          created_at?: string
+          id?: string
+          metric_date?: string
+          mrr_usd?: number | null
+          revenue_usd?: number | null
+          service_id?: string
+          subscribers?: number | null
+          total_users?: number | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_metrics_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       services: {
         Row: {
           category_id: string | null
