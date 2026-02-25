@@ -9,32 +9,16 @@ export function useAuth() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminChecked, setAdminChecked] = useState(false);
 
-  const checkAdmin = useCallback(async (userId: string) => {
+  const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
     try {
-      const rpcPromise = supabase.rpc("has_role", {
-        _user_id: userId,
-        _role: "admin",
-      });
-
-      const timeoutPromise = new Promise<null>((resolve) =>
-        setTimeout(() => resolve(null), 4000)
-      );
-
-      const result = await Promise.race([rpcPromise, timeoutPromise]);
-
-      if (result === null) {
-        const { data, error } = await supabase
-          .from("user_roles")
-          .select("id")
-          .eq("user_id", userId)
-          .eq("role", "admin")
-          .maybeSingle();
-
-        if (error) return false;
-        return !!data;
-      }
-
-      return !!result.data;
+      const { data, error } = await supabase
+        .from("user_roles")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (error) return false;
+      return !!data;
     } catch {
       return false;
     }
@@ -43,58 +27,51 @@ export function useAuth() {
   useEffect(() => {
     let mounted = true;
 
-    const globalTimeout = setTimeout(() => {
-      if (!mounted) return;
-      setLoading(false);
-      setAdminChecked(true);
-    }, 7000);
+    const timeout = setTimeout(() => {
+      if (mounted) { setLoading(false); setAdminChecked(true); }
+    }, 5000);
 
-    const resolveAuthState = async (s: Session | null) => {
+    const resolve = async (s: Session | null) => {
       if (!mounted) return;
-
       setSession(s);
       setUser(s?.user ?? null);
-
       if (s?.user) {
         const admin = await checkAdmin(s.user.id);
-        if (!mounted) return;
-        setIsAdmin(admin);
+        if (mounted) setIsAdmin(admin);
       } else {
         setIsAdmin(false);
       }
-
-      setAdminChecked(true);
-      setLoading(false);
-      clearTimeout(globalTimeout);
+      if (mounted) { setAdminChecked(true); setLoading(false); clearTimeout(timeout); }
     };
 
-    supabase.auth
-      .getSession()
-      .then(({ data: { session: initialSession } }) => resolveAuthState(initialSession))
-      .catch(() => {
-        if (!mounted) return;
-        setLoading(false);
-        setAdminChecked(true);
-        clearTimeout(globalTimeout);
-      });
+    supabase.auth.getSession()
+      .then(({ data: { session: s } }) => resolve(s))
+      .catch(() => { if (mounted) { setLoading(false); setAdminChecked(true); } });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, newSession) => {
-        await resolveAuthState(newSession);
-      }
+      (_event, s) => { resolve(s); }
     );
 
-    return () => {
-      mounted = false;
-      clearTimeout(globalTimeout);
-      subscription.unsubscribe();
-    };
+    return () => { mounted = false; clearTimeout(timeout); subscription.unsubscribe(); };
   }, [checkAdmin]);
 
   const signIn = async (email: string, password: string) => {
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      return { error };
+      // Race between signInWithPassword and a timeout
+      const loginPromise = supabase.auth.signInWithPassword({ email, password });
+      const timeoutPromise = new Promise<null>((res) => setTimeout(() => res(null), 8000));
+      const result = await Promise.race([loginPromise, timeoutPromise]);
+
+      if (result === null) {
+        // signIn hung — check if session was actually created
+        const { data: { session: s } } = await supabase.auth.getSession();
+        if (s?.user) {
+          return { error: null };
+        }
+        return { error: new Error("Timeout ao fazer login. Tente novamente.") };
+      }
+
+      return { error: result.error };
     } catch (err: any) {
       return { error: err };
     }
@@ -103,9 +80,7 @@ export function useAuth() {
   const signInWithGoogle = async () => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: {
-        redirectTo: window.location.origin + "/admin",
-      },
+      options: { redirectTo: window.location.origin + "/admin" },
     });
     return { error };
   };
