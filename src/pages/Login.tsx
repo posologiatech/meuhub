@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
-import { useToast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -13,28 +13,23 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { signIn } = useAuth();
   const navigate = useNavigate();
-  const { toast } = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    const { error, isAdmin } = await signIn(email, password);
-    setLoading(false);
-
-    if (error) {
-      toast({
-        title: "Erro ao entrar",
-        description: "Email ou senha incorretos.",
-        variant: "destructive",
-      });
-    } else if (!isAdmin) {
-      toast({
-        title: "Acesso negado",
-        description: "Você não tem permissão de administrador.",
-        variant: "destructive",
-      });
-    } else {
-      navigate("/admin");
+    try {
+      const { error, isAdmin } = await signIn(email, password);
+      if (error) {
+        toast.error("Email ou senha incorretos.");
+      } else if (!isAdmin) {
+        toast.error("Você não tem permissão de administrador.");
+      } else {
+        navigate("/admin");
+      }
+    } catch {
+      toast.error("Erro inesperado. Tente novamente.");
+    } finally {
+      setLoading(false);
     }
   };
 
