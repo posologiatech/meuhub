@@ -11,15 +11,17 @@ export function useAuth() {
 
   const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
     try {
-      const { data, error } = await supabase
-        .from("user_roles")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("role", "admin")
-        .maybeSingle();
-      if (error) return false;
+      const { data, error } = await supabase.rpc("has_role", {
+        _user_id: userId,
+        _role: "admin",
+      });
+      if (error) {
+        console.error("has_role error:", error.message);
+        return false;
+      }
       return !!data;
-    } catch {
+    } catch (err) {
+      console.error("checkAdmin exception:", err);
       return false;
     }
   }, []);
