@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LogIn, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,14 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const { signIn, signInWithGoogle } = useAuth();
+  const { signIn, signInWithGoogle, user, isAdmin, adminChecked } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (user && adminChecked && isAdmin) {
+      navigate("/admin");
+    }
+  }, [user, isAdmin, adminChecked, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,8 +29,7 @@ export default function Login() {
       if (error) {
         toast.error(error.message || "Email ou senha incorretos.");
       } else {
-        // Small delay to let onAuthStateChange fire
-        setTimeout(() => navigate("/admin"), 500);
+        toast.success("Login realizado. Entrando no painel...");
       }
     } catch {
       toast.error("Erro inesperado. Tente novamente.");
