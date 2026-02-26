@@ -1,27 +1,20 @@
 import { motion } from "framer-motion";
-import { Brain, Cpu, Shield, Activity } from "lucide-react";
+import { Brain, Cpu, Activity } from "lucide-react";
 import { useSiteSettings } from "@/hooks/useServices";
-
-const features = [
-  {
-    icon: Brain,
-    title: "ScholarAI",
-    desc: "Motor de pesquisa alimentado por modelos transformer avançados.",
-  },
-  {
-    icon: Cpu,
-    title: "Agentes Posológicos",
-    desc: "Agentes clínicos em tempo real monitorando interações medicamentosas.",
-  },
-];
+import { useTranslation } from "@/hooks/useTranslation";
 
 export function AboutSection() {
   const { data: settings } = useSiteSettings();
+  const { t } = useTranslation();
   const about = settings?.about;
+
+  const features = [
+    { icon: Brain, title: "ScholarAI", desc: t("about.scholarai.desc") },
+    { icon: Cpu, title: "Agentes Posológicos", desc: t("about.agents.desc") },
+  ];
 
   return (
     <section id="sobre" className="relative py-24 lg:py-32 overflow-hidden">
-      {/* Background accent */}
       <div className="absolute inset-0">
         <div className="absolute right-0 top-1/4 h-96 w-96 rounded-full bg-primary/5 blur-[150px]" />
       </div>
@@ -35,15 +28,13 @@ export function AboutSection() {
             className="mb-16 text-center"
           >
             <h2 className="mb-4 text-3xl font-bold text-foreground md:text-4xl lg:text-5xl">
-              {about?.title || "Precisão High-Tech"}
+              {about?.title || t("about.title")}
             </h2>
             <p className="mx-auto max-w-2xl text-muted-foreground">
-              {about?.content ||
-                "Nossas redes neurais são treinadas em bilhões de pontos de dados clínicos, proporcionando precisão incomparável em dosagem, recomendações e pesquisa médica."}
+              {about?.content || t("about.content")}
             </p>
           </motion.div>
 
-          {/* Feature cards */}
           <div className="grid gap-4 sm:grid-cols-2 mb-10">
             {features.map((item, i) => (
               <motion.div
@@ -65,7 +56,6 @@ export function AboutSection() {
             ))}
           </div>
 
-          {/* Reliability badge */}
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             whileInView={{ opacity: 1, scale: 1 }}
@@ -76,9 +66,7 @@ export function AboutSection() {
               <Activity className="h-8 w-8" />
             </div>
             <div className="text-3xl font-bold text-foreground mb-1">99.9%</div>
-            <p className="text-sm text-muted-foreground">
-              Confiabilidade de nível clínico em desempenho de IA
-            </p>
+            <p className="text-sm text-muted-foreground">{t("about.reliability")}</p>
           </motion.div>
         </div>
       </div>

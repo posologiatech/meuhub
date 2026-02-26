@@ -2,26 +2,22 @@ import { motion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSiteSettings } from "@/hooks/useServices";
+import { useTranslation } from "@/hooks/useTranslation";
 import heroBg from "@/assets/hero-bg.jpg";
 
 export function HeroSection() {
   const { data: settings } = useSiteSettings();
+  const { t } = useTranslation();
   const hero = settings?.hero;
 
   return (
     <section className="relative min-h-[90vh] flex items-center overflow-hidden bg-background">
-      {/* Background image with overlay */}
       <div className="absolute inset-0">
-        <img
-          src={heroBg}
-          alt=""
-          className="h-full w-full object-cover opacity-40"
-        />
+        <img src={heroBg} alt="" className="h-full w-full object-cover opacity-40" />
         <div className="absolute inset-0 bg-gradient-to-r from-background via-background/90 to-background/50" />
         <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-background/60" />
       </div>
 
-      {/* Glow effects */}
       <div className="absolute right-1/4 top-1/3 h-72 w-72 rounded-full bg-primary/10 blur-[120px]" />
       <div className="absolute left-1/4 bottom-1/4 h-56 w-56 rounded-full bg-accent/8 blur-[100px]" />
 
@@ -34,7 +30,7 @@ export function HeroSection() {
             className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-1.5 text-xs font-medium uppercase tracking-widest text-primary"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
-            O futuro da IA médica
+            {t("hero.badge")}
           </motion.div>
 
           <motion.h1
@@ -45,9 +41,8 @@ export function HeroSection() {
           >
             {hero?.title || (
               <>
-                Unificando{" "}
-                <span className="text-primary">IA Médica</span> &{" "}
-                Educação
+                {t("hero.title.prefix")}{" "}
+                <span className="text-primary">{t("hero.title.highlight")}</span> {t("hero.title.suffix")}
               </>
             )}
           </motion.h1>
@@ -58,7 +53,7 @@ export function HeroSection() {
             transition={{ delay: 0.2, duration: 0.5 }}
             className="mb-4 text-lg text-muted-foreground max-w-xl"
           >
-            {hero?.subtitle || "Experimente a nova geração de inteligência em saúde."}
+            {hero?.subtitle || t("hero.subtitle")}
           </motion.p>
 
           <motion.p
@@ -67,7 +62,7 @@ export function HeroSection() {
             transition={{ delay: 0.3, duration: 0.5 }}
             className="mb-10 text-sm text-muted-foreground/70 max-w-lg"
           >
-            {hero?.description || "ScholarAI, Agentes Posológicos e Prova Fácil integrados em um ecossistema poderoso para profissionais modernos."}
+            {hero?.description || t("hero.description")}
           </motion.p>
 
           <motion.div
@@ -81,7 +76,7 @@ export function HeroSection() {
               className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/25 px-6"
               onClick={() => document.getElementById("servicos")?.scrollIntoView({ behavior: "smooth" })}
             >
-              Explorar Serviços
+              {t("hero.cta.explore")}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
             <Button
@@ -91,7 +86,7 @@ export function HeroSection() {
               onClick={() => document.getElementById("sobre")?.scrollIntoView({ behavior: "smooth" })}
             >
               <Play className="mr-2 h-4 w-4" />
-              Saiba Mais
+              {t("hero.cta.learn")}
             </Button>
           </motion.div>
         </div>
