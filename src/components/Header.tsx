@@ -3,10 +3,13 @@ import { Link } from "react-router-dom";
 import { Menu, X, LogIn, LayoutDashboard, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
+import { useTranslation } from "@/hooks/useTranslation";
+import { PreferencesControls } from "@/components/PreferencesControls";
 
 export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user, isAdmin, signOut } = useAuth();
+  const { t } = useTranslation();
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/30 bg-background/60 backdrop-blur-xl">
@@ -20,19 +23,22 @@ export function Header() {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-6 md:flex">
+        <nav className="hidden items-center gap-4 md:flex">
           <a href="#servicos" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            Serviços
+            {t("nav.services")}
           </a>
           <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            Sobre
+            {t("nav.about")}
           </a>
+
+          <PreferencesControls />
+
           {user && isAdmin ? (
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" className="border-border/50" asChild>
                 <Link to="/admin">
                   <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                  Painel
+                  {t("nav.panel")}
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" onClick={signOut}>
@@ -42,54 +48,49 @@ export function Header() {
           ) : (
             <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
               <Link to="/login">
-                Entrar
+                {t("nav.enter")}
               </Link>
             </Button>
           )}
         </nav>
 
-        <button
-          className="md:hidden text-foreground"
-          onClick={() => setMobileOpen(!mobileOpen)}
-        >
-          {mobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <PreferencesControls />
+          <button
+            className="text-foreground"
+            onClick={() => setMobileOpen(!mobileOpen)}
+          >
+            {mobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </div>
 
       {mobileOpen && (
         <div className="border-t border-border/30 bg-background/95 backdrop-blur-xl p-4 md:hidden">
           <nav className="flex flex-col gap-3">
-            <a
-              href="#servicos"
-              className="text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => setMobileOpen(false)}
-            >
-              Serviços
+            <a href="#servicos" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
+              {t("nav.services")}
             </a>
-            <a
-              href="#sobre"
-              className="text-sm text-muted-foreground hover:text-foreground"
-              onClick={() => setMobileOpen(false)}
-            >
-              Sobre
+            <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
+              {t("nav.about")}
             </a>
             {user && isAdmin ? (
               <>
                 <Button variant="outline" size="sm" asChild>
                   <Link to="/admin" onClick={() => setMobileOpen(false)}>
                     <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                    Painel
+                    {t("nav.panel")}
                   </Link>
                 </Button>
                 <Button variant="ghost" size="sm" onClick={signOut}>
                   <LogOut className="mr-1.5 h-4 w-4" />
-                  Sair
+                  {t("nav.logout")}
                 </Button>
               </>
             ) : (
               <Button size="sm" className="bg-primary text-primary-foreground" asChild>
                 <Link to="/login" onClick={() => setMobileOpen(false)}>
-                  Entrar
+                  {t("nav.enter")}
                 </Link>
               </Button>
             )}
