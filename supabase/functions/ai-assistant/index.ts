@@ -90,6 +90,45 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
+    // --- Authentication: require valid JWT and admin role ---
+    const authHeader = req.headers.get("authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const supabaseAuth = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+
+    const token = authHeader.replace("Bearer ", "");
+    const { data: claimsData, error: claimsError } = await supabaseAuth.auth.getClaims(token);
+    if (claimsError || !claimsData?.claims) {
+      return new Response(JSON.stringify({ error: "Invalid token" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const userId = claimsData.claims.sub;
+
+    const { data: hasAdminRole } = await supabaseAuth.rpc("has_role", {
+      _user_id: userId,
+      _role: "admin",
+    });
+
+    if (!hasAdminRole) {
+      return new Response(JSON.stringify({ error: "Admin access required" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    // --- End authentication ---
+
     const { prompt, currentText, type } = await req.json();
 
     let systemPrompt = "";
@@ -111,8 +150,8 @@ O texto deve ser em português do Brasil.`;
     } else if (type === "suggest_palette") {
       systemPrompt = `Você é um designer especialista em paletas de cores para sites profissionais.
 O usuário vai descrever o estilo desejado. Responda APENAS com um JSON válido no formato:
-{"primary":"HSL_VALUE","accent":"HSL_VALUE","background":"HSL_VALUE","foreground":"HSL_VALUE"}
-Onde HSL_VALUE é no formato "H S% L%" (ex: "220 70% 35%"). Sem explicações, apenas o JSON.`;
+{\\"primary\\":\\"HSL_VALUE\\",\\"accent\\":\\"HSL_VALUE\\",\\"background\\":\\"HSL_VALUE\\",\\"foreground\\":\\"HSL_VALUE\\"}
+Onde HSL_VALUE é no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explicações, apenas o JSON.`;
     }
 
     const messages = [{ role: "system", content: systemPrompt }];
@@ -122,7 +161,7 @@ Onde HSL_VALUE é no formato "H S% L%" (ex: "220 70% 35%"). Sem explicações, a
       messages.push({ role: "user", content: prompt });
     }
 
-    // Fetch configured API keys from site_settings
+    // Fetch configured API keys from site_settings using service role
     let apiKeys: Record<string, { key: string; enabled: boolean }> = {};
     try {
       const supabaseAdmin = createClient(
@@ -164,7 +203,6 @@ Onde HSL_VALUE é no formato "H S% L%" (ex: "220 70% 35%"). Sem explicações, a
         });
       } catch (e) {
         console.error(`Provider ${provider.id} failed:`, e);
-        // Continue to next provider
       }
     }
 
@@ -195,7 +233,7 @@ Onde HSL_VALUE é no formato "H S% L%" (ex: "220 70% 35%"). Sem explicações, a
     }
   } catch (e) {
     console.error("ai-assistant error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
