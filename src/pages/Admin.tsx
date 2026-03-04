@@ -20,8 +20,9 @@ import { ContentEditorSection } from "@/components/admin/ContentEditorSection";
 import { ThemeEditorSection } from "@/components/admin/ThemeEditorSection";
 import { ApiKeysSection } from "@/components/admin/ApiKeysSection";
 import { OnboardingOverlay } from "@/components/admin/OnboardingOverlay";
+import { IntegrationGuide } from "@/components/admin/IntegrationGuide";
 
-type AdminTab = "services" | "stats" | "ai" | "settings";
+type AdminTab = "services" | "stats" | "ai" | "integration" | "settings";
 
 export default function Admin() {
   const { user, isAdmin, loading, adminChecked, signOut } = useAuth();
@@ -83,6 +84,7 @@ export default function Admin() {
   const tabs: { id: AdminTab; label: string; icon: typeof LayoutGrid }[] = [
     { id: "services", label: t("nav.services"), icon: LayoutGrid },
     { id: "stats", label: t("admin.analytics"), icon: BarChart3 },
+    { id: "integration", label: "Integração", icon: KeyRound },
     { id: "ai", label: t("admin.ai_design"), icon: Sparkles },
     { id: "settings", label: t("admin.settings"), icon: Settings },
   ];
@@ -100,6 +102,7 @@ export default function Admin() {
             <h1 className="text-lg font-bold text-foreground">
               {activeTab === "services" && t("admin.managed")}
               {activeTab === "stats" && t("admin.analytics")}
+              {activeTab === "integration" && "Integração"}
               {activeTab === "ai" && t("admin.ai_design")}
               {activeTab === "settings" && t("admin.settings")}
             </h1>
@@ -197,6 +200,7 @@ export default function Admin() {
         )}
 
         {activeTab === "stats" && <AnalyticsSection services={services} categories={categories} />}
+        {activeTab === "integration" && <IntegrationGuide services={services} />}
         {activeTab === "ai" && (
           <div className="space-y-8">
             <ContentEditorSection settings={siteSettings} />
