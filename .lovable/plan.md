@@ -1,41 +1,73 @@
 
 
-# Plano: Melhorar a Coleta de Métricas
+# Plano: Integração de Coleta de Métricas no Ecossistema
 
-## Problema
-O sistema depende de cada serviço externo enviar métricas via POST (arquitetura PUSH), mas a maioria dos serviços não está configurada para fazer isso. Resultado: dados quase vazios no painel de analytics.
+## Diagnóstico
 
-## Abordagem Proposta
+Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
 
-### 1. Criar uma Edge Function de coleta automática (PULL)
-Criar uma função `collect-metrics` que:
-- Busca a lista de serviços ativos do banco
-- Faz uma requisição GET para cada serviço em um endpoint padronizado (ex: `{service_url}/api/metrics`)
-- Salva os dados retornados na tabela `service_metrics`
-- Pode ser invocada via cron do Supabase ou manualmente pelo admin
+## Solução: Edge Function Padronizada para Cada Projeto Externo
 
-### 2. Adicionar botão "Atualizar Métricas" no painel admin
-- Botão na aba Stats que invoca a edge function `collect-metrics`
-- Mostra feedback de quais serviços responderam e quais falharam
-- Permite coleta manual sob demanda
+Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
 
-### 3. Adicionar campo `metrics_endpoint` na tabela `services`
-- Novo campo opcional para configurar o endpoint de métricas de cada serviço
-- Editável no formulário de serviço existente
+### Passo 1 — Criar template de Edge Function `hub-metrics`
 
-### 4. Manter compatibilidade com PUSH
-- A edge function `report-metrics` continua funcionando normalmente
-- Serviços podem usar PUSH ou PULL conforme preferência
+Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
+- Consulta `auth.users` para contar usuários totais
+- Consulta sessões recentes para usuários ativos
+- Retorna JSON padronizado no formato que o Hub espera
+- Protegida por uma chave compartilhada (API key simples)
 
-## Arquivos a modificar
-- **Nova migration**: adicionar coluna `metrics_endpoint` em `services`
-- **Nova edge function**: `supabase/functions/collect-metrics/index.ts`
-- **`src/components/admin/AnalyticsSection.tsx`**: botão "Atualizar Métricas"
-- **`src/components/admin/ServiceFormDialog.tsx`**: campo metrics_endpoint
-- **`src/integrations/supabase/types.ts`**: atualizado automaticamente
+```text
+GET /hub-metrics?key=SHARED_SECRET
 
-## Considerações
-- Serviços externos precisam expor um endpoint `/api/metrics` com formato JSON padronizado
-- A função trata erros por serviço (um serviço offline não impede coleta dos outros)
-- Timeout de 10s por serviço para evitar travamentos
+Response:
+{
+  "total_users": 42,
+  "active_users": 15,
+  "subscribers": 3,
+  "ai_requests": 120,
+  "ai_tokens_used": 45000,
+  "ai_cost_usd": 1.23,
+  "revenue_usd": 0,
+  "mrr_usd": 0
+}
+```
+
+### Passo 2 — Atualizar `collect-metrics` no Hub
+
+- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
+- Melhorar logs e feedback de erros
+
+### Passo 3 — Configurar `metrics_endpoint` de cada serviço
+
+Atualizar a tabela `services` com os endpoints corretos:
+- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
+
+### Passo 4 — Página de instruções no Admin
+
+Adicionar uma seção "Integração" no painel admin com:
+- O código da edge function template para copiar
+- Instruções passo-a-passo para implantar em cada projeto
+- Status de conexão de cada serviço (conectado/sem endpoint/erro)
+
+## O que posso fazer AGORA neste projeto
+
+1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
+2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
+3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
+4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
+5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
+
+## Limitação
+
+Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
+
+## Arquivos a criar/modificar
+
+- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
+- `supabase/functions/collect-metrics/index.ts` — enviar auth header
+- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
+- `src/pages/Admin.tsx` — nova aba "Integração"
+- Migration: popular `metrics_endpoint` nos serviços existentes
 
