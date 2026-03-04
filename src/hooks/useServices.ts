@@ -17,6 +17,7 @@ export interface Service {
   category_id: string | null;
   display_order: number;
   is_active: boolean;
+  metrics_endpoint: string | null;
   created_at: string;
   updated_at: string;
 }

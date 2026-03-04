@@ -1,6 +1,10 @@
 import { useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import {
   BarChart3,
+  RefreshCw,
   Globe,
   FolderOpen,
   ToggleRight,
@@ -53,8 +57,34 @@ const COLORS = [
 
 export function AnalyticsSection({ services, categories }: AnalyticsSectionProps) {
   const { data: clicks = [] } = useServiceClicks(30);
-  const { data: metrics = [] } = useServiceMetrics();
+  const { data: metrics = [], refetch: refetchMetrics } = useServiceMetrics();
   const [expandedService, setExpandedService] = useState<string | null>(null);
+  const [collecting, setCollecting] = useState(false);
+
+  const handleCollectMetrics = async () => {
+    setCollecting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("collect-metrics");
+      if (error) throw error;
+      const summary = data?.summary;
+      if (summary) {
+        toast.success(
+          `Coleta finalizada: ${summary.succeeded} ok, ${summary.failed} falha(s), ${summary.skipped} ignorado(s)`
+        );
+        if (data.details) {
+          data.details
+            .filter((d: any) => d.status === "error")
+            .forEach((d: any) => toast.error(`${d.service}: ${d.message}`));
+        }
+      }
+      refetchMetrics();
+    } catch (err) {
+      toast.error("Erro ao coletar métricas");
+      console.error(err);
+    } finally {
+      setCollecting(false);
+    }
+  };
 
   const activeServices = services.filter((s) => s.is_active).length;
   const inactiveServices = services.filter((s) => !s.is_active).length;
@@ -117,9 +147,21 @@ export function AnalyticsSection({ services, categories }: AnalyticsSectionProps
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-2">
-        <BarChart3 className="h-5 w-5 text-primary" />
-        <h2 className="text-lg font-semibold text-foreground">Analytics do Ecossistema</h2>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <BarChart3 className="h-5 w-5 text-primary" />
+          <h2 className="text-lg font-semibold text-foreground">Analytics do Ecossistema</h2>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleCollectMetrics}
+          disabled={collecting}
+          className="gap-2"
+        >
+          <RefreshCw className={`h-4 w-4 ${collecting ? "animate-spin" : ""}`} />
+          {collecting ? "Coletando..." : "Atualizar Métricas"}
+        </Button>
       </div>
 
       <Tabs defaultValue="overview" className="w-full">

@@ -25,6 +25,7 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
   const [icon, setIcon] = useState("Globe");
   const [isActive, setIsActive] = useState(true);
   const [displayOrder, setDisplayOrder] = useState(0);
+  const [metricsEndpoint, setMetricsEndpoint] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -36,6 +37,7 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIcon(service.icon || "Globe");
       setIsActive(service.is_active);
       setDisplayOrder(service.display_order);
+      setMetricsEndpoint(service.metrics_endpoint || "");
     } else {
       setName("");
       setUrl("");
@@ -44,6 +46,7 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIcon("Globe");
       setIsActive(true);
       setDisplayOrder(0);
+      setMetricsEndpoint("");
     }
   }, [service, open]);
 
@@ -59,6 +62,7 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
         icon,
         is_active: isActive,
         display_order: displayOrder,
+        metrics_endpoint: metricsEndpoint || null,
       });
       onOpenChange(false);
     } finally {
@@ -83,6 +87,20 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
           <div className="space-y-2">
             <Label htmlFor="url">Endereço (URL) *</Label>
             <Input id="url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} required placeholder="https://..." />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="metricsEndpoint">Endpoint de Métricas (PULL)</Label>
+            <Input
+              id="metricsEndpoint"
+              type="url"
+              value={metricsEndpoint}
+              onChange={(e) => setMetricsEndpoint(e.target.value)}
+              placeholder="https://meuservico.com/api/metrics"
+            />
+            <p className="text-xs text-muted-foreground">
+              Endpoint GET que retorna JSON com as métricas do serviço. Deixe vazio para usar apenas PUSH.
+            </p>
           </div>
 
           <div className="space-y-2">
