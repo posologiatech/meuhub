@@ -1,0 +1,1 @@
+UPDATE services SET metrics_endpoint = 'https://kmpwowdvljizswkhwhtq.supabase.co/functions/v1/hub-metrics' WHERE id = 'f37187fd-3ecf-4b84-b212-69bbdd51de51'
