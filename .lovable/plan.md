@@ -1,68 +1,41 @@
 
 
-# Gerenciamento de API Keys de IA no Painel Admin
+# Plano: Melhorar a Coleta de Métricas
 
-## Resumo
-Adicionar uma nova aba "API Keys" no painel administrativo para configurar chaves de provedores de IA externos (Groq, OpenAI, Anthropic, OpenRouter, Google AI). O sistema de IA priorizara essas chaves e so usara o Lovable AI como fallback.
+## Problema
+O sistema depende de cada serviço externo enviar métricas via POST (arquitetura PUSH), mas a maioria dos serviços não está configurada para fazer isso. Resultado: dados quase vazios no painel de analytics.
 
-## O que sera feito
+## Abordagem Proposta
 
-### 1. Nova aba "API Keys" no Admin
-- Adicionar uma 6a aba no `TabsList` chamada "API Keys"
-- Criar o componente `src/components/admin/ApiKeysSection.tsx`
-- Interface visual similar a imagem de referencia: cards para cada provedor com campo de input mascarado, botoes Editar/Salvar/Excluir
+### 1. Criar uma Edge Function de coleta automática (PULL)
+Criar uma função `collect-metrics` que:
+- Busca a lista de serviços ativos do banco
+- Faz uma requisição GET para cada serviço em um endpoint padronizado (ex: `{service_url}/api/metrics`)
+- Salva os dados retornados na tabela `service_metrics`
+- Pode ser invocada via cron do Supabase ou manualmente pelo admin
 
-### 2. Armazenamento das chaves
-- Usar a tabela `site_settings` existente com uma nova key `ai_api_keys`
-- O valor sera um objeto JSONB com a estrutura:
-```text
-{
-  "groq": { "key": "gsk_xxx", "enabled": true },
-  "openai": { "key": "sk-xxx", "enabled": true },
-  "anthropic": { "key": "sk-ant-xxx", "enabled": true },
-  "openrouter": { "key": "sk-or-xxx", "enabled": true },
-  "google": { "key": "AIza-xxx", "enabled": true }
-}
-```
-- As chaves ficam protegidas pelo RLS (somente admins podem ler/editar `site_settings`)
+### 2. Adicionar botão "Atualizar Métricas" no painel admin
+- Botão na aba Stats que invoca a edge function `collect-metrics`
+- Mostra feedback de quais serviços responderam e quais falharam
+- Permite coleta manual sob demanda
 
-### 3. Logica de fallback no Edge Function `ai-assistant`
-Atualizar a Edge Function para:
-1. Buscar as API keys configuradas na tabela `site_settings`
-2. Tentar chamar o provedor externo que tiver chave configurada (na ordem de prioridade: Groq > OpenAI > Google > Anthropic > OpenRouter)
-3. Se a chamada falhar (erro, timeout), fazer fallback automatico para o Lovable AI Gateway
-4. Retornar a resposta normalmente, independente da fonte
+### 3. Adicionar campo `metrics_endpoint` na tabela `services`
+- Novo campo opcional para configurar o endpoint de métricas de cada serviço
+- Editável no formulário de serviço existente
 
-### 4. Mapeamento de provedores
+### 4. Manter compatibilidade com PUSH
+- A edge function `report-metrics` continua funcionando normalmente
+- Serviços podem usar PUSH ou PULL conforme preferência
 
-| Provedor   | URL da API                                          | Modelo padrao                |
-|------------|-----------------------------------------------------|------------------------------|
-| Groq       | https://api.groq.com/openai/v1/chat/completions    | llama-3.3-70b-versatile      |
-| OpenAI     | https://api.openai.com/v1/chat/completions          | gpt-4o-mini                  |
-| Google     | https://generativelanguage.googleapis.com/v1beta/   | gemini-2.0-flash             |
-| Anthropic  | https://api.anthropic.com/v1/messages               | claude-3-5-haiku-20241022    |
-| OpenRouter | https://openrouter.ai/api/v1/chat/completions       | auto                         |
+## Arquivos a modificar
+- **Nova migration**: adicionar coluna `metrics_endpoint` em `services`
+- **Nova edge function**: `supabase/functions/collect-metrics/index.ts`
+- **`src/components/admin/AnalyticsSection.tsx`**: botão "Atualizar Métricas"
+- **`src/components/admin/ServiceFormDialog.tsx`**: campo metrics_endpoint
+- **`src/integrations/supabase/types.ts`**: atualizado automaticamente
 
-### 5. Componente ApiKeysSection - Funcionalidades
-- Lista de provedores com icone de chave
-- Campo de input mascarado (mostra apenas prefixo + ultimos 4 caracteres)
-- Botao para revelar/ocultar a chave completa
-- Botao Editar para alterar a chave
-- Botao Excluir (icone lixeira) para remover a chave
-- Link "Adquira sua chave de API" apontando para o site de cada provedor
-- Indicador visual de status (configurado/nao configurado)
-
-## Arquivos a criar/modificar
-
-| Arquivo | Acao |
-|---------|------|
-| `src/components/admin/ApiKeysSection.tsx` | Criar - componente da aba API Keys |
-| `src/pages/Admin.tsx` | Modificar - adicionar 6a aba "API Keys" |
-| `supabase/functions/ai-assistant/index.ts` | Modificar - logica de fallback com provedores externos |
-
-## Seguranca
-- As chaves sao armazenadas na tabela `site_settings` protegida por RLS (somente admins)
-- A Edge Function acessa as chaves via `service_role` key do Supabase (server-side)
-- As chaves nunca sao expostas no frontend alem do painel admin
-- O campo de input mascara a chave por padrao
+## Considerações
+- Serviços externos precisam expor um endpoint `/api/metrics` com formato JSON padronizado
+- A função trata erros por serviço (um serviço offline não impede coleta dos outros)
+- Timeout de 10s por serviço para evitar travamentos
 
