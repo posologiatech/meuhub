@@ -58,15 +58,40 @@ Deno.serve(async (req) => {
       ).length;
     }
 
-    // Try to get additional metrics from a local metrics_summary table (optional)
-    let subscribers = 0;
+    // Calculate AI metrics from ai_usage_log table (if it exists)
     let aiRequests = 0;
     let aiTokensUsed = 0;
     let aiCostUsd = 0;
+
+    // Try ai_usage_log first (new tracking table)
+    const { data: aiStats, error: aiError } = await supabase
+      .rpc("get_ai_usage_stats_today")
+      .maybeSingle();
+
+    if (!aiError && aiStats) {
+      aiRequests = aiStats.total_requests || 0;
+      aiTokensUsed = aiStats.total_tokens || 0;
+      aiCostUsd = parseFloat(aiStats.total_cost) || 0;
+    } else {
+      // Fallback: query ai_usage_log directly
+      const today = new Date().toISOString().split("T")[0];
+      const { data: aiLogs } = await supabase
+        .from("ai_usage_log")
+        .select("tokens_input, tokens_output, estimated_cost_usd")
+        .gte("created_at", `${today}T00:00:00Z`);
+
+      if (aiLogs && aiLogs.length > 0) {
+        aiRequests = aiLogs.length;
+        aiTokensUsed = aiLogs.reduce((sum, r) => sum + (r.tokens_input || 0) + (r.tokens_output || 0), 0);
+        aiCostUsd = aiLogs.reduce((sum, r) => sum + parseFloat(String(r.estimated_cost_usd || 0)), 0);
+      }
+    }
+
+    // Try to get financial metrics from hub_metrics_summary (optional)
+    let subscribers = 0;
     let revenueUsd = 0;
     let mrrUsd = 0;
 
-    // Attempt to read from a local 'hub_metrics_summary' table if it exists
     const { data: summary } = await supabase
       .from("hub_metrics_summary")
       .select("*")
@@ -76,9 +101,6 @@ Deno.serve(async (req) => {
 
     if (summary) {
       subscribers = summary.subscribers ?? 0;
-      aiRequests = summary.ai_requests ?? 0;
-      aiTokensUsed = summary.ai_tokens_used ?? 0;
-      aiCostUsd = summary.ai_cost_usd ?? 0;
       revenueUsd = summary.revenue_usd ?? 0;
       mrrUsd = summary.mrr_usd ?? 0;
     }

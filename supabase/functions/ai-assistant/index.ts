@@ -12,17 +12,25 @@ interface ProviderConfig {
   url: string;
   model: string;
   isOpenAICompat: boolean;
+  costPer1kInput: number;
+  costPer1kOutput: number;
 }
 
 const PROVIDERS: ProviderConfig[] = [
-  { id: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", isOpenAICompat: true },
-  { id: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", isOpenAICompat: true },
-  { id: "google", url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", model: "gemini-2.0-flash", isOpenAICompat: false },
-  { id: "anthropic", url: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-20241022", isOpenAICompat: false },
-  { id: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "auto", isOpenAICompat: true },
+  { id: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", isOpenAICompat: true, costPer1kInput: 0.00059, costPer1kOutput: 0.00079 },
+  { id: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", isOpenAICompat: true, costPer1kInput: 0.00015, costPer1kOutput: 0.0006 },
+  { id: "google", url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", model: "gemini-2.0-flash", isOpenAICompat: false, costPer1kInput: 0.0001, costPer1kOutput: 0.0004 },
+  { id: "anthropic", url: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-20241022", isOpenAICompat: false, costPer1kInput: 0.0008, costPer1kOutput: 0.004 },
+  { id: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "auto", isOpenAICompat: true, costPer1kInput: 0.001, costPer1kOutput: 0.002 },
 ];
 
-async function callOpenAICompat(url: string, apiKey: string, model: string, messages: any[]): Promise<string> {
+interface AIResult {
+  content: string;
+  tokensInput: number;
+  tokensOutput: number;
+}
+
+async function callOpenAICompat(url: string, apiKey: string, model: string, messages: any[]): Promise<AIResult> {
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -30,10 +38,14 @@ async function callOpenAICompat(url: string, apiKey: string, model: string, mess
   });
   if (!res.ok) throw new Error(`Provider error ${res.status}`);
   const data = await res.json();
-  return data.choices?.[0]?.message?.content || "";
+  return {
+    content: data.choices?.[0]?.message?.content || "",
+    tokensInput: data.usage?.prompt_tokens || 0,
+    tokensOutput: data.usage?.completion_tokens || 0,
+  };
 }
 
-async function callAnthropic(apiKey: string, model: string, messages: any[]): Promise<string> {
+async function callAnthropic(apiKey: string, model: string, messages: any[]): Promise<AIResult> {
   const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
   const userMsgs = messages.filter((m: any) => m.role !== "system").map((m: any) => ({ role: m.role, content: m.content }));
 
@@ -48,10 +60,14 @@ async function callAnthropic(apiKey: string, model: string, messages: any[]): Pr
   });
   if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
   const data = await res.json();
-  return data.content?.[0]?.text || "";
+  return {
+    content: data.content?.[0]?.text || "",
+    tokensInput: data.usage?.input_tokens || 0,
+    tokensOutput: data.usage?.output_tokens || 0,
+  };
 }
 
-async function callGoogle(apiKey: string, messages: any[]): Promise<string> {
+async function callGoogle(apiKey: string, messages: any[]): Promise<AIResult> {
   const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
   const userMsgs = messages.filter((m: any) => m.role !== "system");
   const contents = userMsgs.map((m: any) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
@@ -67,10 +83,15 @@ async function callGoogle(apiKey: string, messages: any[]): Promise<string> {
   });
   if (!res.ok) throw new Error(`Google error ${res.status}`);
   const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  const usage = data.usageMetadata || {};
+  return {
+    content: data.candidates?.[0]?.content?.parts?.[0]?.text || "",
+    tokensInput: usage.promptTokenCount || 0,
+    tokensOutput: usage.candidatesTokenCount || 0,
+  };
 }
 
-async function callLovableFallback(apiKey: string, messages: any[]): Promise<string> {
+async function callLovableFallback(apiKey: string, messages: any[]): Promise<AIResult> {
   const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -83,7 +104,20 @@ async function callLovableFallback(apiKey: string, messages: any[]): Promise<str
     throw new Error(`Lovable gateway error ${res.status}`);
   }
   const data = await res.json();
-  return data.choices?.[0]?.message?.content || "";
+  return {
+    content: data.choices?.[0]?.message?.content || "",
+    tokensInput: data.usage?.prompt_tokens || 0,
+    tokensOutput: data.usage?.completion_tokens || 0,
+  };
+}
+
+// Estimate cost per token based on provider
+function estimateCost(provider: ProviderConfig | null, tokensInput: number, tokensOutput: number): number {
+  if (!provider) {
+    // Lovable fallback - approximate cost
+    return (tokensInput * 0.0001 + tokensOutput * 0.0004) / 1000;
+  }
+  return (tokensInput * provider.costPer1kInput + tokensOutput * provider.costPer1kOutput) / 1000;
 }
 
 serve(async (req) => {
@@ -163,11 +197,11 @@ Onde HSL_VALUE √© no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica√
 
     // Fetch configured API keys from site_settings using service role
     let apiKeys: Record<string, { key: string; enabled: boolean }> = {};
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+    );
     try {
-      const supabaseAdmin = createClient(
-        Deno.env.get("SUPABASE_URL")!,
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-      );
       const { data } = await supabaseAdmin
         .from("site_settings")
         .select("value")
@@ -187,17 +221,29 @@ Onde HSL_VALUE √© no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica√
 
       try {
         console.log(`Trying provider: ${provider.id}`);
-        let content = "";
+        let result: AIResult;
 
         if (provider.id === "anthropic") {
-          content = await callAnthropic(config.key, provider.model, messages);
+          result = await callAnthropic(config.key, provider.model, messages);
         } else if (provider.id === "google") {
-          content = await callGoogle(config.key, messages);
+          result = await callGoogle(config.key, messages);
         } else {
-          content = await callOpenAICompat(provider.url, config.key, provider.model, messages);
+          result = await callOpenAICompat(provider.url, config.key, provider.model, messages);
         }
 
-        return new Response(JSON.stringify({ result: content, provider: provider.id }), {
+        // Log AI usage
+        const cost = estimateCost(provider, result.tokensInput, result.tokensOutput);
+        await supabaseAdmin.from("ai_usage_log").insert({
+          user_id: userId,
+          provider: provider.id,
+          model: provider.model,
+          prompt_type: type,
+          tokens_input: result.tokensInput,
+          tokens_output: result.tokensOutput,
+          estimated_cost_usd: cost,
+        });
+
+        return new Response(JSON.stringify({ result: result.content, provider: provider.id }), {
           status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
@@ -212,8 +258,21 @@ Onde HSL_VALUE √© no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica√
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY is not configured and no external providers available");
 
     try {
-      const content = await callLovableFallback(LOVABLE_API_KEY, messages);
-      return new Response(JSON.stringify({ result: content, provider: "lovable" }), {
+      const result = await callLovableFallback(LOVABLE_API_KEY, messages);
+      
+      // Log AI usage for Lovable fallback
+      const cost = estimateCost(null, result.tokensInput, result.tokensOutput);
+      await supabaseAdmin.from("ai_usage_log").insert({
+        user_id: userId,
+        provider: "lovable",
+        model: "google/gemini-3-flash-preview",
+        prompt_type: type,
+        tokens_input: result.tokensInput,
+        tokens_output: result.tokensOutput,
+        estimated_cost_usd: cost,
+      });
+
+      return new Response(JSON.stringify({ result: result.content, provider: "lovable" }), {
         status: 200,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
