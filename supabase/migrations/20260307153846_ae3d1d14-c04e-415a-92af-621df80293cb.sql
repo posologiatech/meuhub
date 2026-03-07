@@ -1,0 +1,1 @@
+UPDATE site_settings SET value = '{"primary": "175 80% 40%", "accent": "175 80% 42%", "background": "220 20% 97%", "foreground": "220 30% 12%"}'::jsonb, updated_at = now() WHERE key = 'theme';
