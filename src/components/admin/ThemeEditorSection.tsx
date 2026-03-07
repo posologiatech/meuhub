@@ -222,6 +222,6 @@ export function applyThemeToDOM(theme: Record<string, string>) {
   const root = document.documentElement;
   if (theme.primary) root.style.setProperty("--primary", theme.primary);
   if (theme.accent) root.style.setProperty("--accent", theme.accent);
-  if (theme.background) root.style.setProperty("--background", theme.background);
-  if (theme.foreground) root.style.setProperty("--foreground", theme.foreground);
+  // Do NOT override --background and --foreground here,
+  // as they are controlled by the light/dark theme system in index.css
 }
