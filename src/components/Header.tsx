@@ -30,6 +30,9 @@ export function Header() {
           <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
             {t("nav.about")}
           </a>
+          <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            Blog
+          </Link>
 
           <PreferencesControls />
 
