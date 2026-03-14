@@ -110,8 +110,8 @@ async function createInitialPost(
 ESTRUTURA OBRIGATÓRIA:
 1. Título atrativo e informativo
 2. Resumo de 2-3 frases (será usado como excerpt)
-3. Introdução contextualizando o tema
-4. Desenvolvimento organizado em seções com subtítulos (##)
+3. Introdução contextualizando o tema (1-2 parágrafos curtos)
+4. Desenvolvimento organizado em seções com subtítulos usando ## (h2) e ### (h3) quando necessário
 5. Análise crítica e implicações práticas
 6. Conclusão
 
@@ -122,14 +122,19 @@ Terceira linha: RESUMO: seguido do resumo de 2-3 frases
 Quarta linha: vazia
 Resto: conteúdo em markdown
 
-ARTIGOS PARA BASEAR O POST:
-
-${articlesText}
-
-IMPORTANTE:
+REGRAS DE FORMATAÇÃO IMPORTANTES:
+- Use ## para títulos de seção e ### para subtítulos. Sempre deixe uma linha em branco antes e depois de cada título.
+- Separe cada parágrafo com uma linha em branco. NUNCA junte dois parágrafos sem uma linha em branco entre eles.
+- Mantenha parágrafos curtos (3-5 frases cada) para facilitar a leitura.
+- Use **negrito** para termos-chave importantes.
+- Use listas (- ou 1.) quando apropriado para organizar informações.
 - NÃO use citações inline no texto como [1], [2], [Autor et al., Ano] etc. O texto deve fluir naturalmente sem marcadores de referência.
 - NÃO inclua uma seção de referências no final do texto. As referências com links para o PubMed serão adicionadas automaticamente pelo sistema.
-- Mantenha fidelidade científica, mas escreva de forma fluida e acessível.`;
+- Mantenha fidelidade científica, mas escreva de forma fluida e acessível.
+
+ARTIGOS PARA BASEAR O POST:
+
+${articlesText}`;
 
   const content = await callAI(lovableKey, [
     { role: "system", content: systemPrompt },
