@@ -159,14 +159,14 @@ Seja criativo, profundo e prático. Cada seção deve ter pelo menos 2-3 parágr
     console.error("Failed to fetch API keys:", e);
   }
 
-  // Try external providers first
-  const providers = [
+  // Try external providers first (same priority as ai-assistant)
+  const openAICompatProviders = [
     { id: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
     { id: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
     { id: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "auto" },
   ];
 
-  for (const provider of providers) {
+  for (const provider of openAICompatProviders) {
     const config = apiKeys[provider.id];
     if (!config?.key || !config.enabled) continue;
     try {
@@ -182,6 +182,52 @@ Seja criativo, profundo e prático. Cada seção deve ter pelo menos 2-3 parágr
       if (aiContent) break;
     } catch (e) {
       console.error(`Provider ${provider.id} failed:`, e);
+    }
+  }
+
+  // Try Google Gemini
+  if (!aiContent) {
+    const googleConfig = apiKeys["google"];
+    if (googleConfig?.key && googleConfig.enabled) {
+      try {
+        console.log("Trying provider: google");
+        const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+        const userMsgs = messages.filter((m: any) => m.role !== "system");
+        const contents = userMsgs.map((m: any) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${googleConfig.key}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ system_instruction: { parts: [{ text: systemMsg }] }, contents }),
+        });
+        if (!res.ok) throw new Error(`Google error ${res.status}`);
+        const data = await res.json();
+        aiContent = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      } catch (e) {
+        console.error("Provider google failed:", e);
+      }
+    }
+  }
+
+  // Try Anthropic
+  if (!aiContent) {
+    const anthropicConfig = apiKeys["anthropic"];
+    if (anthropicConfig?.key && anthropicConfig.enabled) {
+      try {
+        console.log("Trying provider: anthropic");
+        const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+        const userMsgs = messages.filter((m: any) => m.role !== "system").map((m: any) => ({ role: m.role, content: m.content }));
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": anthropicConfig.key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+          body: JSON.stringify({ model: "claude-3-5-haiku-20241022", max_tokens: 4096, system: systemMsg, messages: userMsgs }),
+        });
+        if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
+        const data = await res.json();
+        aiContent = data.content?.[0]?.text || "";
+      } catch (e) {
+        console.error("Provider anthropic failed:", e);
+      }
     }
   }
 
