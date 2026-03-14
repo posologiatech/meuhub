@@ -204,15 +204,16 @@ async function updateExistingPost(
 
 A atualização deve:
 - Resumir os novos achados de forma clara e concisa (300-800 palavras)
-- Citar as fontes usando [Autor et al., Ano]
 - Explicar a relevância dos novos achados
-- NÃO incluir título ou cabeçalho — apenas o conteúdo da atualização
+- NÃO usar citações inline como [1], [2] ou [Autor et al., Ano] — o texto deve fluir naturalmente
+- NÃO incluir título, cabeçalho ou seção de referências — apenas o conteúdo da atualização
+- As referências com links serão adicionadas automaticamente pelo sistema
 
 NOVOS ARTIGOS:
 
 ${articlesText}
 
-Escreva apenas o conteúdo da atualização, sem cabeçalhos.`;
+Escreva apenas o conteúdo da atualização, sem cabeçalhos e sem referências.`;
 
   const updateContent = await callAI(lovableKey, [
     { role: "system", content: systemPrompt },
