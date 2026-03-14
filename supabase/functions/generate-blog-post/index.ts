@@ -17,8 +17,11 @@ interface PubMedArticle {
   doi: string;
 }
 
-async function searchPubMed(query: string): Promise<string[]> {
-  const url = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&reldate=1&datetype=edat&retmax=15&retmode=json`;
+async function searchPubMed(query: string, reldate?: number): Promise<string[]> {
+  let url = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query)}&retmax=50&retmode=json`;
+  if (reldate) {
+    url += `&reldate=${reldate}&datetype=edat`;
+  }
   const res = await fetch(url);
   if (!res.ok) throw new Error(`PubMed esearch error: ${res.status}`);
   const data = await res.json();
@@ -73,36 +76,36 @@ async function callAI(apiKey: string, messages: any[]): Promise<string> {
   return data.choices?.[0]?.message?.content || "";
 }
 
-async function generatePostForTopic(
+function formatDate(date: Date): string {
+  return date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+// ===== FIRST RUN: Create the initial post =====
+async function createInitialPost(
   supabaseAdmin: any,
   lovableKey: string,
   topic: { id: string; name: string; pubmed_query: string; language: string }
 ) {
-  console.log(`Generating post for topic: ${topic.name} (${topic.id})`);
+  console.log(`[INITIAL] Creating first post for topic: ${topic.name}`);
 
-  // 1. Search PubMed
-  const ids = await searchPubMed(topic.pubmed_query);
-  console.log(`Found ${ids.length} PubMed articles`);
+  const ids = await searchPubMed(topic.pubmed_query); // No reldate = all available
+  console.log(`Found ${ids.length} PubMed articles (all time)`);
 
   if (ids.length === 0) {
     console.log(`No articles found for topic ${topic.name}, skipping`);
     return { skipped: true, reason: "no_articles" };
   }
 
-  // 2. Fetch article details
   const articles = await fetchPubMedArticles(ids);
-  console.log(`Fetched ${articles.length} article details`);
+  const lang = topic.language === "pt-BR" ? "português do Brasil" : topic.language;
 
-  // 3. Build prompt
   const articlesText = articles.map((a, i) =>
     `[${i + 1}] "${a.title}" - ${a.authors} (${a.journal}, ${a.pubDate})\nDOI: ${a.doi || "N/A"}\nResumo: ${a.abstract}`
   ).join("\n\n");
 
-  const lang = topic.language === "pt-BR" ? "português do Brasil" : topic.language;
-
   const systemPrompt = `Você é um redator científico especializado em divulgação acadêmica. Escreva artigos informativos, acessíveis e bem estruturados em ${lang}. Use linguagem profissional mas acessível a estudantes e profissionais de saúde.`;
 
-  const userPrompt = `Com base nos artigos científicos publicados nas últimas 24 horas sobre "${topic.name}", escreva um post de blog com aproximadamente 2000 palavras em ${lang}.
+  const userPrompt = `Com base nos artigos científicos disponíveis sobre "${topic.name}", escreva um post de blog com aproximadamente 2000 palavras em ${lang}.
 
 ESTRUTURA OBRIGATÓRIA:
 1. Título atrativo e informativo
@@ -131,23 +134,20 @@ IMPORTANTE: Cite as fontes ao longo do texto usando [1], [2], etc. Mantenha fide
     { role: "user", content: userPrompt },
   ]);
 
-  // 4. Parse title and summary from content
   const lines = content.split("\n");
-  const title = lines[0]?.replace(/^#*\s*/, "").trim() || `${topic.name} - Novidades do dia`;
+  const title = lines[0]?.replace(/^#*\s*/, "").trim() || `${topic.name} - Revisão Científica`;
   
   let summary = "";
   let bodyContent = content;
   const summaryIdx = lines.findIndex(l => l.startsWith("RESUMO:"));
   if (summaryIdx !== -1) {
     summary = lines[summaryIdx].replace("RESUMO:", "").trim();
-    // Remove title and summary lines from body
     bodyContent = lines.slice(summaryIdx + 2).join("\n").trim();
   } else {
     summary = lines.slice(1, 4).filter(l => l.trim()).join(" ").substring(0, 300);
     bodyContent = lines.slice(1).join("\n").trim();
   }
 
-  // 5. Insert post
   const { error } = await supabaseAdmin.from("blog_posts").insert({
     topic_id: topic.id,
     title,
@@ -156,11 +156,108 @@ IMPORTANTE: Cite as fontes ao longo do texto usando [1], [2], etc. Mantenha fide
     pubmed_articles: articles.map(a => ({ pmid: a.pmid, title: a.title, doi: a.doi, authors: a.authors, journal: a.journal })),
     status: "published",
     published_at: new Date().toISOString(),
+    last_checked_at: new Date().toISOString(),
   });
 
   if (error) throw new Error(`Insert error: ${error.message}`);
-  console.log(`Post published: "${title}"`);
-  return { title, articlesUsed: articles.length };
+  console.log(`[INITIAL] Post published: "${title}" with ${articles.length} articles`);
+  return { title, articlesUsed: articles.length, action: "created" };
+}
+
+// ===== INCREMENTAL UPDATE: Append new findings =====
+async function updateExistingPost(
+  supabaseAdmin: any,
+  lovableKey: string,
+  topic: { id: string; name: string; pubmed_query: string; language: string },
+  existingPost: { id: string; content: string; pubmed_articles: any[] }
+) {
+  console.log(`[UPDATE] Checking for updates on topic: ${topic.name}`);
+
+  const ids = await searchPubMed(topic.pubmed_query, 1); // Last 24h
+  console.log(`Found ${ids.length} PubMed articles (last 24h)`);
+
+  const existingPmids = new Set(
+    (existingPost.pubmed_articles || []).map((a: any) => a.pmid)
+  );
+  const newIds = ids.filter(id => !existingPmids.has(id));
+
+  if (newIds.length === 0) {
+    console.log(`No new articles for topic ${topic.name}`);
+    await supabaseAdmin.from("blog_posts")
+      .update({ last_checked_at: new Date().toISOString() })
+      .eq("id", existingPost.id);
+    return { skipped: true, reason: "no_new_articles", action: "checked" };
+  }
+
+  const articles = await fetchPubMedArticles(newIds);
+  const lang = topic.language === "pt-BR" ? "português do Brasil" : topic.language;
+
+  const articlesText = articles.map((a, i) =>
+    `[${i + 1}] "${a.title}" - ${a.authors} (${a.journal}, ${a.pubDate})\nDOI: ${a.doi || "N/A"}\nResumo: ${a.abstract}`
+  ).join("\n\n");
+
+  const systemPrompt = `Você é um redator científico especializado em divulgação acadêmica. Escreva atualizações concisas e informativas em ${lang}.`;
+
+  const userPrompt = `Com base nos NOVOS artigos científicos publicados nas últimas 24 horas sobre "${topic.name}", escreva uma seção de atualização para um post de blog existente.
+
+A atualização deve:
+- Resumir os novos achados de forma clara e concisa (300-800 palavras)
+- Citar as fontes usando [Autor et al., Ano]
+- Explicar a relevância dos novos achados
+- NÃO incluir título ou cabeçalho — apenas o conteúdo da atualização
+
+NOVOS ARTIGOS:
+
+${articlesText}
+
+Escreva apenas o conteúdo da atualização, sem cabeçalhos.`;
+
+  const updateContent = await callAI(lovableKey, [
+    { role: "system", content: systemPrompt },
+    { role: "user", content: userPrompt },
+  ]);
+
+  const dateStr = formatDate(new Date());
+  const updateBlock = `\n\n---\n\n## 📌 Atualização — ${dateStr}\n\n*Novos achados identificados no PubMed nas últimas 24 horas:*\n\n${updateContent.trim()}\n\n---`;
+
+  const newContent = existingPost.content + updateBlock;
+  const newPubmedArticles = [
+    ...(existingPost.pubmed_articles || []),
+    ...articles.map(a => ({ pmid: a.pmid, title: a.title, doi: a.doi, authors: a.authors, journal: a.journal })),
+  ];
+
+  const { error } = await supabaseAdmin.from("blog_posts")
+    .update({
+      content: newContent,
+      pubmed_articles: newPubmedArticles,
+      last_checked_at: new Date().toISOString(),
+    })
+    .eq("id", existingPost.id);
+
+  if (error) throw new Error(`Update error: ${error.message}`);
+  console.log(`[UPDATE] Post updated with ${articles.length} new articles`);
+  return { newArticles: articles.length, action: "updated" };
+}
+
+// ===== Main logic: create or update =====
+async function processTopicPost(
+  supabaseAdmin: any,
+  lovableKey: string,
+  topic: { id: string; name: string; pubmed_query: string; language: string }
+) {
+  // Check if a post already exists for this topic
+  const { data: existingPosts } = await supabaseAdmin
+    .from("blog_posts")
+    .select("id, content, pubmed_articles")
+    .eq("topic_id", topic.id)
+    .order("created_at", { ascending: false })
+    .limit(1);
+
+  if (existingPosts && existingPosts.length > 0) {
+    return await updateExistingPost(supabaseAdmin, lovableKey, topic, existingPosts[0]);
+  } else {
+    return await createInitialPost(supabaseAdmin, lovableKey, topic);
+  }
 }
 
 serve(async (req) => {
@@ -177,7 +274,7 @@ serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const { topic_id, mode } = body;
 
-    // Manual trigger for a specific topic (requires auth)
+    // Manual trigger for a specific topic
     if (topic_id) {
       const authHeader = req.headers.get("authorization");
       if (!authHeader?.startsWith("Bearer ")) {
@@ -190,14 +287,13 @@ serve(async (req) => {
         Deno.env.get("SUPABASE_ANON_KEY")!,
         { global: { headers: { Authorization: authHeader } } }
       );
-      const token = authHeader.replace("Bearer ", "");
-      const { data: claimsData, error: claimsError } = await supabaseAuth.auth.getClaims(token);
-      if (claimsError || !claimsData?.claims) {
+      const { data: { user }, error: userError } = await supabaseAuth.auth.getUser();
+      if (userError || !user) {
         return new Response(JSON.stringify({ error: "Invalid token" }), {
           status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const { data: isAdmin } = await supabaseAuth.rpc("has_role", { _user_id: claimsData.claims.sub, _role: "admin" });
+      const { data: isAdmin } = await supabaseAuth.rpc("has_role", { _user_id: user.id, _role: "admin" });
       if (!isAdmin) {
         return new Response(JSON.stringify({ error: "Admin required" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -211,17 +307,16 @@ serve(async (req) => {
         });
       }
 
-      const result = await generatePostForTopic(supabaseAdmin, LOVABLE_API_KEY, topic);
+      const result = await processTopicPost(supabaseAdmin, LOVABLE_API_KEY, topic);
       return new Response(JSON.stringify({ success: true, ...result }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    // Cron mode: generate posts for topics due this hour
+    // Cron mode: process all active topics scheduled for this hour
     if (mode === "cron") {
       const now = new Date();
       const currentHour = now.getUTCHours().toString().padStart(2, "0");
-      const today = now.toISOString().split("T")[0];
 
       const { data: topics } = await supabaseAdmin
         .from("blog_topics")
@@ -236,25 +331,11 @@ serve(async (req) => {
 
       const results: any[] = [];
       for (const topic of topics) {
-        // Check if schedule_time hour matches current hour
         const topicHour = topic.schedule_time?.substring(0, 2);
         if (topicHour !== currentHour) continue;
 
-        // Check if already generated today
-        const { data: existing } = await supabaseAdmin
-          .from("blog_posts")
-          .select("id")
-          .eq("topic_id", topic.id)
-          .gte("created_at", `${today}T00:00:00Z`)
-          .limit(1);
-
-        if (existing && existing.length > 0) {
-          results.push({ topic: topic.name, skipped: true, reason: "already_generated_today" });
-          continue;
-        }
-
         try {
-          const result = await generatePostForTopic(supabaseAdmin, LOVABLE_API_KEY, topic);
+          const result = await processTopicPost(supabaseAdmin, LOVABLE_API_KEY, topic);
           results.push({ topic: topic.name, ...result });
         } catch (e) {
           console.error(`Failed for topic ${topic.name}:`, e);

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Play, Clock, FileText, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Play, Clock, FileText, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 interface BlogTopic {
@@ -26,6 +26,7 @@ interface BlogPost {
   status: string;
   published_at: string | null;
   created_at: string;
+  last_checked_at: string | null;
   blog_topics?: { name: string } | null;
 }
 
@@ -46,7 +47,7 @@ function usePosts() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("blog_posts")
-        .select("id, topic_id, title, summary, status, published_at, created_at, blog_topics(name)")
+        .select("id, topic_id, title, summary, status, published_at, created_at, last_checked_at, blog_topics(name)")
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
@@ -71,6 +72,10 @@ export function BlogSection() {
 
   const openNew = () => { setEditingTopic(null); setName(""); setPubmedQuery(""); setScheduleTime("08:00"); setIsActive(true); setFormOpen(true); };
   const openEdit = (t: BlogTopic) => { setEditingTopic(t); setName(t.name); setPubmedQuery(t.pubmed_query); setScheduleTime(t.schedule_time?.substring(0, 5) || "08:00"); setIsActive(t.is_active); setFormOpen(true); };
+
+  // Check if a topic already has a post
+  const topicHasPost = (topicId: string) => posts.some(p => p.topic_id === topicId);
+  const getTopicPost = (topicId: string) => posts.find(p => p.topic_id === topicId);
 
   const handleSave = async () => {
     if (!name.trim() || !pubmedQuery.trim()) { toast.error("Preencha nome e query PubMed"); return; }
@@ -99,6 +104,7 @@ export function BlogSection() {
 
   const handleGenerate = async (topicId: string) => {
     setGenerating(topicId);
+    const hasPost = topicHasPost(topicId);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) { toast.error("Faça login novamente"); return; }
@@ -107,14 +113,21 @@ export function BlogSection() {
         body: { topic_id: topicId },
       });
       if (error) throw error;
-      if (data?.skipped) {
-        toast.info("Nenhum artigo encontrado no PubMed nas últimas 24h para este tópico.");
+
+      if (data?.action === "created") {
+        toast.success(`Post criado: "${data?.title}"`);
+      } else if (data?.action === "updated") {
+        toast.success(`Post atualizado com ${data?.newArticles} novos artigos!`);
+      } else if (data?.action === "checked") {
+        toast.info("Nenhum artigo novo encontrado no PubMed nas últimas 24h.");
+      } else if (data?.skipped && data?.reason === "no_articles") {
+        toast.info("Nenhum artigo encontrado no PubMed para este tópico.");
       } else {
-        toast.success(`Post gerado: "${data?.title}"`);
-        queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
+        toast.success("Operação concluída");
       }
+      queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
     } catch (e: any) {
-      toast.error("Erro ao gerar post: " + (e.message || "Erro desconhecido"));
+      toast.error("Erro: " + (e.message || "Erro desconhecido"));
     } finally {
       setGenerating(null);
     }
@@ -163,39 +176,59 @@ export function BlogSection() {
               <p className="text-sm text-muted-foreground">Nenhum tópico configurado. Crie um tópico para começar a gerar posts automaticamente.</p>
             </div>
           ) : (
-            topics.map(topic => (
-              <div key={topic.id} className="rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm p-4 transition-all hover:border-primary/30">
-                <div className="flex items-center gap-4">
-                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${topic.is_active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold text-foreground truncate">{topic.name}</h3>
-                      {!topic.is_active && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">Inativo</span>}
+            topics.map(topic => {
+              const hasPost = topicHasPost(topic.id);
+              const post = getTopicPost(topic.id);
+              return (
+                <div key={topic.id} className="rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm p-4 transition-all hover:border-primary/30">
+                  <div className="flex items-center gap-4">
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${topic.is_active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                      <FileText className="h-5 w-5" />
                     </div>
-                    <p className="text-xs text-muted-foreground truncate">Query: {topic.pubmed_query}</p>
-                    <p className="text-xs text-muted-foreground">Horário: {topic.schedule_time?.substring(0, 5)} UTC</p>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleGenerate(topic.id)}
-                      disabled={!!generating}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
-                      title="Gerar post agora"
-                    >
-                      {generating === topic.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
-                    </button>
-                    <button onClick={() => openEdit(topic)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <button onClick={() => handleDelete(topic.id)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-semibold text-foreground truncate">{topic.name}</h3>
+                        {!topic.is_active && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">Inativo</span>}
+                        {hasPost && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">Post ativo</span>}
+                      </div>
+                      <p className="text-xs text-muted-foreground truncate">Query: {topic.pubmed_query}</p>
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <span>Horário: {topic.schedule_time?.substring(0, 5)} UTC</span>
+                        {post?.last_checked_at && (
+                          <span className="flex items-center gap-1">
+                            <RefreshCw className="h-3 w-3" />
+                            Última verificação: {new Date(post.last_checked_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => handleGenerate(topic.id)}
+                        disabled={!!generating}
+                        className="flex h-9 items-center gap-1.5 px-3 rounded-lg text-xs font-medium text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                        title={hasPost ? "Verificar atualizações no PubMed" : "Gerar post inicial"}
+                      >
+                        {generating === topic.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : hasPost ? (
+                          <RefreshCw className="h-4 w-4" />
+                        ) : (
+                          <Play className="h-4 w-4" />
+                        )}
+                        <span className="hidden sm:inline">{hasPost ? "Atualizar" : "Gerar"}</span>
+                      </button>
+                      <button onClick={() => openEdit(topic)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button onClick={() => handleDelete(topic.id)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       )}
@@ -222,9 +255,17 @@ export function BlogSection() {
                     </div>
                     <h3 className="font-medium text-foreground text-sm">{post.title}</h3>
                     {post.summary && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{post.summary}</p>}
-                    <p className="text-[10px] text-muted-foreground mt-1">
-                      {new Date(post.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </p>
+                    <div className="flex items-center gap-3 mt-1">
+                      <p className="text-[10px] text-muted-foreground">
+                        Criado: {new Date(post.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                      {post.last_checked_at && (
+                        <p className="text-[10px] text-muted-foreground flex items-center gap-1">
+                          <RefreshCw className="h-2.5 w-2.5" />
+                          Verificado: {new Date(post.last_checked_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button onClick={() => handleToggleStatus(post.id, post.status)} className="flex h-8 px-2 items-center justify-center rounded-lg text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
@@ -258,9 +299,9 @@ export function BlogSection() {
               <p className="text-xs text-muted-foreground mt-1">Use termos MeSH ou palavras-chave em inglês para melhores resultados.</p>
             </div>
             <div>
-              <Label className="text-foreground">Horário de Geração (UTC)</Label>
+              <Label className="text-foreground">Horário de Verificação (UTC)</Label>
               <Input type="time" value={scheduleTime} onChange={e => setScheduleTime(e.target.value)} className="bg-background border-border" />
-              <p className="text-xs text-muted-foreground mt-1">O post será gerado automaticamente neste horário (UTC).</p>
+              <p className="text-xs text-muted-foreground mt-1">O sistema verificará o PubMed diariamente neste horário (UTC) e atualizará o post se houver novidades.</p>
             </div>
             <div className="flex items-center gap-2">
               <Switch checked={isActive} onCheckedChange={setIsActive} />
