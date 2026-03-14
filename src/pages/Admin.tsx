@@ -87,6 +87,7 @@ export default function Admin() {
     { id: "services", label: t("nav.services"), icon: LayoutGrid },
     { id: "stats", label: t("admin.analytics"), icon: BarChart3 },
     { id: "blog", label: "Blog", icon: BookOpen },
+    { id: "ideas", label: "Ideias", icon: Lightbulb },
     { id: "integration", label: "Integração", icon: KeyRound },
     { id: "ai", label: t("admin.ai_design"), icon: Sparkles },
     { id: "settings", label: t("admin.settings"), icon: Settings },
