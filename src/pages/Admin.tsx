@@ -22,6 +22,7 @@ import { ApiKeysSection } from "@/components/admin/ApiKeysSection";
 import { OnboardingOverlay } from "@/components/admin/OnboardingOverlay";
 import { IntegrationGuide } from "@/components/admin/IntegrationGuide";
 import { BlogSection } from "@/components/admin/BlogSection";
+import { IdeasSection } from "@/components/admin/IdeasSection";
 
 type AdminTab = "services" | "stats" | "blog" | "ai" | "integration" | "settings";
 
