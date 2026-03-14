@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   LayoutGrid, BarChart3, Sparkles, Settings, Plus, Pencil, Trash2,
-  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen,
+  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen, Lightbulb,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
