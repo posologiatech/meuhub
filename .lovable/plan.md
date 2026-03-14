@@ -1,73 +1,74 @@
 
 
-# Plano: Integração de Coleta de Métricas no Ecossistema
+## Blog com Post Único e Atualizações Incrementais
 
-## Diagnóstico
+### Mudança de Conceito
 
-Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
+Em vez de criar um novo post diário por tópico, o sistema agora:
+- Cria **um único post** por tópico na primeira execução (buscando todos os artigos disponíveis no PubMed, sem filtro de 24h)
+- Nas execuções seguintes (diárias), busca apenas artigos das últimas 24h e **atualiza o post existente** com seções de atualização claramente marcadas com data
 
-## Solução: Edge Function Padronizada para Cada Projeto Externo
+### Alterações no Banco de Dados
 
-Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
+**Tabela `blog_posts`** — adicionar coluna:
+- `last_checked_at` (timestamptz, nullable) — registra a última vez que o PubMed foi consultado para este post
 
-### Passo 1 — Criar template de Edge Function `hub-metrics`
+Nenhuma nova tabela necessária.
 
-Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
-- Consulta `auth.users` para contar usuários totais
-- Consulta sessões recentes para usuários ativos
-- Retorna JSON padronizado no formato que o Hub espera
-- Protegida por uma chave compartilhada (API key simples)
+### Edge Function `generate-blog-post` — Nova Lógica
 
-```text
-GET /hub-metrics?key=SHARED_SECRET
+**Primeira execução** (post não existe para o tópico):
+1. Busca no PubMed **sem** `reldate` (todos os artigos disponíveis, `retmax=50`)
+2. IA gera o post completo (~2000 palavras)
+3. Insere em `blog_posts` com `last_checked_at = now()`
 
-Response:
-{
-  "total_users": 42,
-  "active_users": 15,
-  "subscribers": 3,
-  "ai_requests": 120,
-  "ai_tokens_used": 45000,
-  "ai_cost_usd": 1.23,
-  "revenue_usd": 0,
-  "mrr_usd": 0
-}
+**Execuções seguintes** (post já existe):
+1. Busca no PubMed com `reldate=1` (últimas 24h)
+2. Filtra artigos cujos PMIDs já não estejam em `pubmed_articles`
+3. Se houver artigos novos:
+   - IA gera um **bloco de atualização** com base nos novos artigos
+   - O bloco é formatado em markdown com marcação clara:
+
+```markdown
+---
+
+## 📌 Atualização — 14 de março de 2026
+
+*Novos achados identificados no PubMed nas últimas 24 horas:*
+
+[conteúdo da atualização]
+
+---
 ```
 
-### Passo 2 — Atualizar `collect-metrics` no Hub
+   - Concatena o bloco ao final do `content` existente
+   - Adiciona novos PMIDs ao array `pubmed_articles`
+   - Atualiza `last_checked_at`
+4. Se não houver artigos novos, apenas atualiza `last_checked_at`
 
-- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
-- Melhorar logs e feedback de erros
+### Lógica do Cron
 
-### Passo 3 — Configurar `metrics_endpoint` de cada serviço
+- Muda de "verificar se já gerou hoje" para "verificar se o post do tópico existe"
+  - Se não existe → gera post completo (primeira vez)
+  - Se existe → busca atualizações incrementais
 
-Atualizar a tabela `services` com os endpoints corretos:
-- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
+### Admin (`BlogSection.tsx`)
 
-### Passo 4 — Página de instruções no Admin
+- O botão "Gerar" muda de comportamento:
+  - Se o tópico ainda não tem post → "Gerar Post" (cria o primeiro)
+  - Se já tem post → "Verificar Atualizações" (busca novidades no PubMed)
+- Mostrar na lista de posts a data da última verificação (`last_checked_at`)
+- Um tópico terá no máximo **1 post** (relação 1:1 na prática)
 
-Adicionar uma seção "Integração" no painel admin com:
-- O código da edge function template para copiar
-- Instruções passo-a-passo para implantar em cada projeto
-- Status de conexão de cada serviço (conectado/sem endpoint/erro)
+### Páginas Públicas
 
-## O que posso fazer AGORA neste projeto
+- `Blog.tsx` e `BlogPost.tsx` permanecem iguais — a renderização markdown já suporta os blocos de atualização naturalmente
+- As marcações de atualização com datas serão visíveis no corpo do post
 
-1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
-2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
-3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
-4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
-5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
+### Passos de Implementação
 
-## Limitação
-
-Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
-
-## Arquivos a criar/modificar
-
-- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
-- `supabase/functions/collect-metrics/index.ts` — enviar auth header
-- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
-- `src/pages/Admin.tsx` — nova aba "Integração"
-- Migration: popular `metrics_endpoint` nos serviços existentes
+1. Migração: adicionar coluna `last_checked_at` em `blog_posts`
+2. Reescrever `generate-blog-post` Edge Function com lógica de criação vs. atualização incremental
+3. Atualizar `BlogSection.tsx` — ajustar botões e labels para refletir o novo fluxo
+4. Ajustar lógica do cron no Edge Function (remover check de "já gerou hoje")
 
