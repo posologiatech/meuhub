@@ -77,6 +77,9 @@ export function Header() {
             <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
               {t("nav.about")}
             </a>
+            <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
+              Blog
+            </Link>
             {user && isAdmin ? (
               <>
                 <Button variant="outline" size="sm" asChild>
