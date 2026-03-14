@@ -210,6 +210,10 @@ async function updateExistingPost(
 A atualização deve:
 - Resumir os novos achados de forma clara e concisa (300-800 palavras)
 - Explicar a relevância dos novos achados
+- Separar cada parágrafo com uma linha em branco
+- Usar ### para subtítulos se houver mais de um achado distinto
+- Manter parágrafos curtos (3-5 frases)
+- Usar **negrito** para termos-chave
 - NÃO usar citações inline como [1], [2] ou [Autor et al., Ano] — o texto deve fluir naturalmente
 - NÃO incluir título, cabeçalho ou seção de referências — apenas o conteúdo da atualização
 - As referências com links serão adicionadas automaticamente pelo sistema
