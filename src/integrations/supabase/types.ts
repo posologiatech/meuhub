@@ -56,6 +56,7 @@ export type Database = {
           cover_image_url: string | null
           created_at: string
           id: string
+          last_checked_at: string | null
           published_at: string | null
           pubmed_articles: Json | null
           status: string
@@ -68,6 +69,7 @@ export type Database = {
           cover_image_url?: string | null
           created_at?: string
           id?: string
+          last_checked_at?: string | null
           published_at?: string | null
           pubmed_articles?: Json | null
           status?: string
@@ -80,6 +82,7 @@ export type Database = {
           cover_image_url?: string | null
           created_at?: string
           id?: string
+          last_checked_at?: string | null
           published_at?: string | null
           pubmed_articles?: Json | null
           status?: string
