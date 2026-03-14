@@ -104,6 +104,7 @@ export default function Admin() {
             <h1 className="text-lg font-bold text-foreground">
               {activeTab === "services" && t("admin.managed")}
               {activeTab === "stats" && t("admin.analytics")}
+              {activeTab === "blog" && "Blog"}
               {activeTab === "integration" && "Integração"}
               {activeTab === "ai" && t("admin.ai_design")}
               {activeTab === "settings" && t("admin.settings")}
