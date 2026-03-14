@@ -24,7 +24,7 @@ import { IntegrationGuide } from "@/components/admin/IntegrationGuide";
 import { BlogSection } from "@/components/admin/BlogSection";
 import { IdeasSection } from "@/components/admin/IdeasSection";
 
-type AdminTab = "services" | "stats" | "blog" | "ai" | "integration" | "settings";
+type AdminTab = "services" | "stats" | "blog" | "ideas" | "ai" | "integration" | "settings";
 
 export default function Admin() {
   const { user, isAdmin, loading, adminChecked, signOut } = useAuth();
