@@ -157,6 +157,66 @@ export type Database = {
         }
         Relationships: []
       }
+      idea_connections: {
+        Row: {
+          created_at: string
+          id: string
+          idea_ids: string[]
+          insights: string
+          methodology_paths: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          idea_ids: string[]
+          insights?: string
+          methodology_paths?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          idea_ids?: string[]
+          insights?: string
+          methodology_paths?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ideas: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          is_archived: boolean
+          tags: string[]
+          title: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          id?: string
+          is_archived?: boolean
+          tags?: string[]
+          title: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          is_archived?: boolean
+          tags?: string[]
+          title?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null
