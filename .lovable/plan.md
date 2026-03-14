@@ -1,73 +1,73 @@
 
 
-## Blog Module with Automated PubMed-Powered Posts
+# Plano: Integração de Coleta de Métricas no Ecossistema
 
-### Overview
+## Diagnóstico
 
-Create a blog module where an admin configures topics (assuntos) with scheduled times, and daily an automated Edge Function queries PubMed for the latest 24h publications on each topic, then uses AI to write a ~2000-word post in Portuguese.
+Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
 
-### Database Schema
+## Solução: Edge Function Padronizada para Cada Projeto Externo
 
-**Table `blog_topics`** — Topics configured by admin:
-- `id` (uuid, PK)
-- `name` (text) — e.g. "Farmacologia Clínica"
-- `pubmed_query` (text) — PubMed search query
-- `schedule_time` (time) — e.g. "08:00" — when to generate the post
-- `is_active` (boolean, default true)
-- `language` (text, default 'pt-BR')
-- `created_at`, `updated_at`
+Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
 
-**Table `blog_posts`** — Generated posts:
-- `id` (uuid, PK)
-- `topic_id` (uuid, FK → blog_topics)
-- `title` (text)
-- `content` (text) — markdown ~2000 words
-- `summary` (text) — short excerpt
-- `cover_image_url` (text, nullable)
-- `pubmed_articles` (jsonb) — references used
-- `status` (text: 'draft', 'published', default 'published')
-- `published_at` (timestamptz)
-- `created_at`
+### Passo 1 — Criar template de Edge Function `hub-metrics`
 
-RLS: Public SELECT on published posts; admin full CRUD.
+Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
+- Consulta `auth.users` para contar usuários totais
+- Consulta sessões recentes para usuários ativos
+- Retorna JSON padronizado no formato que o Hub espera
+- Protegida por uma chave compartilhada (API key simples)
 
-### Edge Functions
+```text
+GET /hub-metrics?key=SHARED_SECRET
 
-**`generate-blog-post/index.ts`**:
-1. Receives `topic_id` (or called by cron for all due topics)
-2. Queries PubMed E-Utilities API (`esearch` + `efetch`) for articles from last 24h matching `pubmed_query`
-3. Extracts titles, abstracts, authors, DOIs
-4. Calls AI (existing provider logic from `ai-assistant` or Lovable AI) with a prompt to write a ~2000-word blog post in Portuguese summarizing the findings
-5. Inserts the post into `blog_posts` with status 'published'
+Response:
+{
+  "total_users": 42,
+  "active_users": 15,
+  "subscribers": 3,
+  "ai_requests": 120,
+  "ai_tokens_used": 45000,
+  "ai_cost_usd": 1.23,
+  "revenue_usd": 0,
+  "mrr_usd": 0
+}
+```
 
-**Scheduled execution** via `pg_cron` + `pg_net`:
-- A cron job runs every hour, the Edge Function checks which topics have `schedule_time` matching the current hour and haven't been generated today, then generates posts for those topics.
+### Passo 2 — Atualizar `collect-metrics` no Hub
 
-### Admin Panel — New "Blog" Tab
+- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
+- Melhorar logs e feedback de erros
 
-- **Topics management**: CRUD for blog topics (name, PubMed query, schedule time, active toggle)
-- **Posts list**: View all generated posts, edit/unpublish, manually trigger generation
-- **Manual generate button**: Trigger post generation on-demand for a topic
+### Passo 3 — Configurar `metrics_endpoint` de cada serviço
 
-### Public Blog Page
+Atualizar a tabela `services` com os endpoints corretos:
+- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
 
-- New route `/blog` — lists posts with title, summary, date, topic
-- Route `/blog/:id` — full post view with markdown rendering
-- Add "Blog" link to the main header/navigation
+### Passo 4 — Página de instruções no Admin
 
-### Technical Details
+Adicionar uma seção "Integração" no painel admin com:
+- O código da edge function template para copiar
+- Instruções passo-a-passo para implantar em cada projeto
+- Status de conexão de cada serviço (conectado/sem endpoint/erro)
 
-- **PubMed API**: Free, no API key required. Uses `esearch.fcgi` with `reldate=1` (last 24h) and `efetch.fcgi` for abstracts.
-- **AI Provider**: Reuses existing ai-assistant provider selection logic (admin-configured keys with Lovable AI fallback).
-- **Cron**: Single hourly job via `pg_cron`; the Edge Function filters topics by `schedule_time` matching current hour.
-- **Markdown rendering**: Use `react-markdown` + `remark-gfm` for post display.
+## O que posso fazer AGORA neste projeto
 
-### Implementation Steps
+1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
+2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
+3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
+4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
+5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
 
-1. Create `blog_topics` and `blog_posts` tables with RLS policies
-2. Create `generate-blog-post` Edge Function (PubMed query + AI writing)
-3. Set up `pg_cron` hourly job to trigger the Edge Function
-4. Add "Blog" tab to Admin panel with topic CRUD and post management
-5. Create public `/blog` and `/blog/:id` pages with markdown rendering
-6. Add Blog link to site navigation
+## Limitação
+
+Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
+
+## Arquivos a criar/modificar
+
+- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
+- `supabase/functions/collect-metrics/index.ts` — enviar auth header
+- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
+- `src/pages/Admin.tsx` — nova aba "Integração"
+- Migration: popular `metrics_endpoint` nos serviços existentes
 

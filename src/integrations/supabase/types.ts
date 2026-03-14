@@ -50,6 +50,86 @@ export type Database = {
         }
         Relationships: []
       }
+      blog_posts: {
+        Row: {
+          content: string
+          cover_image_url: string | null
+          created_at: string
+          id: string
+          published_at: string | null
+          pubmed_articles: Json | null
+          status: string
+          summary: string | null
+          title: string
+          topic_id: string
+        }
+        Insert: {
+          content: string
+          cover_image_url?: string | null
+          created_at?: string
+          id?: string
+          published_at?: string | null
+          pubmed_articles?: Json | null
+          status?: string
+          summary?: string | null
+          title: string
+          topic_id: string
+        }
+        Update: {
+          content?: string
+          cover_image_url?: string | null
+          created_at?: string
+          id?: string
+          published_at?: string | null
+          pubmed_articles?: Json | null
+          status?: string
+          summary?: string | null
+          title?: string
+          topic_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blog_posts_topic_id_fkey"
+            columns: ["topic_id"]
+            isOneToOne: false
+            referencedRelation: "blog_topics"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      blog_topics: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          language: string
+          name: string
+          pubmed_query: string
+          schedule_time: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          language?: string
+          name: string
+          pubmed_query: string
+          schedule_time?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          language?: string
+          name?: string
+          pubmed_query?: string
+          schedule_time?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       categories: {
         Row: {
           created_at: string

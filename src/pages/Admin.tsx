@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   LayoutGrid, BarChart3, Sparkles, Settings, Plus, Pencil, Trash2,
-  LogOut, Home, KeyRound, Menu, Upload, CheckCircle,
+  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
@@ -21,8 +21,9 @@ import { ThemeEditorSection } from "@/components/admin/ThemeEditorSection";
 import { ApiKeysSection } from "@/components/admin/ApiKeysSection";
 import { OnboardingOverlay } from "@/components/admin/OnboardingOverlay";
 import { IntegrationGuide } from "@/components/admin/IntegrationGuide";
+import { BlogSection } from "@/components/admin/BlogSection";
 
-type AdminTab = "services" | "stats" | "ai" | "integration" | "settings";
+type AdminTab = "services" | "stats" | "blog" | "ai" | "integration" | "settings";
 
 export default function Admin() {
   const { user, isAdmin, loading, adminChecked, signOut } = useAuth();
@@ -84,6 +85,7 @@ export default function Admin() {
   const tabs: { id: AdminTab; label: string; icon: typeof LayoutGrid }[] = [
     { id: "services", label: t("nav.services"), icon: LayoutGrid },
     { id: "stats", label: t("admin.analytics"), icon: BarChart3 },
+    { id: "blog", label: "Blog", icon: BookOpen },
     { id: "integration", label: "Integração", icon: KeyRound },
     { id: "ai", label: t("admin.ai_design"), icon: Sparkles },
     { id: "settings", label: t("admin.settings"), icon: Settings },
@@ -102,6 +104,7 @@ export default function Admin() {
             <h1 className="text-lg font-bold text-foreground">
               {activeTab === "services" && t("admin.managed")}
               {activeTab === "stats" && t("admin.analytics")}
+              {activeTab === "blog" && "Blog"}
               {activeTab === "integration" && "Integração"}
               {activeTab === "ai" && t("admin.ai_design")}
               {activeTab === "settings" && t("admin.settings")}
@@ -200,6 +203,7 @@ export default function Admin() {
         )}
 
         {activeTab === "stats" && <AnalyticsSection services={services} categories={categories} />}
+        {activeTab === "blog" && <BlogSection />}
         {activeTab === "integration" && <IntegrationGuide services={services} />}
         {activeTab === "ai" && (
           <div className="space-y-8">

@@ -1,0 +1,278 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Plus, Pencil, Trash2, Play, Clock, FileText, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+
+interface BlogTopic {
+  id: string;
+  name: string;
+  pubmed_query: string;
+  schedule_time: string;
+  is_active: boolean;
+  language: string;
+}
+
+interface BlogPost {
+  id: string;
+  topic_id: string;
+  title: string;
+  summary: string | null;
+  status: string;
+  published_at: string | null;
+  created_at: string;
+  blog_topics?: { name: string } | null;
+}
+
+function useTopics() {
+  return useQuery({
+    queryKey: ["blog_topics"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("blog_topics").select("*").order("created_at", { ascending: false });
+      if (error) throw error;
+      return data as BlogTopic[];
+    },
+  });
+}
+
+function usePosts() {
+  return useQuery({
+    queryKey: ["blog_posts_admin"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("blog_posts")
+        .select("id, topic_id, title, summary, status, published_at, created_at, blog_topics(name)")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return data as BlogPost[];
+    },
+  });
+}
+
+export function BlogSection() {
+  const { data: topics = [], isLoading: topicsLoading } = useTopics();
+  const { data: posts = [], isLoading: postsLoading } = usePosts();
+  const queryClient = useQueryClient();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingTopic, setEditingTopic] = useState<BlogTopic | null>(null);
+  const [generating, setGenerating] = useState<string | null>(null);
+  const [tab, setTab] = useState<"topics" | "posts">("topics");
+
+  const [name, setName] = useState("");
+  const [pubmedQuery, setPubmedQuery] = useState("");
+  const [scheduleTime, setScheduleTime] = useState("08:00");
+  const [isActive, setIsActive] = useState(true);
+
+  const openNew = () => { setEditingTopic(null); setName(""); setPubmedQuery(""); setScheduleTime("08:00"); setIsActive(true); setFormOpen(true); };
+  const openEdit = (t: BlogTopic) => { setEditingTopic(t); setName(t.name); setPubmedQuery(t.pubmed_query); setScheduleTime(t.schedule_time?.substring(0, 5) || "08:00"); setIsActive(t.is_active); setFormOpen(true); };
+
+  const handleSave = async () => {
+    if (!name.trim() || !pubmedQuery.trim()) { toast.error("Preencha nome e query PubMed"); return; }
+    const payload = { name: name.trim(), pubmed_query: pubmedQuery.trim(), schedule_time: scheduleTime, is_active: isActive };
+    if (editingTopic) {
+      const { error } = await supabase.from("blog_topics").update(payload).eq("id", editingTopic.id);
+      if (error) { toast.error(error.message); return; }
+      toast.success("Tópico atualizado");
+    } else {
+      const { error } = await supabase.from("blog_topics").insert(payload);
+      if (error) { toast.error(error.message); return; }
+      toast.success("Tópico criado");
+    }
+    queryClient.invalidateQueries({ queryKey: ["blog_topics"] });
+    setFormOpen(false);
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Excluir este tópico e todos os posts associados?")) return;
+    const { error } = await supabase.from("blog_topics").delete().eq("id", id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Tópico excluído");
+    queryClient.invalidateQueries({ queryKey: ["blog_topics"] });
+    queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
+  };
+
+  const handleGenerate = async (topicId: string) => {
+    setGenerating(topicId);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { toast.error("Faça login novamente"); return; }
+      
+      const { data, error } = await supabase.functions.invoke("generate-blog-post", {
+        body: { topic_id: topicId },
+      });
+      if (error) throw error;
+      if (data?.skipped) {
+        toast.info("Nenhum artigo encontrado no PubMed nas últimas 24h para este tópico.");
+      } else {
+        toast.success(`Post gerado: "${data?.title}"`);
+        queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
+      }
+    } catch (e: any) {
+      toast.error("Erro ao gerar post: " + (e.message || "Erro desconhecido"));
+    } finally {
+      setGenerating(null);
+    }
+  };
+
+  const handleToggleStatus = async (postId: string, currentStatus: string) => {
+    const newStatus = currentStatus === "published" ? "draft" : "published";
+    const { error } = await supabase.from("blog_posts").update({ status: newStatus, published_at: newStatus === "published" ? new Date().toISOString() : null }).eq("id", postId);
+    if (error) { toast.error(error.message); return; }
+    toast.success(newStatus === "published" ? "Post publicado" : "Post despublicado");
+    queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    if (!confirm("Excluir este post?")) return;
+    const { error } = await supabase.from("blog_posts").delete().eq("id", postId);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Post excluído");
+    queryClient.invalidateQueries({ queryKey: ["blog_posts_admin"] });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Tabs */}
+      <div className="flex gap-2">
+        <button onClick={() => setTab("topics")} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "topics" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+          Tópicos
+        </button>
+        <button onClick={() => setTab("posts")} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "posts" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+          Posts ({posts.length})
+        </button>
+      </div>
+
+      {tab === "topics" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Tópicos do Blog</h2>
+            <Button size="sm" onClick={openNew}><Plus className="mr-1.5 h-4 w-4" />Novo Tópico</Button>
+          </div>
+
+          {topicsLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando...</p>
+          ) : topics.length === 0 ? (
+            <div className="rounded-2xl border-2 border-dashed border-border/50 p-8 text-center">
+              <Clock className="mx-auto mb-2 h-8 w-8 text-muted-foreground/50" />
+              <p className="text-sm text-muted-foreground">Nenhum tópico configurado. Crie um tópico para começar a gerar posts automaticamente.</p>
+            </div>
+          ) : (
+            topics.map(topic => (
+              <div key={topic.id} className="rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm p-4 transition-all hover:border-primary/30">
+                <div className="flex items-center gap-4">
+                  <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${topic.is_active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-semibold text-foreground truncate">{topic.name}</h3>
+                      {!topic.is_active && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-medium text-destructive">Inativo</span>}
+                    </div>
+                    <p className="text-xs text-muted-foreground truncate">Query: {topic.pubmed_query}</p>
+                    <p className="text-xs text-muted-foreground">Horário: {topic.schedule_time?.substring(0, 5)} UTC</p>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleGenerate(topic.id)}
+                      disabled={!!generating}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-primary hover:bg-primary/10 transition-colors disabled:opacity-50"
+                      title="Gerar post agora"
+                    >
+                      {generating === topic.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
+                    </button>
+                    <button onClick={() => openEdit(topic)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => handleDelete(topic.id)} className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === "posts" && (
+        <div className="space-y-4">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Posts Gerados</h2>
+          {postsLoading ? (
+            <p className="text-sm text-muted-foreground">Carregando...</p>
+          ) : posts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum post gerado ainda.</p>
+          ) : (
+            posts.map(post => (
+              <div key={post.id} className="rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${post.status === "published" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+                        {post.status === "published" ? "Publicado" : "Rascunho"}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {(post as any).blog_topics?.name}
+                      </span>
+                    </div>
+                    <h3 className="font-medium text-foreground text-sm">{post.title}</h3>
+                    {post.summary && <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{post.summary}</p>}
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      {new Date(post.created_at).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => handleToggleStatus(post.id, post.status)} className="flex h-8 px-2 items-center justify-center rounded-lg text-xs text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors">
+                      {post.status === "published" ? "Despublicar" : "Publicar"}
+                    </button>
+                    <button onClick={() => handleDeletePost(post.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Topic Form Dialog */}
+      <Dialog open={formOpen} onOpenChange={setFormOpen}>
+        <DialogContent className="bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-foreground">{editingTopic ? "Editar Tópico" : "Novo Tópico"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label className="text-foreground">Nome do Tópico</Label>
+              <Input value={name} onChange={e => setName(e.target.value)} placeholder="Ex: Farmacologia Clínica" className="bg-background border-border" />
+            </div>
+            <div>
+              <Label className="text-foreground">Query PubMed</Label>
+              <Input value={pubmedQuery} onChange={e => setPubmedQuery(e.target.value)} placeholder='Ex: "clinical pharmacology"[MeSH] OR pharmacotherapy' className="bg-background border-border" />
+              <p className="text-xs text-muted-foreground mt-1">Use termos MeSH ou palavras-chave em inglês para melhores resultados.</p>
+            </div>
+            <div>
+              <Label className="text-foreground">Horário de Geração (UTC)</Label>
+              <Input type="time" value={scheduleTime} onChange={e => setScheduleTime(e.target.value)} className="bg-background border-border" />
+              <p className="text-xs text-muted-foreground mt-1">O post será gerado automaticamente neste horário (UTC).</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch checked={isActive} onCheckedChange={setIsActive} />
+              <Label className="text-foreground">Tópico ativo</Label>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button>
+              <Button onClick={handleSave}>Salvar</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
