@@ -107,6 +107,7 @@ export default function Admin() {
               {activeTab === "services" && t("admin.managed")}
               {activeTab === "stats" && t("admin.analytics")}
               {activeTab === "blog" && "Blog"}
+              {activeTab === "ideas" && "Ideias"}
               {activeTab === "integration" && "Integração"}
               {activeTab === "ai" && t("admin.ai_design")}
               {activeTab === "settings" && t("admin.settings")}
