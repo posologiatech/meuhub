@@ -79,18 +79,17 @@ export default function BlogPost() {
               </div>
             )}
 
-            <div className="prose prose-lg max-w-none text-foreground
-              prose-headings:text-foreground prose-headings:font-bold prose-headings:mt-10 prose-headings:mb-4
+            <div className="prose prose-lg dark:prose-invert max-w-none
+              prose-headings:font-bold prose-headings:mt-10 prose-headings:mb-4
               prose-h2:text-2xl prose-h2:border-b prose-h2:border-border/30 prose-h2:pb-2
               prose-h3:text-xl prose-h3:mt-8
-              prose-p:text-foreground/90 prose-p:leading-[1.8] prose-p:mb-6
+              prose-p:leading-[1.8] prose-p:mb-6
               prose-a:text-primary prose-a:no-underline hover:prose-a:underline
-              prose-strong:text-foreground prose-strong:font-semibold
-              prose-em:text-foreground/80
-              prose-ul:text-foreground/90 prose-ul:my-6 prose-ul:space-y-2
-              prose-ol:text-foreground/90 prose-ol:my-6 prose-ol:space-y-2
+              prose-strong:font-semibold
+              prose-ul:my-6 prose-ul:space-y-2
+              prose-ol:my-6 prose-ol:space-y-2
               prose-li:leading-[1.7]
-              prose-blockquote:border-l-4 prose-blockquote:border-primary/40 prose-blockquote:bg-primary/5 prose-blockquote:rounded-r-lg prose-blockquote:py-2 prose-blockquote:px-4 prose-blockquote:text-muted-foreground prose-blockquote:italic prose-blockquote:my-8
+              prose-blockquote:border-l-4 prose-blockquote:border-primary/40 prose-blockquote:bg-primary/5 prose-blockquote:rounded-r-lg prose-blockquote:py-2 prose-blockquote:px-4 prose-blockquote:italic prose-blockquote:my-8
               prose-code:text-primary prose-code:bg-primary/10 prose-code:rounded prose-code:px-1.5 prose-code:py-0.5
               prose-hr:border-border/50 prose-hr:my-10
               prose-img:rounded-xl prose-img:shadow-md
