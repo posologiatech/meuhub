@@ -21,8 +21,9 @@ import { ThemeEditorSection } from "@/components/admin/ThemeEditorSection";
 import { ApiKeysSection } from "@/components/admin/ApiKeysSection";
 import { OnboardingOverlay } from "@/components/admin/OnboardingOverlay";
 import { IntegrationGuide } from "@/components/admin/IntegrationGuide";
+import { BlogSection } from "@/components/admin/BlogSection";
 
-type AdminTab = "services" | "stats" | "ai" | "integration" | "settings";
+type AdminTab = "services" | "stats" | "blog" | "ai" | "integration" | "settings";
 
 export default function Admin() {
   const { user, isAdmin, loading, adminChecked, signOut } = useAuth();
