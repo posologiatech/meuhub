@@ -114,7 +114,6 @@ ESTRUTURA OBRIGATÓRIA:
 4. Desenvolvimento organizado em seções com subtítulos (##)
 5. Análise crítica e implicações práticas
 6. Conclusão
-7. Referências citadas no formato: Autor et al. (Ano). Título. Journal. DOI: xxx
 
 FORMATO DE RESPOSTA:
 Primeira linha: apenas o título (sem #)
@@ -127,7 +126,10 @@ ARTIGOS PARA BASEAR O POST:
 
 ${articlesText}
 
-IMPORTANTE: Cite as fontes ao longo do texto usando [1], [2], etc. Mantenha fidelidade científica.`;
+IMPORTANTE:
+- NÃO use citações inline no texto como [1], [2], [Autor et al., Ano] etc. O texto deve fluir naturalmente sem marcadores de referência.
+- NÃO inclua uma seção de referências no final do texto. As referências com links para o PubMed serão adicionadas automaticamente pelo sistema.
+- Mantenha fidelidade científica, mas escreva de forma fluida e acessível.`;
 
   const content = await callAI(lovableKey, [
     { role: "system", content: systemPrompt },
