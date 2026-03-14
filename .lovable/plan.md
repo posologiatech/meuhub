@@ -1,53 +1,73 @@
 
 
-## Zettelkasten Ideas Module — Plano de Implementação
+# Plano: Integração de Coleta de Métricas no Ecossistema
 
-### Visão Geral
+## Diagnóstico
 
-Criar um módulo de notas/ideias inspirado no método Zettelkasten, onde o admin registra insights rápidos e uma IA conecta essas ideias (automática ou manualmente), gerando insights, caminhos metodológicos e oportunidades inovadoras.
+Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
 
-### Database — 2 novas tabelas
+## Solução: Edge Function Padronizada para Cada Projeto Externo
 
-**`ideas`** — Notas individuais (Zettels):
-- `id` (uuid, PK), `user_id` (uuid, NOT NULL), `title` (text), `content` (text), `tags` (text[], default '{}'), `is_archived` (boolean, default false), `created_at`, `updated_at`
+Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
 
-**`idea_connections`** — Resultados das conexões feitas pela IA:
-- `id` (uuid, PK), `user_id` (uuid), `idea_ids` (uuid[], NOT NULL) — quais ideias foram conectadas, `insights` (text) — markdown com os insights gerados, `methodology_paths` (text) — caminhos metodológicos sugeridos, `created_at`
+### Passo 1 — Criar template de Edge Function `hub-metrics`
 
-RLS: Apenas o próprio usuário (admin) pode ler/escrever suas ideias e conexões.
+Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
+- Consulta `auth.users` para contar usuários totais
+- Consulta sessões recentes para usuários ativos
+- Retorna JSON padronizado no formato que o Hub espera
+- Protegida por uma chave compartilhada (API key simples)
 
-### Edge Function — `connect-ideas`
+```text
+GET /hub-metrics?key=SHARED_SECRET
 
-1. Recebe `idea_ids[]` (selecionadas) ou flag `all` para usar todas as não-arquivadas
-2. Busca o conteúdo das ideias no banco
-3. Envia para o Lovable AI Gateway com um prompt estruturado que pede:
-   - Conexões e padrões entre as ideias
-   - Insights inesperados
-   - Caminhos metodológicos novos
-   - Produtos/processos inovadores possíveis
-   - Oportunidades de vantagem competitiva
-4. Salva o resultado em `idea_connections`
-5. Retorna o resultado
+Response:
+{
+  "total_users": 42,
+  "active_users": 15,
+  "subscribers": 3,
+  "ai_requests": 120,
+  "ai_tokens_used": 45000,
+  "ai_cost_usd": 1.23,
+  "revenue_usd": 0,
+  "mrr_usd": 0
+}
+```
 
-### Automação diária
+### Passo 2 — Atualizar `collect-metrics` no Hub
 
-Mesmo padrão do blog: pg_cron + pg_net dispara a Edge Function diariamente (horário configurável) para conectar todas as ideias ativas automaticamente.
+- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
+- Melhorar logs e feedback de erros
 
-### Frontend
+### Passo 3 — Configurar `metrics_endpoint` de cada serviço
 
-**Nova aba "Ideias" no Admin** com 3 sub-visões:
+Atualizar a tabela `services` com os endpoints corretos:
+- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
 
-1. **Lista de Ideias** — CRUD rápido de notas (título, conteúdo, tags), com checkbox para seleção múltipla
-2. **Botão "Conectar Ideias"** — Dispara a IA para as ideias selecionadas (ou todas)
-3. **Histórico de Conexões** — Lista de conexões anteriores com os insights gerados, renderizados em markdown
+### Passo 4 — Página de instruções no Admin
 
-**Nova rota pública `/ideas`** (opcional) — ou manter privado apenas no admin.
+Adicionar uma seção "Integração" no painel admin com:
+- O código da edge function template para copiar
+- Instruções passo-a-passo para implantar em cada projeto
+- Status de conexão de cada serviço (conectado/sem endpoint/erro)
 
-### Passos de Implementação
+## O que posso fazer AGORA neste projeto
 
-1. Criar tabelas `ideas` e `idea_connections` com RLS
-2. Criar Edge Function `connect-ideas` com integração Lovable AI
-3. Configurar pg_cron para execução diária automática
-4. Criar componente `IdeasSection.tsx` no admin (CRUD de notas + conexão IA + histórico)
-5. Adicionar aba "Ideias" ao painel Admin
+1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
+2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
+3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
+4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
+5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
+
+## Limitação
+
+Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
+
+## Arquivos a criar/modificar
+
+- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
+- `supabase/functions/collect-metrics/index.ts` — enviar auth header
+- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
+- `src/pages/Admin.tsx` — nova aba "Integração"
+- Migration: popular `metrics_endpoint` nos serviços existentes
 
