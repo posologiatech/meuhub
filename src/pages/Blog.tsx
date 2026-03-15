@@ -3,15 +3,35 @@ import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { Calendar, ArrowRight, BookOpen } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 interface BlogPostListItem {
   id: string;
   title: string;
   summary: string | null;
+  cover_image_url: string | null;
   published_at: string | null;
   created_at: string;
   blog_topics: { name: string } | null;
+}
+
+function formatDate(dateStr: string) {
+  return new Date(dateStr).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function timeSince(dateStr: string) {
+  const diff = Date.now() - new Date(dateStr).getTime();
+  const hours = Math.floor(diff / 3600000);
+  if (hours < 1) return "agora há pouco";
+  if (hours < 24) return `${hours}h atrás`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "1 dia atrás";
+  if (days < 30) return `${days} dias atrás`;
+  return formatDate(dateStr);
 }
 
 export default function Blog() {
@@ -20,7 +40,7 @@ export default function Blog() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("blog_posts")
-        .select("id, title, summary, published_at, created_at, blog_topics(name)")
+        .select("id, title, summary, cover_image_url, published_at, created_at, blog_topics(name)")
         .eq("status", "published")
         .order("published_at", { ascending: false })
         .limit(50);
@@ -29,70 +49,135 @@ export default function Blog() {
     },
   });
 
+  const featured = posts[0];
+  const latestPosts = posts.slice(1);
+
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="container mx-auto px-4 py-12 lg:px-8 max-w-4xl">
-        <div className="mb-10">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <h1 className="text-3xl font-bold text-foreground">Blog</h1>
-          </div>
-          <p className="text-muted-foreground">
-            Posts diários com as últimas novidades científicas do PubMed, escritos com auxílio de IA.
-          </p>
+
+      <main className="container mx-auto px-4 lg:px-8 max-w-6xl">
+        {/* Section Header */}
+        <div className="border-b-2 border-foreground pt-8 pb-3 mb-8">
+          <h1 className="text-4xl font-extrabold tracking-tight text-foreground uppercase">
+            Blog
+          </h1>
         </div>
 
         {isLoading ? (
-          <div className="space-y-4">
+          <div className="space-y-6">
             {[1, 2, 3].map(i => (
-              <div key={i} className="rounded-2xl border border-border/50 bg-card/50 p-6 animate-pulse">
-                <div className="h-5 bg-muted rounded w-3/4 mb-3" />
-                <div className="h-3 bg-muted rounded w-full mb-2" />
-                <div className="h-3 bg-muted rounded w-2/3" />
+              <div key={i} className="border-b border-border pb-6 animate-pulse">
+                <div className="h-4 bg-muted rounded w-20 mb-3" />
+                <div className="h-7 bg-muted rounded w-3/4 mb-2" />
+                <div className="h-4 bg-muted rounded w-full mb-1" />
+                <div className="h-4 bg-muted rounded w-2/3" />
               </div>
             ))}
           </div>
         ) : posts.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-border/50 p-12 text-center">
-            <BookOpen className="mx-auto mb-3 h-10 w-10 text-muted-foreground/40" />
-            <p className="text-muted-foreground">Nenhum post publicado ainda.</p>
+          <div className="py-20 text-center">
+            <p className="text-muted-foreground text-lg">Nenhum post publicado ainda.</p>
           </div>
         ) : (
-          <div className="space-y-5">
-            {posts.map(post => (
-              <Link key={post.id} to={`/blog/${post.id}`} className="block group">
-                <article className="rounded-2xl border border-border/50 bg-card/50 backdrop-blur-sm p-6 transition-all hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5">
-                  {post.blog_topics?.name && (
-                    <span className="inline-block rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary mb-3">
-                      {post.blog_topics.name}
-                    </span>
-                  )}
-                  <h2 className="text-lg font-semibold text-foreground group-hover:text-primary transition-colors mb-2">
-                    {post.title}
-                  </h2>
-                  {post.summary && (
-                    <p className="text-sm text-muted-foreground line-clamp-2 mb-3">{post.summary}</p>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <Calendar className="h-3.5 w-3.5" />
-                      {new Date(post.published_at || post.created_at).toLocaleDateString("pt-BR", {
-                        day: "2-digit", month: "long", year: "numeric",
-                      })}
-                    </div>
-                    <span className="flex items-center gap-1 text-xs text-primary opacity-0 group-hover:opacity-100 transition-opacity">
-                      Ler mais <ArrowRight className="h-3.5 w-3.5" />
+          <>
+            {/* Featured / Hero Post */}
+            {featured && (
+              <Link to={`/blog/${featured.id}`} className="block group mb-10">
+                <article className="grid md:grid-cols-2 gap-6 items-start">
+                  {/* Image placeholder or cover */}
+                  <div className="aspect-[16/10] rounded-lg bg-muted overflow-hidden">
+                    {featured.cover_image_url ? (
+                      <img
+                        src={featured.cover_image_url}
+                        alt={featured.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
+                        <span className="text-primary/30 text-6xl font-bold">✦</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-col justify-center py-2">
+                    {featured.blog_topics?.name && (
+                      <span className="text-xs font-bold uppercase tracking-widest text-primary mb-3">
+                        {featured.blog_topics.name}
+                      </span>
+                    )}
+                    <h2 className="text-2xl md:text-3xl font-extrabold text-foreground leading-tight group-hover:text-primary transition-colors mb-3">
+                      {featured.title}
+                    </h2>
+                    {featured.summary && (
+                      <p className="text-muted-foreground leading-relaxed line-clamp-3 mb-4">
+                        {featured.summary}
+                      </p>
+                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {timeSince(featured.published_at || featured.created_at)}
                     </span>
                   </div>
                 </article>
               </Link>
-            ))}
-          </div>
+            )}
+
+            {/* Divider */}
+            <div className="border-b-2 border-foreground pb-2 mb-6">
+              <h2 className="text-lg font-bold uppercase tracking-wide text-foreground">
+                Últimas Notícias
+              </h2>
+            </div>
+
+            {/* Posts List — TechCrunch editorial style */}
+            <div className="divide-y divide-border">
+              {latestPosts.map(post => (
+                <Link key={post.id} to={`/blog/${post.id}`} className="block group">
+                  <article className="py-6 grid md:grid-cols-[1fr_200px] gap-4 items-start">
+                    <div>
+                      {post.blog_topics?.name && (
+                        <span className="text-[11px] font-bold uppercase tracking-widest text-primary mb-2 block">
+                          {post.blog_topics.name}
+                        </span>
+                      )}
+                      <h3 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors leading-snug mb-2">
+                        {post.title}
+                      </h3>
+                      {post.summary && (
+                        <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed mb-2">
+                          {post.summary}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground">
+                          {timeSince(post.published_at || post.created_at)}
+                        </span>
+                        <span className="flex items-center gap-1 text-xs font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
+                          Ler mais <ArrowRight className="h-3 w-3" />
+                        </span>
+                      </div>
+                    </div>
+                    {/* Thumbnail */}
+                    <div className="hidden md:block aspect-[4/3] rounded-md bg-muted overflow-hidden">
+                      {post.cover_image_url ? (
+                        <img
+                          src={post.cover_image_url}
+                          alt={post.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-primary/10 to-muted flex items-center justify-center">
+                          <span className="text-primary/20 text-2xl font-bold">✦</span>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                </Link>
+              ))}
+            </div>
+          </>
         )}
       </main>
+
       <Footer />
     </div>
   );
