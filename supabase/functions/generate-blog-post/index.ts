@@ -80,6 +80,61 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 }
 
+async function generateCoverImage(
+  apiKey: string,
+  supabaseAdmin: any,
+  title: string,
+  topicName: string
+): Promise<string | null> {
+  try {
+    console.log(`[COVER] Generating cover image for: ${title}`);
+    const prompt = `Create a modern, professional blog cover image for a scientific/medical article about "${topicName}". The image should be abstract, using dark teal and cyan tones with subtle geometric or organic shapes. No text, no letters, no words. Clean, editorial, minimalist style suitable for a tech/science blog. Dark background.`;
+
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image",
+        messages: [{ role: "user", content: prompt }],
+        modalities: ["image", "text"],
+      }),
+    });
+
+    if (!res.ok) {
+      console.error(`[COVER] AI image error: ${res.status}`);
+      return null;
+    }
+
+    const data = await res.json();
+    const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    if (!imageUrl) {
+      console.error("[COVER] No image in response");
+      return null;
+    }
+
+    // Extract base64 data and upload to Supabase Storage
+    const base64Data = imageUrl.replace(/^data:image\/\w+;base64,/, "");
+    const bytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
+    const fileName = `cover-${Date.now()}-${Math.random().toString(36).substring(7)}.png`;
+
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from("blog-covers")
+      .upload(fileName, bytes, { contentType: "image/png", upsert: true });
+
+    if (uploadError) {
+      console.error(`[COVER] Upload error: ${uploadError.message}`);
+      return null;
+    }
+
+    const { data: urlData } = supabaseAdmin.storage.from("blog-covers").getPublicUrl(fileName);
+    console.log(`[COVER] Image uploaded: ${urlData.publicUrl}`);
+    return urlData.publicUrl;
+  } catch (e) {
+    console.error("[COVER] Failed to generate cover:", e);
+    return null;
+  }
+}
+
 // ===== FIRST RUN: Create the initial post =====
 async function createInitialPost(
   supabaseAdmin: any,
@@ -155,11 +210,15 @@ ${articlesText}`;
     bodyContent = lines.slice(1).join("\n").trim();
   }
 
+  // Generate cover image
+  const coverUrl = await generateCoverImage(lovableKey, supabaseAdmin, title, topic.name);
+
   const { error } = await supabaseAdmin.from("blog_posts").insert({
     topic_id: topic.id,
     title,
     content: bodyContent,
     summary,
+    cover_image_url: coverUrl,
     pubmed_articles: articles.map(a => ({ pmid: a.pmid, title: a.title, doi: a.doi, authors: a.authors, journal: a.journal })),
     status: "published",
     published_at: new Date().toISOString(),
@@ -167,7 +226,7 @@ ${articlesText}`;
   });
 
   if (error) throw new Error(`Insert error: ${error.message}`);
-  console.log(`[INITIAL] Post published: "${title}" with ${articles.length} articles`);
+  console.log(`[INITIAL] Post published: "${title}" with ${articles.length} articles, cover: ${coverUrl ? 'yes' : 'no'}`);
   return { title, articlesUsed: articles.length, action: "created" };
 }
 
@@ -360,7 +419,42 @@ serve(async (req) => {
       });
     }
 
-    return new Response(JSON.stringify({ error: "Provide topic_id or mode=cron" }), {
+    // Generate covers for existing posts that don't have one
+    if (mode === "generate_covers") {
+      const { data: postsWithoutCovers } = await supabaseAdmin
+        .from("blog_posts")
+        .select("id, title, topic_id, blog_topics(name)")
+        .is("cover_image_url", null)
+        .eq("status", "published");
+
+      if (!postsWithoutCovers || postsWithoutCovers.length === 0) {
+        return new Response(JSON.stringify({ message: "All posts already have covers" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const results: any[] = [];
+      for (const post of postsWithoutCovers) {
+        try {
+          const topicName = post.blog_topics?.name || "Ciência";
+          const coverUrl = await generateCoverImage(LOVABLE_API_KEY, supabaseAdmin, post.title, topicName);
+          if (coverUrl) {
+            await supabaseAdmin.from("blog_posts").update({ cover_image_url: coverUrl }).eq("id", post.id);
+            results.push({ id: post.id, title: post.title, cover: coverUrl });
+          } else {
+            results.push({ id: post.id, title: post.title, error: "Failed to generate" });
+          }
+        } catch (e) {
+          results.push({ id: post.id, title: post.title, error: e instanceof Error ? e.message : "Unknown" });
+        }
+      }
+
+      return new Response(JSON.stringify({ results }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Provide topic_id, mode=cron, or mode=generate_covers" }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
