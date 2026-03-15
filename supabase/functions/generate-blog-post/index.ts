@@ -210,11 +210,15 @@ ${articlesText}`;
     bodyContent = lines.slice(1).join("\n").trim();
   }
 
+  // Generate cover image
+  const coverUrl = await generateCoverImage(lovableKey, supabaseAdmin, title, topic.name);
+
   const { error } = await supabaseAdmin.from("blog_posts").insert({
     topic_id: topic.id,
     title,
     content: bodyContent,
     summary,
+    cover_image_url: coverUrl,
     pubmed_articles: articles.map(a => ({ pmid: a.pmid, title: a.title, doi: a.doi, authors: a.authors, journal: a.journal })),
     status: "published",
     published_at: new Date().toISOString(),
@@ -222,7 +226,7 @@ ${articlesText}`;
   });
 
   if (error) throw new Error(`Insert error: ${error.message}`);
-  console.log(`[INITIAL] Post published: "${title}" with ${articles.length} articles`);
+  console.log(`[INITIAL] Post published: "${title}" with ${articles.length} articles, cover: ${coverUrl ? 'yes' : 'no'}`);
   return { title, articlesUsed: articles.length, action: "created" };
 }
 
