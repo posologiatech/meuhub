@@ -80,6 +80,61 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 }
 
+async function generateCoverImage(
+  apiKey: string,
+  supabaseAdmin: any,
+  title: string,
+  topicName: string
+): Promise<string | null> {
+  try {
+    console.log(`[COVER] Generating cover image for: ${title}`);
+    const prompt = `Create a modern, professional blog cover image for a scientific/medical article about "${topicName}". The image should be abstract, using dark teal and cyan tones with subtle geometric or organic shapes. No text, no letters, no words. Clean, editorial, minimalist style suitable for a tech/science blog. Dark background.`;
+
+    const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "google/gemini-2.5-flash-image",
+        messages: [{ role: "user", content: prompt }],
+        modalities: ["image", "text"],
+      }),
+    });
+
+    if (!res.ok) {
+      console.error(`[COVER] AI image error: ${res.status}`);
+      return null;
+    }
+
+    const data = await res.json();
+    const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
+    if (!imageUrl) {
+      console.error("[COVER] No image in response");
+      return null;
+    }
+
+    // Extract base64 data and upload to Supabase Storage
+    const base64Data = imageUrl.replace(/^data:image\/\w+;base64,/, "");
+    const bytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
+    const fileName = `cover-${Date.now()}-${Math.random().toString(36).substring(7)}.png`;
+
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from("blog-covers")
+      .upload(fileName, bytes, { contentType: "image/png", upsert: true });
+
+    if (uploadError) {
+      console.error(`[COVER] Upload error: ${uploadError.message}`);
+      return null;
+    }
+
+    const { data: urlData } = supabaseAdmin.storage.from("blog-covers").getPublicUrl(fileName);
+    console.log(`[COVER] Image uploaded: ${urlData.publicUrl}`);
+    return urlData.publicUrl;
+  } catch (e) {
+    console.error("[COVER] Failed to generate cover:", e);
+    return null;
+  }
+}
+
 // ===== FIRST RUN: Create the initial post =====
 async function createInitialPost(
   supabaseAdmin: any,
