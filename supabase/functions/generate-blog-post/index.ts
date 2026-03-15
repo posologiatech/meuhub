@@ -419,7 +419,42 @@ serve(async (req) => {
       });
     }
 
-    return new Response(JSON.stringify({ error: "Provide topic_id or mode=cron" }), {
+    // Generate covers for existing posts that don't have one
+    if (mode === "generate_covers") {
+      const { data: postsWithoutCovers } = await supabaseAdmin
+        .from("blog_posts")
+        .select("id, title, topic_id, blog_topics(name)")
+        .is("cover_image_url", null)
+        .eq("status", "published");
+
+      if (!postsWithoutCovers || postsWithoutCovers.length === 0) {
+        return new Response(JSON.stringify({ message: "All posts already have covers" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const results: any[] = [];
+      for (const post of postsWithoutCovers) {
+        try {
+          const topicName = post.blog_topics?.name || "Ciência";
+          const coverUrl = await generateCoverImage(LOVABLE_API_KEY, supabaseAdmin, post.title, topicName);
+          if (coverUrl) {
+            await supabaseAdmin.from("blog_posts").update({ cover_image_url: coverUrl }).eq("id", post.id);
+            results.push({ id: post.id, title: post.title, cover: coverUrl });
+          } else {
+            results.push({ id: post.id, title: post.title, error: "Failed to generate" });
+          }
+        } catch (e) {
+          results.push({ id: post.id, title: post.title, error: e instanceof Error ? e.message : "Unknown" });
+        }
+      }
+
+      return new Response(JSON.stringify({ results }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify({ error: "Provide topic_id, mode=cron, or mode=generate_covers" }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
