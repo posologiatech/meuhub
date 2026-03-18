@@ -14,7 +14,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity, ChevronDown } from "lucide-react";
 import { format } from "date-fns";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, Line, ComposedChart, LineChart, Legend } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, ReferenceLine, Line, ComposedChart, LineChart, Legend } from "recharts";
 import { normalizeParameterName, getParameterArea, getAreaOrder, getAreaIcon, detectStratifiedGroups, type ClinicalArea } from "@/lib/labParameterNormalization";
 
 interface LabExam {
@@ -485,18 +485,38 @@ export default function LabExams() {
                                   </CollapsibleTrigger>
                                   <CollapsibleContent>
                                     <CardContent className="pt-0 pb-4">
-                                      <ResponsiveContainer width="100%" height={220}>
-                                        <LineChart data={chartData}>
-                                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
-                                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
-                                          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }} />
-                                          <Legend wrapperStyle={{ fontSize: 11 }} />
-                                          {sg.members.map((member, i) => (
-                                            <Line key={member} dataKey={member} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                                          ))}
-                                        </LineChart>
-                                      </ResponsiveContainer>
+                                      {(() => {
+                                        // Collect reference ranges from all members
+                                        const refLines: { y: number; label: string; color: string }[] = [];
+                                        for (const member of sg.members) {
+                                          const mData = getChartDataForCanonical(member);
+                                          const rMin = mData.find(d => d.refMin != null)?.refMin;
+                                          const rMax = mData.find(d => d.refMax != null)?.refMax;
+                                          if (rMax != null && !refLines.find(r => r.y === rMax)) {
+                                            refLines.push({ y: rMax, label: `Máx ${member}: ${rMax}`, color: "hsl(var(--destructive))" });
+                                          }
+                                          if (rMin != null && !refLines.find(r => r.y === rMin)) {
+                                            refLines.push({ y: rMin, label: `Mín ${member}: ${rMin}`, color: "hsl(var(--primary))" });
+                                          }
+                                        }
+                                        return (
+                                          <ResponsiveContainer width="100%" height={220}>
+                                            <LineChart data={chartData}>
+                                              <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                              <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                              <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }} />
+                                              <Legend wrapperStyle={{ fontSize: 11 }} />
+                                              {refLines.map((rl, i) => (
+                                                <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="4 4" strokeWidth={1.5} label={{ value: rl.label, position: i % 2 === 0 ? "insideTopLeft" : "insideBottomLeft", fontSize: 8, fill: "hsl(var(--muted-foreground))" }} />
+                                              ))}
+                                              {sg.members.map((member, i) => (
+                                                <Line key={member} dataKey={member} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                                              ))}
+                                            </LineChart>
+                                          </ResponsiveContainer>
+                                        );
+                                      })()}
                                     </CardContent>
                                   </CollapsibleContent>
                                 </Card>
@@ -544,8 +564,8 @@ export default function LabExams() {
                                     <CardContent className="pt-0 pb-4">
                                       {(() => {
                                         const chartData = getChartDataForCanonical(param);
-                                        const refMin = chartData[0]?.refMin;
-                                        const refMax = chartData[0]?.refMax;
+                                        const refMin = chartData.find(d => d.refMin != null)?.refMin;
+                                        const refMax = chartData.find(d => d.refMax != null)?.refMax;
                                         return (
                                           <ResponsiveContainer width="100%" height={180}>
                                             <ComposedChart data={chartData} barSize={28} barGap={8}>
@@ -555,10 +575,16 @@ export default function LabExams() {
                                               <Tooltip
                                                 contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
                                                 cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
-                                                formatter={(value: number, name: string) => [value, name === "trend" ? "Tendência" : "Valor"]}
+                                                formatter={(value: number, name: string) => [value?.toFixed?.(1) ?? value, name === "trend" ? "Tendência" : name === "refMinLine" ? "Ref. Mín." : name === "refMaxLine" ? "Ref. Máx." : "Valor"]}
                                               />
                                               {refMin != null && refMax != null && (
                                                 <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
+                                              )}
+                                              {refMin != null && (
+                                                <ReferenceLine y={refMin} stroke="hsl(var(--primary))" strokeDasharray="4 4" strokeWidth={1.5} label={{ value: `Mín: ${refMin}`, position: "insideBottomLeft", fontSize: 9, fill: "hsl(var(--muted-foreground))" }} />
+                                              )}
+                                              {refMax != null && (
+                                                <ReferenceLine y={refMax} stroke="hsl(var(--destructive))" strokeDasharray="4 4" strokeWidth={1.5} label={{ value: `Máx: ${refMax}`, position: "insideTopLeft", fontSize: 9, fill: "hsl(var(--muted-foreground))" }} />
                                               )}
                                               <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
                                               <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
