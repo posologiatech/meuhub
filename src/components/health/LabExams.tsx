@@ -569,8 +569,8 @@ export default function LabExams() {
                                               <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
                                               <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
                                             </ComposedChart>
+                                          </ResponsiveContainer>
                                         );
-                                      })()}
                                       })()}
                                     </CardContent>
                                   </CollapsibleContent>
