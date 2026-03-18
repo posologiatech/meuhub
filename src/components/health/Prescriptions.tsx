@@ -12,6 +12,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, Pill, Upload, Trash2, Stethoscope } from "lucide-react";
+import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
 
 interface Prescription {
@@ -49,6 +50,9 @@ export default function Prescriptions() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [tab, setTab] = useState("list");
   const [filterProfessional, setFilterProfessional] = useState<string>("all");
+  // Filters for list tab
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ year: "all", professional: "all", specialty: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
@@ -139,6 +143,30 @@ export default function Prescriptions() {
     return [...map.entries()].filter(([key]) => filterProfessional === "all" || key === filterProfessional);
   };
 
+  // Filter logic for list tab
+  const availableYears = [...new Set(prescriptions.map(p => new Date(p.prescription_date).getFullYear()))].sort((a, b) => b - a);
+  const availableProfessionals = [...new Set(prescriptions.map(p => p.health_professionals?.full_name).filter(Boolean))].sort() as string[];
+  const availableSpecialties = [...new Set(prescriptions.map(p => p.health_professionals?.specialty).filter(Boolean))].sort() as string[];
+
+  const presFilterConfigs: FilterConfig[] = [
+    { key: "year", label: "Ano", allLabel: "Todos os anos", options: availableYears.map(y => ({ value: y.toString(), label: y.toString() })) },
+    { key: "specialty", label: "Especialidade", allLabel: "Todas especialidades", options: availableSpecialties.map(s => ({ value: s, label: s })) },
+    { key: "professional", label: "Profissional", allLabel: "Todos profissionais", options: availableProfessionals.map(p => ({ value: p, label: p })) },
+  ];
+
+  const filteredPrescriptions = prescriptions.filter(p => {
+    if (filterValues.year !== "all" && new Date(p.prescription_date).getFullYear().toString() !== filterValues.year) return false;
+    if (filterValues.professional !== "all" && p.health_professionals?.full_name !== filterValues.professional) return false;
+    if (filterValues.specialty !== "all" && p.health_professionals?.specialty !== filterValues.specialty) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      const matchProf = p.health_professionals?.full_name?.toLowerCase().includes(s);
+      const matchMeds = items.filter(i => i.prescription_id === p.id).some(i => i.medication_name.toLowerCase().includes(s));
+      if (!matchProf && !matchMeds) return false;
+    }
+    return true;
+  });
+
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   return (
@@ -160,14 +188,26 @@ export default function Prescriptions() {
         </TabsList>
 
         <TabsContent value="list">
-          {prescriptions.length === 0 ? (
+          {prescriptions.length > 0 && (
+            <ExamFilters
+              filters={presFilterConfigs}
+              values={filterValues}
+              onValueChange={(k, v) => setFilterValues(prev => ({ ...prev, [k]: v }))}
+              searchValue={filterSearch}
+              onSearchChange={setFilterSearch}
+              totalCount={prescriptions.length}
+              filteredCount={filteredPrescriptions.length}
+              itemLabel="prescrição"
+            />
+          )}
+          {filteredPrescriptions.length === 0 ? (
             <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <Pill className="h-10 w-10 mb-3 opacity-40" />
               <p className="font-medium">Nenhuma prescrição enviada</p>
             </CardContent></Card>
           ) : (
             <GroupedAccordion
-              items={prescriptions}
+              items={filteredPrescriptions}
               groupBy={(p) => new Date(p.prescription_date).getFullYear().toString()}
               groupLabel={(key, items) => `${key} (${items.length} prescrição${items.length > 1 ? "ões" : ""})`}
               renderItem={(p) => {
