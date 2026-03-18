@@ -51,7 +51,7 @@ export default function LabExams() {
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", linked_appointment_exam_id: "" });
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [tab, setTab] = useState("exams");
 
