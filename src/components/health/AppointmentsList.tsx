@@ -235,7 +235,29 @@ export default function AppointmentsList() {
             </div>
             <div>
               <Label>Endereço</Label>
-              <Input value={editing.clinic_address} onChange={(e) => set("clinic_address", e.target.value)} />
+              <Input value={editing.clinic_address} onChange={(e) => set("clinic_address", e.target.value)} placeholder="Rua, número, bairro, cidade..." />
+              {editing.clinic_address.trim().length > 5 && (
+                <div className="mt-2 rounded-lg overflow-hidden border border-border">
+                  <iframe
+                    title="Mapa do endereço"
+                    width="100%"
+                    height="180"
+                    style={{ border: 0 }}
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={`https://maps.google.com/maps?q=${encodeURIComponent(editing.clinic_address)}&output=embed&z=15`}
+                  />
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(editing.clinic_address)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 px-3 py-2 text-xs text-primary hover:underline bg-muted/50"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <MapPin className="h-3 w-3" /> Abrir no Google Maps
+                  </a>
+                </div>
+              )}
             </div>
             <div>
               <Label>Observações</Label>
