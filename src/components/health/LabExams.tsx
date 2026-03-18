@@ -749,7 +749,7 @@ export default function LabExams() {
               <Label>Profissional Solicitante</Label>
               <Select value={editData.professional_id} onValueChange={(v) => setEditData((e) => ({ ...e, professional_id: v }))}>
                 <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
-                <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+                <SelectContent>{[...professionals].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             <div>
