@@ -29,16 +29,6 @@ interface Appointment {
   health_professionals?: { full_name: string; specialty: string } | null;
 }
 
-interface AppointmentExam {
-  id: string;
-  appointment_id: string;
-  exam_name: string;
-  exam_type: string;
-  status: string;
-  lab_exam_id: string | null;
-  imaging_exam_id: string | null;
-}
-
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
 
