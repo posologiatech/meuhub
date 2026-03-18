@@ -6,6 +6,34 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+async function downloadAndEncode(supabaseAdmin: any, fileUrl: string): Promise<{ base64: string; mimeType: string }> {
+  const urlParts = fileUrl.split("/storage/v1/object/");
+  let fileBytes: Uint8Array;
+
+  if (urlParts.length > 1) {
+    const pathAfter = urlParts[1].replace(/^(sign|public)\//, "");
+    const bucketAndPath = pathAfter.split("/");
+    const bucket = bucketAndPath[0];
+    const filePath = bucketAndPath.slice(1).join("/");
+    const { data: fileData, error: downloadError } = await supabaseAdmin.storage.from(bucket).download(filePath);
+    if (downloadError || !fileData) throw new Error("Could not download file");
+    fileBytes = new Uint8Array(await fileData.arrayBuffer());
+  } else {
+    const resp = await fetch(fileUrl);
+    fileBytes = new Uint8Array(await resp.arrayBuffer());
+  }
+
+  let binary = "";
+  const chunkSize = 8192;
+  for (let i = 0; i < fileBytes.length; i += chunkSize) {
+    const chunk = fileBytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+  const base64 = btoa(binary);
+  const mimeType = fileUrl.toLowerCase().includes(".pdf") ? "application/pdf" : "image/jpeg";
+  return { base64, mimeType };
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -27,9 +55,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
     }
 
-    const { exam_id, file_url } = await req.json();
-    if (!exam_id || !file_url) {
-      return new Response(JSON.stringify({ error: "exam_id and file_url required" }), { status: 400, headers: corsHeaders });
+    const body = await req.json();
+    const exam_id = body.exam_id;
+    const fileUrls: string[] = body.file_urls || (body.file_url ? [body.file_url] : []);
+
+    if (!exam_id || fileUrls.length === 0) {
+      return new Response(JSON.stringify({ error: "exam_id and file_url(s) required" }), { status: 400, headers: corsHeaders });
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
@@ -40,33 +71,18 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Download file
-    const urlParts = file_url.split("/storage/v1/object/");
-    let fileBytes: Uint8Array;
+    // Download and encode all files
+    const fileContents = await Promise.all(
+      fileUrls.map(url => downloadAndEncode(supabaseAdmin, url))
+    );
 
-    if (urlParts.length > 1) {
-      const pathAfter = urlParts[1].replace(/^(sign|public)\//, "");
-      const bucketAndPath = pathAfter.split("/");
-      const bucket = bucketAndPath[0];
-      const filePath = bucketAndPath.slice(1).join("/");
-      const { data: fileData, error: downloadError } = await supabaseAdmin.storage.from(bucket).download(filePath);
-      if (downloadError || !fileData) {
-        return new Response(JSON.stringify({ error: "Could not download file" }), { status: 400, headers: corsHeaders });
-      }
-      fileBytes = new Uint8Array(await fileData.arrayBuffer());
-    } else {
-      const resp = await fetch(file_url);
-      fileBytes = new Uint8Array(await resp.arrayBuffer());
+    // Build user content with all files
+    const userContent: any[] = [
+      { type: "text", text: `Analyze this imaging exam (${fileContents.length} file(s) — analyze ALL files as parts of the same exam). Extract the report, findings, modality and body region:` },
+    ];
+    for (const { base64, mimeType } of fileContents) {
+      userContent.push({ type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } });
     }
-
-    let binary = "";
-    const chunkSize = 8192;
-    for (let i = 0; i < fileBytes.length; i += chunkSize) {
-      const chunk = fileBytes.subarray(i, i + chunkSize);
-      binary += String.fromCharCode(...chunk);
-    }
-    const base64 = btoa(binary);
-    const mimeType = file_url.toLowerCase().includes(".pdf") ? "application/pdf" : "image/jpeg";
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -85,15 +101,11 @@ serve(async (req) => {
 - report_text: the full report/findings text
 - findings: structured list of key findings
 
+Multiple files may represent different pages, views or sections of the same exam — analyze ALL of them together as a single comprehensive exam.
+
 Return structured data using the provided tool.`
           },
-          {
-            role: "user",
-            content: [
-              { type: "text", text: "Analyze this imaging exam and extract the report, findings, modality and body region:" },
-              { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } }
-            ]
-          }
+          { role: "user", content: userContent }
         ],
         tools: [
           {
@@ -145,7 +157,6 @@ Return structured data using the provided tool.`
       extracted = JSON.parse(toolCall.function.arguments);
     }
 
-    // Update exam
     await supabaseAdmin.from("imaging_exams").update({
       modality: extracted.modality,
       body_region: extracted.body_region,
