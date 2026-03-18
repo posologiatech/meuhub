@@ -224,6 +224,20 @@ export default function ImagingExams() {
           <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
         </div>
       )}
+      {!isEdit && pendingAppExams.length > 0 && (
+        <div>
+          <Label>Vincular a exame solicitado em consulta</Label>
+          <Select value={formData.linked_appointment_exam_id} onValueChange={(v) => setFormData((e) => ({ ...e, linked_appointment_exam_id: v }))}>
+            <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Nenhum</SelectItem>
+              {pendingAppExams.map((ae) => (
+                <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
     </div>
   );
 
