@@ -9,11 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2, Clock } from "lucide-react";
+import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity } from "lucide-react";
 import { format } from "date-fns";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, Line, ComposedChart } from "recharts";
 
 interface LabExam {
   id: string;
