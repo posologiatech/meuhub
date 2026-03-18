@@ -29,3 +29,6 @@ verify_jwt = false
 
 [functions.health-summary]
 verify_jwt = false
+
+[functions.health-chat]
+verify_jwt = false
