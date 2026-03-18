@@ -62,6 +62,13 @@ export default function AppointmentsList() {
   const [newExamName, setNewExamName] = useState("");
   const [newExamType, setNewExamType] = useState("lab");
 
+  // Filters
+  const [filterYear, setFilterYear] = useState<string>("all");
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [filterProfessional, setFilterProfessional] = useState<string>("all");
+  const [filterSpecialty, setFilterSpecialty] = useState<string>("all");
+  const [filterSearch, setFilterSearch] = useState("");
+
   const fetchAll = async () => {
     if (!user) return;
     const [appts, profs, pats, examsRes] = await Promise.all([
