@@ -384,7 +384,7 @@ export default function LabExams() {
                         {ex.health_professionals && <span className="text-sm text-muted-foreground">Dr(a). {ex.health_professionals.full_name}</span>}
                       </div>
                       <div className="flex items-center gap-1">
-                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setEditingExam(ex); setEditData({ exam_date: ex.exam_date, professional_id: ex.professional_id || "", patient_id: (exams.find(x => x.id === ex.id) as any)?.patient_id || patients[0]?.id || "" }); setEditDialogOpen(true); }}>
+                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setEditingExam(ex); setEditData({ exam_date: ex.exam_date, professional_id: ex.professional_id || "", patient_id: ex.patient_id }); setEditDialogOpen(true); }}>
                           <Pencil className="h-4 w-4 text-muted-foreground" />
                         </Button>
                         <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDeleteExam(ex.id); }}>
