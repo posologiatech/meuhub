@@ -105,7 +105,7 @@ export default function LabExams() {
       patient_id: newExam.patient_id,
       professional_id: newExam.professional_id || null,
       exam_date: newExam.exam_date,
-      file_url: primaryPath,
+      file_url: uploadedPaths[0].path,
       file_type: ext,
       exam_type: "blood",
       status: "pending",
