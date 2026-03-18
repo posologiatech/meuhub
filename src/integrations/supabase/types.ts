@@ -50,6 +50,64 @@ export type Database = {
         }
         Relationships: []
       }
+      appointment_exams: {
+        Row: {
+          appointment_id: string
+          created_at: string
+          exam_name: string
+          exam_type: string
+          id: string
+          imaging_exam_id: string | null
+          lab_exam_id: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          appointment_id: string
+          created_at?: string
+          exam_name: string
+          exam_type?: string
+          id?: string
+          imaging_exam_id?: string | null
+          lab_exam_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          appointment_id?: string
+          created_at?: string
+          exam_name?: string
+          exam_type?: string
+          id?: string
+          imaging_exam_id?: string | null
+          lab_exam_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointment_exams_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointment_exams_imaging_exam_id_fkey"
+            columns: ["imaging_exam_id"]
+            isOneToOne: false
+            referencedRelation: "imaging_exams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointment_exams_lab_exam_id_fkey"
+            columns: ["lab_exam_id"]
+            isOneToOne: false
+            referencedRelation: "lab_exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       appointments: {
         Row: {
           chief_complaint: string | null

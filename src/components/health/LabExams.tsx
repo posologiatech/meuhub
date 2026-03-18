@@ -37,6 +37,7 @@ interface LabResult {
 
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
+interface AppointmentExamPending { id: string; appointment_id: string; exam_name: string; exam_type: string; status: string; }
 
 export default function LabExams() {
   const { user, session } = useAuth();
@@ -44,27 +45,30 @@ export default function LabExams() {
   const [results, setResults] = useState<LabResult[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "" });
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", linked_appointment_exam_id: "" });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [tab, setTab] = useState("exams");
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
-    const [exRes, resRes, profRes, patRes] = await Promise.all([
+    const [exRes, resRes, profRes, patRes, appExRes] = await Promise.all([
       supabase.from("lab_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
       supabase.from("lab_results").select("*").order("created_at"),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
+      supabase.from("appointment_exams").select("*").eq("user_id", user.id).eq("exam_type", "lab").eq("status", "pending"),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setResults((resRes.data as LabResult[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
+    setPendingAppExams((appExRes.data as AppointmentExamPending[]) ?? []);
     setLoading(false);
   }, [user]);
 
@@ -102,6 +106,14 @@ export default function LabExams() {
     if (insertErr || !examData) {
       toast({ title: "Erro ao salvar exame", description: insertErr?.message, variant: "destructive" });
       return;
+    }
+
+    // Auto-complete linked appointment exam
+    if (newExam.linked_appointment_exam_id && newExam.linked_appointment_exam_id !== "none") {
+      await supabase.from("appointment_exams").update({
+        status: "completed",
+        lab_exam_id: examData.id,
+      }).eq("id", newExam.linked_appointment_exam_id);
     }
 
     toast({ title: "Exame enviado! Analisando com IA..." });
@@ -172,7 +184,7 @@ export default function LabExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Sangue</h1>
           <p className="text-muted-foreground text-sm">Upload e análise automática via IA</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", linked_appointment_exam_id: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
@@ -322,6 +334,20 @@ export default function LabExams() {
               <Label>Data do Exame</Label>
               <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
             </div>
+            {pendingAppExams.length > 0 && (
+              <div>
+                <Label>Vincular a exame solicitado em consulta</Label>
+                <Select value={newExam.linked_appointment_exam_id} onValueChange={(v) => setNewExam((e) => ({ ...e, linked_appointment_exam_id: v }))}>
+                  <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhum</SelectItem>
+                    {pendingAppExams.map((ae) => (
+                      <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div>
               <Label>Arquivo (PDF ou Imagem) *</Label>
               <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
