@@ -45,11 +45,12 @@ export default function LabExams() {
   const [results, setResults] = useState<LabResult[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [analyzing, setAnalyzing] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "" });
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", linked_appointment_exam_id: "" });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedExam, setSelectedExam] = useState<string | null>(null);
   const [tab, setTab] = useState("exams");
