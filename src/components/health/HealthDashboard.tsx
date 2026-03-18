@@ -3,12 +3,12 @@ import { User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill, Activity } 
 import { Card, CardContent } from "@/components/ui/card";
 
 const modules = [
-  { to: "/health/patient", icon: User, label: "Paciente", desc: "Dados de identificação e histórico médico", ready: true },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais", desc: "Cadastro de médicos e especialistas", ready: true },
-  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", desc: "Agenda de consultas médicas", ready: false },
-  { to: "/health/exams", icon: TestTubes, label: "Exames de Sangue", desc: "Upload e análise via IA", ready: false },
-  { to: "/health/imaging", icon: ScanLine, label: "Exames de Imagem", desc: "RX, US, RM, TC — análise de laudos", ready: false },
-  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", desc: "Extração de medicamentos via IA", ready: false },
+  { to: "/health/patient", icon: User, label: "Paciente", desc: "Dados de identificação e histórico médico" },
+  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais", desc: "Cadastro de médicos e especialistas" },
+  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", desc: "Agenda de consultas médicas" },
+  { to: "/health/exams", icon: TestTubes, label: "Exames de Sangue", desc: "Upload e análise via IA" },
+  { to: "/health/imaging", icon: ScanLine, label: "Exames de Imagem", desc: "RX, US, RM, TC — análise de laudos" },
+  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", desc: "Extração de medicamentos via IA" },
 ];
 
 export default function HealthDashboard() {
@@ -37,12 +37,8 @@ export default function HealthDashboard() {
       {/* Module grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {modules.map((m) => (
-          <Link
-            key={m.to}
-            to={m.ready ? m.to : "#"}
-            className={!m.ready ? "pointer-events-none" : ""}
-          >
-            <Card className={`h-full transition-shadow hover:shadow-md ${!m.ready ? "opacity-50" : ""}`}>
+          <Link key={m.to} to={m.to}>
+            <Card className="h-full transition-shadow hover:shadow-md">
               <CardContent className="p-5">
                 <div className="flex items-center gap-3 mb-2">
                   <div className="p-2 rounded-lg bg-primary/10">
@@ -51,11 +47,6 @@ export default function HealthDashboard() {
                   <h3 className="font-semibold text-foreground">{m.label}</h3>
                 </div>
                 <p className="text-sm text-muted-foreground">{m.desc}</p>
-                {!m.ready && (
-                  <span className="inline-block mt-2 text-[10px] uppercase tracking-wider text-muted-foreground bg-muted px-2 py-0.5 rounded">
-                    Em breve
-                  </span>
-                )}
               </CardContent>
             </Card>
           </Link>

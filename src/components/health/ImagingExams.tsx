@@ -1,0 +1,249 @@
+import { useEffect, useState, useCallback } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "@/hooks/use-toast";
+import { Plus, Loader2, ScanLine, Upload, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+
+interface ImagingExam {
+  id: string;
+  exam_date: string;
+  modality: string;
+  body_region: string;
+  file_url: string | null;
+  report_text: string;
+  ai_findings: any;
+  professional_id: string | null;
+  health_professionals?: { full_name: string } | null;
+}
+
+interface Professional { id: string; full_name: string; specialty: string; }
+interface Patient { id: string; full_name: string; }
+
+export default function ImagingExams() {
+  const { user } = useAuth();
+  const [exams, setExams] = useState<ImagingExam[]>([]);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX" });
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    if (!user) return;
+    const [exRes, profRes, patRes] = await Promise.all([
+      supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
+      supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
+      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
+    ]);
+    setExams((exRes.data as any[]) ?? []);
+    setProfessionals((profRes.data as Professional[]) ?? []);
+    setPatients((patRes.data as Patient[]) ?? []);
+    setLoading(false);
+  }, [user]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const handleUpload = async () => {
+    if (!user || !selectedFile || !newExam.patient_id) return;
+    setUploading(true);
+
+    const ext = selectedFile.name.split(".").pop() || "pdf";
+    const filePath = `${user.id}/imaging/${Date.now()}.${ext}`;
+
+    const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, selectedFile);
+    if (uploadErr) {
+      toast({ title: "Erro no upload", description: uploadErr.message, variant: "destructive" });
+      setUploading(false);
+      return;
+    }
+
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    const fileUrl = signedData?.signedUrl || "";
+
+    const { data: examData, error: insertErr } = await supabase.from("imaging_exams").insert({
+      user_id: user.id,
+      patient_id: newExam.patient_id,
+      professional_id: newExam.professional_id || null,
+      exam_date: newExam.exam_date,
+      modality: newExam.modality,
+      file_url: filePath,
+    }).select().single();
+
+    setUploading(false);
+    if (insertErr || !examData) {
+      toast({ title: "Erro ao salvar", description: insertErr?.message, variant: "destructive" });
+      return;
+    }
+
+    toast({ title: "Exame enviado! Analisando laudo com IA..." });
+    setDialogOpen(false);
+    setSelectedFile(null);
+    fetchAll();
+
+    try {
+      await supabase.functions.invoke("analyze-imaging-exam", {
+        body: { exam_id: examData.id, file_url: fileUrl },
+      });
+      toast({ title: "Laudo analisado com sucesso!" });
+    } catch (e: any) {
+      toast({ title: "Erro na análise", description: e?.message, variant: "destructive" });
+    }
+    fetchAll();
+  };
+
+  const handleDelete = async (id: string) => {
+    await supabase.from("imaging_exams").delete().eq("id", id);
+    toast({ title: "Exame removido" });
+    fetchAll();
+  };
+
+  const severityColors: Record<string, string> = {
+    normal: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
+    leve: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
+    moderado: "bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300",
+    grave: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
+  };
+
+  const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia", Outro: "Outro" };
+
+  if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
+          <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
+        </div>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+          <Plus className="h-4 w-4 mr-2" /> Novo Exame
+        </Button>
+      </div>
+
+      {exams.length === 0 ? (
+        <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+          <ScanLine className="h-10 w-10 mb-3 opacity-40" />
+          <p className="font-medium">Nenhum exame de imagem</p>
+        </CardContent></Card>
+      ) : (
+        <div className="space-y-3">
+          {exams.map((ex) => {
+            const findings = Array.isArray(ex.ai_findings) ? ex.ai_findings : [];
+            const isExpanded = expandedId === ex.id;
+
+            return (
+              <Card key={ex.id} className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => setExpandedId(isExpanded ? null : ex.id)}>
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Badge variant="outline" className="font-mono">{modalityLabels[ex.modality] || ex.modality}</Badge>
+                      <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
+                      {ex.body_region && <span className="text-sm text-muted-foreground">— {ex.body_region}</span>}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {ex.health_professionals && <span className="text-sm text-muted-foreground mr-2">Dr(a). {ex.health_professionals.full_name}</span>}
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(ex.id); }}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="mt-4 border-t pt-4 space-y-3">
+                      {ex.report_text && (
+                        <div>
+                          <h4 className="text-sm font-semibold text-foreground mb-1">Laudo</h4>
+                          <p className="text-sm text-muted-foreground whitespace-pre-wrap">{ex.report_text}</p>
+                        </div>
+                      )}
+                      {findings.length > 0 && (
+                        <div>
+                          <h4 className="text-sm font-semibold text-foreground mb-2">Achados</h4>
+                          <div className="space-y-1">
+                            {findings.map((f: any, i: number) => (
+                              <div key={i} className="flex items-center gap-2 text-sm">
+                                <Badge className={severityColors[f.severity] || ""}>{f.severity}</Badge>
+                                <span>{f.finding}</span>
+                                {f.location && <span className="text-muted-foreground">({f.location})</span>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {!ex.report_text && findings.length === 0 && (
+                        <p className="text-sm text-muted-foreground italic">Análise pendente ou sem achados.</p>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Novo Exame de Imagem</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div>
+              <Label>Paciente *</Label>
+              <Select value={newExam.patient_id} onValueChange={(v) => setNewExam((e) => ({ ...e, patient_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Modalidade</Label>
+                <Select value={newExam.modality} onValueChange={(v) => setNewExam((e) => ({ ...e, modality: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="RX">Raio-X</SelectItem>
+                    <SelectItem value="US">Ultrassom</SelectItem>
+                    <SelectItem value="RM">Ressonância Magnética</SelectItem>
+                    <SelectItem value="TC">Tomografia</SelectItem>
+                    <SelectItem value="Outro">Outro</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Data do Exame</Label>
+                <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <Label>Profissional Solicitante</Label>
+              <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
+                <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Arquivo (PDF ou Imagem) *</Label>
+              <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
+              {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+              Enviar e Analisar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

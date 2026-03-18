@@ -1,0 +1,341 @@
+import { useEffect, useState, useCallback } from "react";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/hooks/use-toast";
+import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
+
+interface LabExam {
+  id: string;
+  exam_date: string;
+  file_url: string | null;
+  exam_type: string;
+  status: string;
+  professional_id: string | null;
+  health_professionals?: { full_name: string } | null;
+}
+
+interface LabResult {
+  id: string;
+  exam_id: string;
+  parameter_name: string;
+  value: number;
+  unit: string;
+  reference_min: number | null;
+  reference_max: number | null;
+  status: string;
+}
+
+interface Professional { id: string; full_name: string; specialty: string; }
+interface Patient { id: string; full_name: string; }
+
+export default function LabExams() {
+  const { user, session } = useAuth();
+  const [exams, setExams] = useState<LabExam[]>([]);
+  const [results, setResults] = useState<LabResult[]>([]);
+  const [professionals, setProfessionals] = useState<Professional[]>([]);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [analyzing, setAnalyzing] = useState<string | null>(null);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "" });
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedExam, setSelectedExam] = useState<string | null>(null);
+  const [tab, setTab] = useState("exams");
+
+  const fetchAll = useCallback(async () => {
+    if (!user) return;
+    const [exRes, resRes, profRes, patRes] = await Promise.all([
+      supabase.from("lab_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
+      supabase.from("lab_results").select("*").order("created_at"),
+      supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
+      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
+    ]);
+    setExams((exRes.data as any[]) ?? []);
+    setResults((resRes.data as LabResult[]) ?? []);
+    setProfessionals((profRes.data as Professional[]) ?? []);
+    setPatients((patRes.data as Patient[]) ?? []);
+    setLoading(false);
+  }, [user]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const handleUpload = async () => {
+    if (!user || !selectedFile || !newExam.patient_id) return;
+    setUploading(true);
+
+    const ext = selectedFile.name.split(".").pop() || "pdf";
+    const filePath = `${user.id}/lab-exams/${Date.now()}.${ext}`;
+
+    const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, selectedFile);
+    if (uploadErr) {
+      toast({ title: "Erro no upload", description: uploadErr.message, variant: "destructive" });
+      setUploading(false);
+      return;
+    }
+
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    const fileUrl = signedData?.signedUrl || "";
+
+    const { data: examData, error: insertErr } = await supabase.from("lab_exams").insert({
+      user_id: user.id,
+      patient_id: newExam.patient_id,
+      professional_id: newExam.professional_id || null,
+      exam_date: newExam.exam_date,
+      file_url: filePath,
+      file_type: ext,
+      exam_type: "blood",
+      status: "pending",
+    }).select().single();
+
+    setUploading(false);
+    if (insertErr || !examData) {
+      toast({ title: "Erro ao salvar exame", description: insertErr?.message, variant: "destructive" });
+      return;
+    }
+
+    toast({ title: "Exame enviado! Analisando com IA..." });
+    setDialogOpen(false);
+    setSelectedFile(null);
+    fetchAll();
+
+    // Trigger AI analysis
+    setAnalyzing(examData.id);
+    try {
+      const { data: fnData, error: fnError } = await supabase.functions.invoke("analyze-lab-exam", {
+        body: { exam_id: examData.id, file_url: fileUrl },
+      });
+      if (fnError) throw fnError;
+      toast({ title: `Análise concluída! ${fnData?.results_count || 0} parâmetros extraídos.` });
+    } catch (e: any) {
+      toast({ title: "Erro na análise", description: e?.message || "Tente novamente", variant: "destructive" });
+    }
+    setAnalyzing(null);
+    fetchAll();
+  };
+
+  const handleDeleteExam = async (id: string) => {
+    await supabase.from("lab_exams").delete().eq("id", id);
+    toast({ title: "Exame removido" });
+    fetchAll();
+  };
+
+  // Get unique parameter names for charts
+  const parameterNames = [...new Set(results.map((r) => r.parameter_name))].sort();
+
+  // Build chart data for a given parameter
+  const getChartData = (paramName: string) => {
+    const examIds = exams.map((e) => e.id);
+    const paramResults = results.filter((r) => r.parameter_name === paramName && examIds.includes(r.exam_id));
+    return paramResults.map((r) => {
+      const exam = exams.find((e) => e.id === r.exam_id);
+      return {
+        date: exam ? format(new Date(exam.exam_date), "dd/MM/yy") : "",
+        value: r.value,
+        refMin: r.reference_min,
+        refMax: r.reference_max,
+        unit: r.unit,
+      };
+    }).reverse();
+  };
+
+  const statusIcon = (s: string) => {
+    if (s === "alto") return <ArrowUp className="h-3 w-3 text-red-500" />;
+    if (s === "baixo") return <ArrowDown className="h-3 w-3 text-blue-500" />;
+    return <Minus className="h-3 w-3 text-green-500" />;
+  };
+
+  const statusBg = (s: string) => {
+    if (s === "alto") return "bg-red-50 dark:bg-red-950/20";
+    if (s === "baixo") return "bg-blue-50 dark:bg-blue-950/20";
+    return "";
+  };
+
+  if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  const examResults = selectedExam ? results.filter((r) => r.exam_id === selectedExam) : [];
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Sangue</h1>
+          <p className="text-muted-foreground text-sm">Upload e análise automática via IA</p>
+        </div>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+          <Plus className="h-4 w-4 mr-2" /> Novo Exame
+        </Button>
+      </div>
+
+      {patients.length === 0 && (
+        <Card><CardContent className="py-8 text-center text-muted-foreground">Cadastre um paciente primeiro.</CardContent></Card>
+      )}
+
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="exams">Exames</TabsTrigger>
+          <TabsTrigger value="charts">Gráficos Temporais</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="exams">
+          {exams.length === 0 ? (
+            <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+              <TestTubes className="h-10 w-10 mb-3 opacity-40" />
+              <p className="font-medium">Nenhum exame enviado</p>
+            </CardContent></Card>
+          ) : (
+            <div className="grid gap-3">
+              {exams.map((ex) => {
+                const exResults = results.filter((r) => r.exam_id === ex.id);
+                const isAnalyzing = analyzing === ex.id;
+                return (
+                  <Card key={ex.id} className={`cursor-pointer transition-shadow hover:shadow-sm ${selectedExam === ex.id ? "ring-2 ring-primary" : ""}`}>
+                    <CardContent className="p-4" onClick={() => setSelectedExam(selectedExam === ex.id ? null : ex.id)}>
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
+                            <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${ex.status === "analyzed" ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
+                              {ex.status === "analyzed" ? "Analisado" : isAnalyzing ? "Analisando..." : "Pendente"}
+                            </span>
+                            {exResults.length > 0 && <span className="text-xs text-muted-foreground">{exResults.length} parâmetros</span>}
+                          </div>
+                          {ex.health_professionals && <span className="text-sm text-muted-foreground">Dr(a). {ex.health_professionals.full_name}</span>}
+                        </div>
+                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDeleteExam(ex.id); }}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+
+                      {/* Results table when expanded */}
+                      {selectedExam === ex.id && exResults.length > 0 && (
+                        <div className="mt-4 border-t pt-4">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Parâmetro</TableHead>
+                                <TableHead className="text-right">Valor</TableHead>
+                                <TableHead>Unidade</TableHead>
+                                <TableHead>Referência</TableHead>
+                                <TableHead>Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {exResults.map((r) => (
+                                <TableRow key={r.id} className={statusBg(r.status)}>
+                                  <TableCell className="font-medium">{r.parameter_name}</TableCell>
+                                  <TableCell className="text-right font-mono">{r.value}</TableCell>
+                                  <TableCell className="text-muted-foreground">{r.unit}</TableCell>
+                                  <TableCell className="text-muted-foreground text-sm">
+                                    {r.reference_min != null && r.reference_max != null ? `${r.reference_min} – ${r.reference_max}` : "—"}
+                                  </TableCell>
+                                  <TableCell>
+                                    <div className="flex items-center gap-1">
+                                      {statusIcon(r.status)}
+                                      <span className="text-xs capitalize">{r.status}</span>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="charts">
+          {parameterNames.length === 0 ? (
+            <Card><CardContent className="py-16 text-center text-muted-foreground">
+              <TrendingUp className="h-10 w-10 mb-3 opacity-40 mx-auto" />
+              <p>Envie exames analisados para ver gráficos de acompanhamento temporal.</p>
+            </CardContent></Card>
+          ) : (
+            <div className="grid gap-6">
+              {parameterNames.map((param) => {
+                const chartData = getChartData(param);
+                if (chartData.length < 1) return null;
+                const refMin = chartData[0]?.refMin;
+                const refMax = chartData[0]?.refMax;
+                const unit = chartData[0]?.unit || "";
+
+                return (
+                  <Card key={param}>
+                    <CardHeader><CardTitle className="text-sm">{param} ({unit})</CardTitle></CardHeader>
+                    <CardContent>
+                      <ResponsiveContainer width="100%" height={200}>
+                        <LineChart data={chartData}>
+                          <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
+                          <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                          <YAxis tick={{ fontSize: 11 }} />
+                          <Tooltip />
+                          {refMin != null && refMax != null && (
+                            <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.08} />
+                          )}
+                          <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 4 }} />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* Upload Dialog */}
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Novo Exame de Sangue</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div>
+              <Label>Paciente *</Label>
+              <Select value={newExam.patient_id} onValueChange={(v) => setNewExam((e) => ({ ...e, patient_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Profissional Solicitante</Label>
+              <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
+                <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Data do Exame</Label>
+              <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
+            </div>
+            <div>
+              <Label>Arquivo (PDF ou Imagem) *</Label>
+              <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
+              {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+              Enviar e Analisar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

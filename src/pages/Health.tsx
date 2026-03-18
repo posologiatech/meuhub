@@ -1,10 +1,14 @@
 import { useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import HealthLayout from "@/components/health/HealthLayout";
 import HealthDashboard from "@/components/health/HealthDashboard";
 import PatientForm from "@/components/health/PatientForm";
 import ProfessionalsList from "@/components/health/ProfessionalsList";
+import AppointmentsList from "@/components/health/AppointmentsList";
+import LabExams from "@/components/health/LabExams";
+import ImagingExams from "@/components/health/ImagingExams";
+import Prescriptions from "@/components/health/Prescriptions";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -30,6 +34,10 @@ export default function Health() {
         <Route index element={<HealthDashboard />} />
         <Route path="patient" element={<PatientForm />} />
         <Route path="professionals" element={<ProfessionalsList />} />
+        <Route path="appointments" element={<AppointmentsList />} />
+        <Route path="exams" element={<LabExams />} />
+        <Route path="imaging" element={<ImagingExams />} />
+        <Route path="prescriptions" element={<Prescriptions />} />
         <Route path="*" element={<Navigate to="/health" replace />} />
       </Routes>
     </HealthLayout>

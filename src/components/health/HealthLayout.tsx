@@ -19,10 +19,10 @@ const navItems = [
   { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
   { to: "/health/patient", icon: User, label: "Paciente" },
   { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
-  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", disabled: true },
-  { to: "/health/exams", icon: TestTubes, label: "Exames", disabled: true },
-  { to: "/health/imaging", icon: ScanLine, label: "Imagem", disabled: true },
-  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", disabled: true },
+  { to: "/health/appointments", icon: CalendarDays, label: "Consultas" },
+  { to: "/health/exams", icon: TestTubes, label: "Exames" },
+  { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
+  { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {
@@ -52,22 +52,16 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
             return (
               <Link
                 key={item.to}
-                to={item.disabled ? "#" : item.to}
+                to={item.to}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors",
                   active
                     ? "bg-sidebar-accent text-sidebar-primary"
-                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
-                  item.disabled && "opacity-40 pointer-events-none"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
                 )}
               >
                 <item.icon className="h-4 w-4" />
                 {item.label}
-                {item.disabled && (
-                  <span className="ml-auto text-[10px] uppercase tracking-wider opacity-60">
-                    Em breve
-                  </span>
-                )}
               </Link>
             );
           })}
