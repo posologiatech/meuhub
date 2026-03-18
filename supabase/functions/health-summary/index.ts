@@ -79,24 +79,24 @@ serve(async (req) => {
         exam_date: e.exam_date,
       })));
 
-    const summaryPrompt = `You are a health assessment AI. Based on the patient's recent data, classify the health status of each body region.
+    const summaryPrompt = `Você é uma IA de avaliação de saúde. Com base nos dados recentes do paciente, classifique o status de saúde de cada região corporal. IMPORTANTE: Todas as respostas devem ser em português brasileiro (pt-BR).
 
-Patient: ${patient?.full_name || "Unknown"}, ${patient?.gender || ""}, DOB: ${patient?.birth_date || "unknown"}
-Chronic conditions: ${patient?.chronic_conditions || "none"}
-Allergies: ${patient?.allergies || "none"}
+Paciente: ${patient?.full_name || "Desconhecido"}, ${patient?.gender || ""}, Nascimento: ${patient?.birth_date || "desconhecido"}
+Condições crônicas: ${patient?.chronic_conditions || "nenhuma"}
+Alergias: ${patient?.allergies || "nenhuma"}
 
-Recent abnormal lab results:
-${abnormalParams.map((r: any) => `- ${r.parameter_name}: ${r.value} ${r.unit} (ref: ${r.reference_min}-${r.reference_max}, status: ${r.status})`).join("\n") || "None"}
+Resultados laboratoriais alterados recentes:
+${abnormalParams.map((r: any) => `- ${r.parameter_name}: ${r.value} ${r.unit} (ref: ${r.reference_min}-${r.reference_max}, status: ${r.status})`).join("\n") || "Nenhum"}
 
-Recent imaging findings:
-${imagingFindings.map((f: any) => `- [${f.modality}] ${f.body_region}: ${f.finding} (severity: ${f.severity})`).join("\n") || "None"}
+Achados de exames de imagem recentes:
+${imagingFindings.map((f: any) => `- [${f.modality}] ${f.body_region}: ${f.finding} (gravidade: ${f.severity})`).join("\n") || "Nenhum"}
 
-Current medications:
-${prescItems.slice(0, 20).map((m: any) => `- ${m.medication_name} ${m.dosage} ${m.frequency}`).join("\n") || "None"}
+Medicamentos em uso:
+${prescItems.slice(0, 20).map((m: any) => `- ${m.medication_name} ${m.dosage} ${m.frequency}`).join("\n") || "Nenhum"}
 
-Recent appointments: ${appointments.length}
+Consultas recentes: ${appointments.length}
 
-Classify each body region with a status and brief explanation. Use the provided tool.`;
+Classifique cada região corporal com um status e uma breve explicação em português. Use a ferramenta fornecida. Escreva o overall_summary e todos os textos em português brasileiro.`;
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -107,7 +107,7 @@ Classify each body region with a status and brief explanation. Use the provided 
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [
-          { role: "system", content: "You are a medical health assessment AI. Analyze patient data and classify body regions." },
+          { role: "system", content: "Você é uma IA de avaliação de saúde. Analise os dados do paciente e classifique as regiões corporais. TODAS as respostas devem ser escritas em português brasileiro (pt-BR), incluindo overall_summary, summary de cada região e related_findings." },
           { role: "user", content: summaryPrompt }
         ],
         tools: [
