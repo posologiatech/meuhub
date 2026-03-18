@@ -97,7 +97,7 @@ export default function ImagingExams() {
       professional_id: formData.professional_id || null,
       exam_date: formData.exam_date,
       modality: actualModality,
-      file_url: primaryPath,
+      file_url: uploadedPaths[0].path,
     }).select().single();
 
     setUploading(false);
