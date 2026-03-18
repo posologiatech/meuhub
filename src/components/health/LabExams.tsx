@@ -153,11 +153,11 @@ export default function LabExams() {
       );
     }
 
-    if (newExam.linked_appointment_exam_id && newExam.linked_appointment_exam_id !== "none") {
+    if (newExam.linked_appointment_id && newExam.linked_appointment_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
         lab_exam_id: examData.id,
-      }).eq("id", newExam.linked_appointment_exam_id);
+      }).eq("id", newExam.linked_appointment_id);
     }
 
     toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando com IA...` });
