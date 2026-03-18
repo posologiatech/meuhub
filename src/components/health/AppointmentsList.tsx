@@ -374,48 +374,6 @@ export default function AppointmentsList() {
               <Textarea value={editing.chief_complaint} onChange={(e) => set("chief_complaint", e.target.value)} rows={2} placeholder="Motivo da consulta..." />
             </div>
 
-            {/* Requested Exams Section */}
-            <div className="border border-border rounded-lg p-3 space-y-3">
-              <Label className="flex items-center gap-2"><FlaskConical className="h-4 w-4" /> Exames Solicitados</Label>
-
-              {editingExams.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {editingExams.map((ex, i) => (
-                    <Badge key={i} variant="outline" className="gap-1 pr-1">
-                      {ex.exam_name}
-                      <span className="opacity-60 text-[10px]">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
-                      <button onClick={() => removeExamFromList(i)} className="ml-1 hover:text-destructive">
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Nome do exame (ex: Hemograma, RX Tórax...)"
-                  value={newExamName}
-                  onChange={(e) => setNewExamName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExamToList(); } }}
-                  className="flex-1"
-                />
-                <Select value={newExamType} onValueChange={setNewExamType}>
-                  <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="lab">Lab</SelectItem>
-                    <SelectItem value="imaging">Imagem</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button type="button" variant="outline" size="icon" onClick={addExamToList}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Adicione exames solicitados pelo profissional. Eles ficarão como "pendentes" até você fazer upload do PDF correspondente na seção de exames.
-              </p>
-            </div>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>Clínica / Hospital</Label>
