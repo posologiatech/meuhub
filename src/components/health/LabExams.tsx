@@ -23,6 +23,7 @@ interface LabExam {
   file_url: string | null;
   exam_type: string;
   status: string;
+  patient_id: string;
   professional_id: string | null;
   health_professionals?: { full_name: string } | null;
 }
