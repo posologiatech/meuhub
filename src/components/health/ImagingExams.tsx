@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, ScanLine, Upload, Trash2 } from "lucide-react";
+import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil } from "lucide-react";
 import { format } from "date-fns";
 
 interface ImagingExam {
@@ -21,11 +21,15 @@ interface ImagingExam {
   report_text: string;
   ai_findings: any;
   professional_id: string | null;
+  patient_id: string;
   health_professionals?: { full_name: string } | null;
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
+
+const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
+const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
 
 export default function ImagingExams() {
   const { user } = useAuth();
@@ -36,7 +40,10 @@ export default function ImagingExams() {
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "" });
+  const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "" });
+  const [editingExam, setEditingExam] = useState<ImagingExam | null>(null);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -55,7 +62,7 @@ export default function ImagingExams() {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const handleUpload = async () => {
-    if (!user || !selectedFile || !newExam.patient_id) return;
+    if (!user || !selectedFile || !formData.patient_id) return;
     setUploading(true);
 
     const ext = selectedFile.name.split(".").pop() || "pdf";
@@ -71,13 +78,13 @@ export default function ImagingExams() {
     const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
     const fileUrl = signedData?.signedUrl || "";
 
-    const actualModality = newExam.modality === "Outro" && newExam.custom_modality.trim() ? newExam.custom_modality.trim() : newExam.modality;
+    const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
 
     const { data: examData, error: insertErr } = await supabase.from("imaging_exams").insert({
       user_id: user.id,
-      patient_id: newExam.patient_id,
-      professional_id: newExam.professional_id || null,
-      exam_date: newExam.exam_date,
+      patient_id: formData.patient_id,
+      professional_id: formData.professional_id || null,
+      exam_date: formData.exam_date,
       modality: actualModality,
       file_url: filePath,
     }).select().single();
@@ -104,6 +111,44 @@ export default function ImagingExams() {
     fetchAll();
   };
 
+  const openEditDialog = (ex: ImagingExam) => {
+    const isKnown = KNOWN_MODALITIES.includes(ex.modality);
+    setEditingExam(ex);
+    setFormData({
+      exam_date: ex.exam_date,
+      professional_id: ex.professional_id || "",
+      patient_id: ex.patient_id,
+      modality: isKnown ? ex.modality : "Outro",
+      custom_modality: isKnown ? "" : ex.modality,
+    });
+    setEditDialogOpen(true);
+  };
+
+  const handleUpdate = async () => {
+    if (!editingExam) return;
+    setSaving(true);
+
+    const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
+
+    const { error } = await supabase.from("imaging_exams").update({
+      exam_date: formData.exam_date,
+      modality: actualModality,
+      professional_id: formData.professional_id || null,
+      patient_id: formData.patient_id,
+    }).eq("id", editingExam.id);
+
+    setSaving(false);
+    if (error) {
+      toast({ title: "Erro ao atualizar", description: error.message, variant: "destructive" });
+      return;
+    }
+
+    toast({ title: "Exame atualizado!" });
+    setEditDialogOpen(false);
+    setEditingExam(null);
+    fetchAll();
+  };
+
   const handleDelete = async (id: string) => {
     await supabase.from("imaging_exams").delete().eq("id", id);
     toast({ title: "Exame removido" });
@@ -117,9 +162,57 @@ export default function ImagingExams() {
     grave: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   };
 
-  const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
-
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  const renderFormFields = (isEdit: boolean) => (
+    <div className="grid gap-4 py-2">
+      <div>
+        <Label>Paciente *</Label>
+        <Select value={formData.patient_id} onValueChange={(v) => setFormData((e) => ({ ...e, patient_id: v }))}>
+          <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+          <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <Label>Modalidade</Label>
+          <Select value={formData.modality} onValueChange={(v) => setFormData((e) => ({ ...e, modality: v }))}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="RX">Raio-X</SelectItem>
+              <SelectItem value="US">Ultrassom</SelectItem>
+              <SelectItem value="RM">Ressonância Magnética</SelectItem>
+              <SelectItem value="TC">Tomografia</SelectItem>
+              <SelectItem value="Outro">Outro</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        {formData.modality === "Outro" && (
+          <div>
+            <Label>Nome do Exame *</Label>
+            <Input placeholder="Ex: Densitometria, PET-CT..." value={formData.custom_modality} onChange={(e) => setFormData((ex) => ({ ...ex, custom_modality: e.target.value }))} />
+          </div>
+        )}
+        <div>
+          <Label>Data do Exame</Label>
+          <Input type="date" value={formData.exam_date} onChange={(e) => setFormData((ex) => ({ ...ex, exam_date: e.target.value }))} />
+        </div>
+      </div>
+      <div>
+        <Label>Profissional Solicitante</Label>
+        <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v }))}>
+          <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
+          <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      {!isEdit && (
+        <div>
+          <Label>Arquivo (PDF ou Imagem) *</Label>
+          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div>
@@ -128,7 +221,7 @@ export default function ImagingExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
           <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "" }); setSelectedFile(null); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
@@ -163,6 +256,9 @@ export default function ImagingExams() {
                     </div>
                     <div className="flex items-center gap-1">
                       {ex.health_professionals && <span className="text-sm text-muted-foreground mr-2">Dr(a). {ex.health_professionals.full_name}</span>}
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); openEditDialog(ex); }}>
+                        <Pencil className="h-4 w-4 text-muted-foreground" />
+                      </Button>
                       <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(ex.id); }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
@@ -203,59 +299,31 @@ export default function ImagingExams() {
         </div>
       )}
 
+      {/* Dialog: Novo Exame */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Novo Exame de Imagem</DialogTitle></DialogHeader>
-          <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={newExam.patient_id} onValueChange={(v) => setNewExam((e) => ({ ...e, patient_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>Modalidade</Label>
-                <Select value={newExam.modality} onValueChange={(v) => setNewExam((e) => ({ ...e, modality: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="RX">Raio-X</SelectItem>
-                    <SelectItem value="US">Ultrassom</SelectItem>
-                    <SelectItem value="RM">Ressonância Magnética</SelectItem>
-                    <SelectItem value="TC">Tomografia</SelectItem>
-                    <SelectItem value="Outro">Outro</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              {newExam.modality === "Outro" && (
-                <div>
-                  <Label>Nome do Exame *</Label>
-                  <Input placeholder="Ex: Densitometria, PET-CT..." value={newExam.custom_modality} onChange={(e) => setNewExam((ex) => ({ ...ex, custom_modality: e.target.value }))} />
-                </div>
-              )}
-              <div>
-                <Label>Data do Exame</Label>
-                <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
-              </div>
-            </div>
-            <div>
-              <Label>Profissional Solicitante</Label>
-              <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
-                <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label>Arquivo (PDF ou Imagem) *</Label>
-              <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
-            </div>
-          </div>
+          {renderFormFields(false)}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
             <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
               {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
               Enviar e Analisar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Editar Exame */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Editar Exame de Imagem</DialogTitle></DialogHeader>
+          {renderFormFields(true)}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={handleUpdate} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Pencil className="h-4 w-4 mr-2" />}
+              Salvar Alterações
             </Button>
           </DialogFooter>
         </DialogContent>
