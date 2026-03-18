@@ -15,7 +15,7 @@ import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity, ChevronDown } from "lucide-react";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, ReferenceLine, Line, ComposedChart, LineChart, Legend } from "recharts";
-import { normalizeParameterName, getParameterArea, getAreaOrder, getAreaIcon, detectStratifiedGroups, type ClinicalArea } from "@/lib/labParameterNormalization";
+import { normalizeParameterName, getParameterArea, getAreaOrder, getAreaIcon, detectStratifiedGroups, isImagingDerivedParameter, type ClinicalArea } from "@/lib/labParameterNormalization";
 
 interface LabExam {
   id: string;
@@ -175,6 +175,8 @@ export default function LabExams() {
   const examIds = new Set(exams.map((e) => e.id));
   for (const r of results) {
     if (!examIds.has(r.exam_id)) continue;
+    // Skip imaging-derived measurements (organ volumes, dimensions, etc.)
+    if (isImagingDerivedParameter(r.parameter_name)) continue;
     const canonical = normalizeParameterName(r.parameter_name);
     if (!normalizedMap.has(canonical)) normalizedMap.set(canonical, []);
     normalizedMap.get(canonical)!.push(r);
