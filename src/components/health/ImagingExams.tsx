@@ -414,6 +414,19 @@ export default function ImagingExams() {
         </Button>
       </div>
 
+      {exams.length > 0 && (
+        <ExamFilters
+          filters={imgFilterConfigs}
+          values={filterValues}
+          onValueChange={(k, v) => setFilterValues(prev => ({ ...prev, [k]: v }))}
+          searchValue={filterSearch}
+          onSearchChange={setFilterSearch}
+          totalCount={exams.length}
+          filteredCount={filteredExams.length}
+          itemLabel="exame"
+        />
+      )}
+
       {/* Pending appointment exams */}
       {pendingAppExams.length > 0 && (
         <div className="mb-4">
