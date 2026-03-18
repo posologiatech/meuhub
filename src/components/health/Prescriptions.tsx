@@ -207,7 +207,7 @@ export default function Prescriptions() {
             </CardContent></Card>
           ) : (
             <GroupedAccordion
-              items={prescriptions}
+              items={filteredPrescriptions}
               groupBy={(p) => new Date(p.prescription_date).getFullYear().toString()}
               groupLabel={(key, items) => `${key} (${items.length} prescrição${items.length > 1 ? "ões" : ""})`}
               renderItem={(p) => {

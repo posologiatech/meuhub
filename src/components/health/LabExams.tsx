@@ -396,9 +396,9 @@ export default function LabExams() {
               <TestTubes className="h-10 w-10 mb-3 opacity-40" />
               <p className="font-medium">Nenhum exame enviado</p>
             </CardContent></Card>
-          ) : exams.length > 0 && (
+          ) : filteredExams.length > 0 && (
             <GroupedAccordion
-              items={exams}
+              items={filteredExams}
               groupBy={(ex) => new Date(ex.exam_date).getFullYear().toString()}
               groupLabel={(key, items) => `${key} (${items.length} exame${items.length > 1 ? "s" : ""})`}
               renderItem={(ex) => {

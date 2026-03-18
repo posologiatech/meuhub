@@ -467,9 +467,9 @@ export default function ImagingExams() {
           <ScanLine className="h-10 w-10 mb-3 opacity-40" />
           <p className="font-medium">Nenhum exame de imagem</p>
         </CardContent></Card>
-      ) : exams.length > 0 && (
+      ) : filteredExams.length > 0 && (
         <GroupedAccordion
-          items={exams}
+          items={filteredExams}
           groupBy={(ex) => modalityLabels[ex.modality] || ex.modality}
           groupLabel={(key, items) => `${key} (${items.length})`}
           renderItem={(ex) => {
