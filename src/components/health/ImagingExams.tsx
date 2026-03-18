@@ -66,20 +66,24 @@ export default function ImagingExams() {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const handleUpload = async () => {
-    if (!user || !selectedFile || !formData.patient_id) return;
+    if (!user || selectedFiles.length === 0 || !formData.patient_id) return;
     setUploading(true);
 
-    const ext = selectedFile.name.split(".").pop() || "pdf";
-    const filePath = `${user.id}/imaging/${Date.now()}.${ext}`;
-
-    const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, selectedFile);
-    if (uploadErr) {
-      toast({ title: "Erro no upload", description: uploadErr.message, variant: "destructive" });
-      setUploading(false);
-      return;
+    const uploadedPaths: { path: string; name: string }[] = [];
+    for (const file of selectedFiles) {
+      const ext = file.name.split(".").pop() || "pdf";
+      const filePath = `${user.id}/imaging/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, file);
+      if (uploadErr) {
+        toast({ title: "Erro no upload", description: `${file.name}: ${uploadErr.message}`, variant: "destructive" });
+        setUploading(false);
+        return;
+      }
+      uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    const primaryPath = uploadedPaths[0].path;
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
     const fileUrl = signedData?.signedUrl || "";
 
     const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
@@ -90,13 +94,26 @@ export default function ImagingExams() {
       professional_id: formData.professional_id || null,
       exam_date: formData.exam_date,
       modality: actualModality,
-      file_url: filePath,
+      file_url: primaryPath,
     }).select().single();
 
     setUploading(false);
     if (insertErr || !examData) {
       toast({ title: "Erro ao salvar", description: insertErr?.message, variant: "destructive" });
       return;
+    }
+
+    // Save all files to exam_files table
+    if (uploadedPaths.length > 0) {
+      await supabase.from("exam_files").insert(
+        uploadedPaths.map(f => ({
+          user_id: user.id,
+          exam_type: "imaging",
+          imaging_exam_id: examData.id,
+          file_path: f.path,
+          file_name: f.name,
+        }))
+      );
     }
 
     // Auto-complete linked appointment exam
@@ -107,9 +124,9 @@ export default function ImagingExams() {
       }).eq("id", formData.linked_appointment_exam_id);
     }
 
-    toast({ title: "Exame enviado! Analisando laudo com IA..." });
+    toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando laudo com IA...` });
     setDialogOpen(false);
-    setSelectedFile(null);
+    setSelectedFiles([]);
     fetchAll();
 
     try {
