@@ -330,11 +330,33 @@ export default function ImagingExams() {
       </div>
       <div>
         <Label>Profissional Solicitante</Label>
-        <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v }))}>
+        <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
           <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
           <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
+      {!isEdit && formData.professional_id && (() => {
+        const profAppointments = appointments.filter(a => {
+          const prof = a.health_professionals as any;
+          return prof && professionals.find(p => p.id === formData.professional_id)?.full_name === prof.full_name;
+        });
+        return profAppointments.length > 0 ? (
+          <div>
+            <Label className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> Vincular a consulta</Label>
+            <Select value={formData.linked_appointment_id} onValueChange={(v) => setFormData((e) => ({ ...e, linked_appointment_id: v }))}>
+              <SelectTrigger><SelectValue placeholder="Nenhuma (opcional)" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nenhuma</SelectItem>
+                {profAppointments.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {format(new Date(a.date_time), "dd/MM/yyyy")} {a.chief_complaint ? `— ${a.chief_complaint}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null;
+      })()}
       {!isEdit && (
         <div>
           <Label>Arquivos do Laudo (PDF ou Imagem) *</Label>
@@ -342,20 +364,6 @@ export default function ImagingExams() {
           {selectedFiles.length > 1 && (
             <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
           )}
-        </div>
-      )}
-      {!isEdit && pendingAppExams.length > 0 && (
-        <div>
-          <Label>Vincular a exame solicitado em consulta</Label>
-          <Select value={formData.linked_appointment_exam_id} onValueChange={(v) => setFormData((e) => ({ ...e, linked_appointment_exam_id: v }))}>
-            <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Nenhum</SelectItem>
-              {pendingAppExams.map((ae) => (
-                <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
       )}
     </div>
