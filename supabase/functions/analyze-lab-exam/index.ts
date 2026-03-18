@@ -67,7 +67,14 @@ serve(async (req) => {
       fileBytes = new Uint8Array(await resp.arrayBuffer());
     }
 
-    const base64 = btoa(String.fromCharCode(...fileBytes));
+    // Convert bytes to base64 in chunks to avoid stack overflow
+    let binary = "";
+    const chunkSize = 8192;
+    for (let i = 0; i < fileBytes.length; i += chunkSize) {
+      const chunk = fileBytes.subarray(i, i + chunkSize);
+      binary += String.fromCharCode(...chunk);
+    }
+    const base64 = btoa(binary);
     const mimeType = file_url.toLowerCase().includes(".pdf") ? "application/pdf" : "image/jpeg";
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
