@@ -294,6 +294,28 @@ export default function ImagingExams() {
     grave: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   };
 
+  // Filter logic
+  const availableYears = [...new Set(exams.map(e => new Date(e.exam_date).getFullYear()))].sort((a, b) => b - a);
+  const availableModalities = [...new Set(exams.map(e => e.modality))].sort();
+  const availableProfessionals = [...new Set(exams.map(e => e.health_professionals?.full_name).filter(Boolean))].sort() as string[];
+
+  const imgFilterConfigs: FilterConfig[] = [
+    { key: "year", label: "Ano", allLabel: "Todos os anos", options: availableYears.map(y => ({ value: y.toString(), label: y.toString() })) },
+    { key: "modality", label: "Modalidade", allLabel: "Todas modalidades", options: availableModalities.map(m => ({ value: m, label: modalityLabels[m] || m })) },
+    { key: "professional", label: "Profissional", allLabel: "Todos profissionais", options: availableProfessionals.map(p => ({ value: p, label: p })) },
+  ];
+
+  const filteredExams = exams.filter(ex => {
+    if (filterValues.year !== "all" && new Date(ex.exam_date).getFullYear().toString() !== filterValues.year) return false;
+    if (filterValues.modality !== "all" && ex.modality !== filterValues.modality) return false;
+    if (filterValues.professional !== "all" && ex.health_professionals?.full_name !== filterValues.professional) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      return ex.health_professionals?.full_name?.toLowerCase().includes(s) || ex.body_region?.toLowerCase().includes(s) || ex.modality?.toLowerCase().includes(s);
+    }
+    return true;
+  });
+
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   const isImageFile = (name: string) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(name);
