@@ -149,8 +149,6 @@ export default function AppointmentsList() {
     cancelled: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   };
 
-  const getExamsForAppointment = (appointmentId: string) =>
-    appointmentExams.filter(e => e.appointment_id === appointmentId);
 
   // Derived filter options
   const availableYears = [...new Set(list.map(a => new Date(a.date_time).getFullYear()))].sort((a, b) => b - a);
