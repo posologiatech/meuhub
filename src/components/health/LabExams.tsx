@@ -169,11 +169,16 @@ export default function LabExams() {
   };
 
   const parameterNames = [...new Set(results.map((r) => r.parameter_name))].sort();
+  const [openParams, setOpenParams] = useState<Record<string, boolean>>({});
+
+  const toggleParam = (param: string) => {
+    setOpenParams((prev) => ({ ...prev, [param]: !prev[param] }));
+  };
 
   const getChartData = (paramName: string) => {
     const examIds = exams.map((e) => e.id);
     const paramResults = results.filter((r) => r.parameter_name === paramName && examIds.includes(r.exam_id));
-    return paramResults.map((r) => {
+    const sorted = paramResults.map((r) => {
       const exam = exams.find((e) => e.id === r.exam_id);
       return {
         date: exam ? format(new Date(exam.exam_date), "dd/MM/yy") : "",
@@ -183,6 +188,30 @@ export default function LabExams() {
         unit: r.unit,
       };
     }).reverse();
+
+    // Calculate linear trend line
+    if (sorted.length >= 2) {
+      const n = sorted.length;
+      const sumX = sorted.reduce((s, _, i) => s + i, 0);
+      const sumY = sorted.reduce((s, d) => s + (d.value ?? 0), 0);
+      const sumXY = sorted.reduce((s, d, i) => s + i * (d.value ?? 0), 0);
+      const sumX2 = sorted.reduce((s, _, i) => s + i * i, 0);
+      const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+      const intercept = (sumY - slope * sumX) / n;
+      return sorted.map((d, i) => ({ ...d, trend: intercept + slope * i }));
+    }
+    return sorted.map((d) => ({ ...d, trend: d.value }));
+  };
+
+  const getParamSummary = (paramName: string) => {
+    const data = getChartData(paramName);
+    if (data.length === 0) return { lastValue: null, unit: "", trend: "stable" as const, count: 0 };
+    const last = data[data.length - 1];
+    const trend = data.length >= 2
+      ? (data[data.length - 1].value ?? 0) > (data[data.length - 2].value ?? 0) ? "up" as const : (data[data.length - 1].value ?? 0) < (data[data.length - 2].value ?? 0) ? "down" as const : "stable" as const
+      : "stable" as const;
+    const latestResult = results.find((r) => r.parameter_name === paramName && r.value === last.value);
+    return { lastValue: last.value, unit: last.unit || "", trend, count: data.length, status: latestResult?.status || "normal" };
   };
 
   const statusIcon = (s: string) => {
