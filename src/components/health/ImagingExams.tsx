@@ -173,11 +173,11 @@ export default function ImagingExams() {
       );
     }
 
-    if (formData.linked_appointment_exam_id && formData.linked_appointment_exam_id !== "none") {
+    if (formData.linked_appointment_id && formData.linked_appointment_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
         imaging_exam_id: examData.id,
-      }).eq("id", formData.linked_appointment_exam_id);
+      }).eq("id", formData.linked_appointment_id);
     }
 
     toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando laudo com IA...` });
