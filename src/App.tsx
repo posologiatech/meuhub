@@ -14,6 +14,7 @@ import ChangePassword from "./pages/ChangePassword";
 import Blog from "./pages/Blog";
 import BlogPost from "./pages/BlogPost";
 import NotFound from "./pages/NotFound";
+import Health from "./pages/Health";
 
 const queryClient = new QueryClient();
 
