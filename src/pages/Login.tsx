@@ -30,7 +30,9 @@ function OriginalLogin() {
   const { t } = useTranslation();
 
   useEffect(() => {
-    if (user && adminChecked && isAdmin) navigate("/admin");
+    if (user && adminChecked) {
+      navigate(isAdmin ? "/admin" : "/health");
+    }
   }, [user, isAdmin, adminChecked, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
