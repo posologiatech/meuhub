@@ -1,57 +1,287 @@
+import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
-import { User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill, Activity } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useAuth } from "@/hooks/useAuth";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "@/hooks/use-toast";
+import {
+  User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill,
+  Activity, RefreshCw, Loader2, ArrowUp, ArrowDown, TrendingUp,
+  AlertTriangle, CheckCircle2, Clock
+} from "lucide-react";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
+import { cn } from "@/lib/utils";
 
-const modules = [
-  { to: "/health/patient", icon: User, label: "Paciente", desc: "Dados de identificação e histórico médico" },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais", desc: "Cadastro de médicos e especialistas" },
-  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", desc: "Agenda de consultas médicas" },
-  { to: "/health/exams", icon: TestTubes, label: "Exames de Sangue", desc: "Upload e análise via IA" },
-  { to: "/health/imaging", icon: ScanLine, label: "Exames de Imagem", desc: "RX, US, RM, TC — análise de laudos" },
-  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", desc: "Extração de medicamentos via IA" },
-];
+interface HealthSummaryData {
+  overall_status: string;
+  overall_summary: string;
+  regions: BodyRegion[];
+  stats: {
+    total_lab_exams: number;
+    total_imaging_exams: number;
+    total_prescriptions: number;
+    total_appointments: number;
+    abnormal_params: number;
+    total_params: number;
+    active_medications: number;
+  };
+  abnormal_params: { name: string; value: number; unit: string; status: string }[];
+}
+
+interface Patient { id: string; full_name: string; }
+interface RecentAppointment { id: string; date_time: string; chief_complaint: string; status: string; health_professionals?: { full_name: string } | null; }
+
+const statusConfig: Record<string, { icon: typeof CheckCircle2; label: string; class: string }> = {
+  good: { icon: CheckCircle2, label: "Bom", class: "text-primary bg-primary/10 border-primary/20" },
+  attention: { icon: AlertTriangle, label: "Atenção", class: "text-yellow-600 dark:text-yellow-400 bg-yellow-500/10 border-yellow-500/20" },
+  alert: { icon: AlertTriangle, label: "Alerta", class: "text-destructive bg-destructive/10 border-destructive/20" },
+};
 
 export default function HealthDashboard() {
+  const { user } = useAuth();
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [summary, setSummary] = useState<HealthSummaryData | null>(null);
+  const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [analyzing, setAnalyzing] = useState(false);
+
+  const fetchBase = useCallback(async () => {
+    if (!user) return;
+    const [patRes, apptRes] = await Promise.all([
+      supabase.from("patients").select("id, full_name").eq("user_id", user.id).limit(1),
+      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }).limit(5),
+    ]);
+    const pat = patRes.data?.[0] || null;
+    setPatient(pat);
+    setRecentAppointments((apptRes.data as any[]) || []);
+    setLoading(false);
+    return pat;
+  }, [user]);
+
+  const fetchSummary = useCallback(async (patientId: string) => {
+    setAnalyzing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("health-summary", {
+        body: { patient_id: patientId },
+      });
+      if (error) throw error;
+      setSummary(data as HealthSummaryData);
+    } catch (e: any) {
+      console.error("Health summary error:", e);
+      toast({ title: "Erro ao gerar resumo", description: e?.message, variant: "destructive" });
+    }
+    setAnalyzing(false);
+  }, []);
+
+  useEffect(() => {
+    fetchBase().then((pat) => {
+      if (pat) fetchSummary(pat.id);
+    });
+  }, [fetchBase, fetchSummary]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!patient) {
+    return (
+      <div className="text-center py-20">
+        <User className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
+        <h2 className="text-xl font-bold text-foreground mb-2">Bem-vindo ao HealthCenter</h2>
+        <p className="text-muted-foreground mb-4">Cadastre seus dados de paciente para começar.</p>
+        <Link to="/health/patient">
+          <Button><User className="h-4 w-4 mr-2" />Cadastrar Paciente</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  const overallConfig = statusConfig[summary?.overall_status || "good"];
+  const OverallIcon = overallConfig.icon;
+
   return (
     <div>
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">
-          HealthCenter
-        </h1>
-        <p className="text-muted-foreground mt-1">
-          Central de acompanhamento de saúde com inteligência artificial
-        </p>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-foreground">HealthCenter</h1>
+          <p className="text-muted-foreground mt-0.5">Olá, {patient.full_name}</p>
+        </div>
+        <Button
+          variant="outline"
+          onClick={() => fetchSummary(patient.id)}
+          disabled={analyzing}
+        >
+          {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+          Atualizar Resumo
+        </Button>
       </div>
 
-      {/* Avatar placeholder */}
-      <Card className="mb-8 border-dashed border-2 border-muted-foreground/20">
-        <CardContent className="flex items-center justify-center py-16 text-muted-foreground gap-3">
-          <Activity className="h-8 w-8" />
+      {/* Overall status */}
+      {summary && (
+        <Card className={cn("mb-6 border", overallConfig.class)}>
+          <CardContent className="flex items-start gap-4 p-5">
+            <OverallIcon className="h-6 w-6 mt-0.5 shrink-0" />
+            <div>
+              <h3 className="font-semibold">
+                Status Geral: {overallConfig.label}
+              </h3>
+              <p className="text-sm mt-1 opacity-80">{summary.overall_summary}</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Main grid: Avatar + Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        {/* Avatar */}
+        <Card className="lg:col-span-1">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Activity className="h-4 w-4 text-primary" />
+              Avatar de Saúde
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {analyzing ? (
+              <div className="flex items-center justify-center py-16">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+              </div>
+            ) : (
+              <HealthAvatar regions={summary?.regions || []} />
+            )}
+            {summary?.regions && summary.regions.length > 0 && (
+              <div className="mt-4 space-y-1">
+                <p className="text-xs text-muted-foreground text-center">Clique em uma região para ver detalhes</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Stats + abnormal params */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Quick stats */}
+          {summary?.stats && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <StatCard icon={TestTubes} label="Exames Lab" value={summary.stats.total_lab_exams} to="/health/exams" />
+              <StatCard icon={ScanLine} label="Imagem" value={summary.stats.total_imaging_exams} to="/health/imaging" />
+              <StatCard icon={Pill} label="Medicamentos" value={summary.stats.active_medications} to="/health/prescriptions" />
+              <StatCard icon={CalendarDays} label="Consultas" value={summary.stats.total_appointments} to="/health/appointments" />
+            </div>
+          )}
+
+          {/* Abnormal params */}
+          {summary?.abnormal_params && summary.abnormal_params.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <TrendingUp className="h-4 w-4 text-destructive" />
+                  Parâmetros Alterados
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-2">
+                  {summary.abnormal_params.map((p, i) => (
+                    <div key={i} className="flex items-center justify-between py-1.5 px-3 rounded-md bg-muted/50">
+                      <span className="text-sm font-medium text-foreground">{p.name}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-sm">{p.value} {p.unit}</span>
+                        {p.status === "alto" ? (
+                          <ArrowUp className="h-3.5 w-3.5 text-destructive" />
+                        ) : (
+                          <ArrowDown className="h-3.5 w-3.5 text-blue-500" />
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Recent appointments */}
+          {recentAppointments.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  Consultas Recentes
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {recentAppointments.slice(0, 3).map((a) => (
+                    <div key={a.id} className="flex items-center justify-between py-1.5 px-3 rounded-md bg-muted/50">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-medium text-foreground shrink-0">
+                          {format(new Date(a.date_time), "dd/MM/yy", { locale: ptBR })}
+                        </span>
+                        {a.health_professionals && (
+                          <span className="text-sm text-muted-foreground truncate">
+                            Dr(a). {a.health_professionals.full_name}
+                          </span>
+                        )}
+                      </div>
+                      <Badge variant="outline" className="text-[10px] shrink-0">
+                        {a.status === "scheduled" ? "Agendada" : a.status === "completed" ? "Realizada" : "Cancelada"}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {/* Quick links */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <QuickLink to="/health/patient" icon={User} label="Paciente" />
+        <QuickLink to="/health/professionals" icon={Stethoscope} label="Profissionais" />
+        <QuickLink to="/health/appointments" icon={CalendarDays} label="Consultas" />
+        <QuickLink to="/health/exams" icon={TestTubes} label="Exames" />
+        <QuickLink to="/health/imaging" icon={ScanLine} label="Imagem" />
+        <QuickLink to="/health/prescriptions" icon={Pill} label="Prescrições" />
+      </div>
+    </div>
+  );
+}
+
+function StatCard({ icon: Icon, label, value, to }: { icon: typeof TestTubes; label: string; value: number; to: string }) {
+  return (
+    <Link to={to}>
+      <Card className="hover:shadow-sm transition-shadow">
+        <CardContent className="p-4 flex items-center gap-3">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Icon className="h-4 w-4 text-primary" />
+          </div>
           <div>
-            <p className="font-medium">Avatar de Saúde</p>
-            <p className="text-sm opacity-70">Disponível na Fase 4 — visualização interativa do corpo humano</p>
+            <p className="text-2xl font-bold text-foreground">{value}</p>
+            <p className="text-xs text-muted-foreground">{label}</p>
           </div>
         </CardContent>
       </Card>
+    </Link>
+  );
+}
 
-      {/* Module grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {modules.map((m) => (
-          <Link key={m.to} to={m.to}>
-            <Card className="h-full transition-shadow hover:shadow-md">
-              <CardContent className="p-5">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="p-2 rounded-lg bg-primary/10">
-                    <m.icon className="h-5 w-5 text-primary" />
-                  </div>
-                  <h3 className="font-semibold text-foreground">{m.label}</h3>
-                </div>
-                <p className="text-sm text-muted-foreground">{m.desc}</p>
-              </CardContent>
-            </Card>
-          </Link>
-        ))}
-      </div>
-    </div>
+function QuickLink({ to, icon: Icon, label }: { to: string; icon: typeof User; label: string }) {
+  return (
+    <Link to={to}>
+      <Card className="hover:shadow-sm transition-shadow">
+        <CardContent className="p-3 flex flex-col items-center gap-1.5">
+          <Icon className="h-5 w-5 text-primary" />
+          <span className="text-xs font-medium text-foreground">{label}</span>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }
