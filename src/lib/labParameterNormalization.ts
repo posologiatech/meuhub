@@ -33,16 +33,23 @@ function sanitize(s: string): string {
 const CANONICAL_PATTERNS: [RegExp, string][] = [
   // ── Stratified / timed glucose ──
   [/glicos\w*\s*(basal|jejum|0\s*min)/, "Glicose (Jejum)"],
-  [/glicos\w*\s*30\s*min/, "Glicose 30 min"],
-  [/glicos\w*\s*60\s*min/, "Glicose 60 min"],
-  [/glicos\w*\s*90\s*min/, "Glicose 90 min"],
-  [/glicos\w*\s*120\s*min/, "Glicose 120 min"],
-  [/glicos\w*\s*180\s*min/, "Glicose 180 min"],
+  [/glicemia\s*(basal|jejum|de?\s*jejum)/, "Glicose (Jejum)"],
+  [/glicos\w*\s*em\s*jejum/, "Glicose (Jejum)"],
+  [/glicos\w*\s*\.?\s*30\s*min/, "Glicose 30 min"],
+  [/glicos\w*\s*\.?\s*60\s*min/, "Glicose 60 min"],
+  [/glicos\w*\s*\.?\s*90\s*min/, "Glicose 90 min"],
+  [/glicos\w*\s*\.?\s*120\s*min/, "Glicose 120 min"],
+  [/glicos\w*\s*\.?\s*180\s*min/, "Glicose 180 min"],
+  [/glicemia\s*\.?\s*30\s*min/, "Glicose 30 min"],
+  [/glicemia\s*\.?\s*60\s*min/, "Glicose 60 min"],
+  [/glicemia\s*\.?\s*90\s*min/, "Glicose 90 min"],
+  [/glicemia\s*\.?\s*120\s*min/, "Glicose 120 min"],
+  [/glicemia\s*\.?\s*180\s*min/, "Glicose 180 min"],
   [/glicemia\s*media\s*estimad/, "Glicemia Média Estimada"],
   [/hemoglobina\s*glicad|hba1c|hb\s*glicad/, "Hemoglobina Glicada (HbA1c)"],
-  [/glicos\w*\s*em\s*jejum/, "Glicose (Jejum)"],
-  // Generic glucose (no qualifier) – must be AFTER specific patterns
-  [/^glicos[ea]$/, "Glicose"],
+  // Generic glucose (no qualifier) – maps to Jejum since standalone glucose is fasting
+  [/^glicos[ea]$/, "Glicose (Jejum)"],
+  [/^glicemia$/, "Glicose (Jejum)"],
 
   // ── Lipids ──
   [/colesterol\s*total/, "Colesterol Total"],
