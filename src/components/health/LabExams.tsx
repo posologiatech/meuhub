@@ -312,16 +312,19 @@ export default function LabExams() {
                   <Card key={param}>
                     <CardHeader><CardTitle className="text-sm">{param} ({unit})</CardTitle></CardHeader>
                     <CardContent>
-                      <ResponsiveContainer width="100%" height={200}>
-                        <BarChart data={chartData}>
-                          <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
-                          <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-                          <YAxis tick={{ fontSize: 11 }} />
-                          <Tooltip />
+                      <ResponsiveContainer width="100%" height={180}>
+                        <BarChart data={chartData} barSize={28} barGap={8}>
+                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                          <Tooltip
+                            contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                            cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
+                          />
                           {refMin != null && refMax != null && (
-                            <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.08} />
+                            <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
                           )}
-                          <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
                         </BarChart>
                       </ResponsiveContainer>
                     </CardContent>
