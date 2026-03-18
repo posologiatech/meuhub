@@ -88,14 +88,22 @@ export function Header() {
             <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
               Blog
             </Link>
-            {user && isAdmin ? (
+            {user ? (
               <>
                 <Button variant="outline" size="sm" asChild>
-                  <Link to="/admin" onClick={() => setMobileOpen(false)}>
-                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                    {t("nav.panel")}
+                  <Link to="/health" onClick={() => setMobileOpen(false)}>
+                    <HeartPulse className="mr-1.5 h-4 w-4" />
+                    HealthCenter
                   </Link>
                 </Button>
+                {isAdmin && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to="/admin" onClick={() => setMobileOpen(false)}>
+                      <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                      {t("nav.panel")}
+                    </Link>
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={signOut}>
                   <LogOut className="mr-1.5 h-4 w-4" />
                   {t("nav.logout")}
