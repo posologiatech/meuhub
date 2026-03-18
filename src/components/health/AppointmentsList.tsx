@@ -9,9 +9,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import GroupedAccordion from "./GroupedAccordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, FlaskConical, X, Check, Clock, Filter } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -27,16 +26,6 @@ interface Appointment {
   notes: string;
   status: string;
   health_professionals?: { full_name: string; specialty: string } | null;
-}
-
-interface AppointmentExam {
-  id: string;
-  appointment_id: string;
-  exam_name: string;
-  exam_type: string;
-  status: string;
-  lab_exam_id: string | null;
-  imaging_exam_id: string | null;
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
@@ -57,10 +46,6 @@ export default function AppointmentsList() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(emptyAppointment);
   const [saving, setSaving] = useState(false);
-  const [appointmentExams, setAppointmentExams] = useState<AppointmentExam[]>([]);
-  const [editingExams, setEditingExams] = useState<{ exam_name: string; exam_type: string }[]>([]);
-  const [newExamName, setNewExamName] = useState("");
-  const [newExamType, setNewExamType] = useState("lab");
 
   // Filters
   const [filterYear, setFilterYear] = useState<string>("all");
@@ -71,16 +56,14 @@ export default function AppointmentsList() {
 
   const fetchAll = async () => {
     if (!user) return;
-    const [appts, profs, pats, examsRes] = await Promise.all([
+    const [appts, profs, pats] = await Promise.all([
       supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).order("date_time", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
-      supabase.from("appointment_exams").select("*").eq("user_id", user.id),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
     setPatients((pats.data as Patient[]) ?? []);
-    setAppointmentExams((examsRes.data as AppointmentExam[]) ?? []);
     setLoading(false);
   };
 
@@ -89,7 +72,6 @@ export default function AppointmentsList() {
   const openNew = () => {
     const defaultPatient = patients.length > 0 ? patients[0].id : "";
     setEditing({ ...emptyAppointment, patient_id: defaultPatient, date_time: new Date().toISOString().slice(0, 16) });
-    setEditingExams([]);
     setDialogOpen(true);
   };
 
@@ -100,21 +82,7 @@ export default function AppointmentsList() {
       clinic_name: a.clinic_name, clinic_address: a.clinic_address, clinic_phone: a.clinic_phone,
       chief_complaint: a.chief_complaint, notes: a.notes, status: a.status,
     });
-    // Load existing requested exams for this appointment (only pending ones for editing)
-    const existing = appointmentExams.filter(e => e.appointment_id === a.id);
-    setEditingExams(existing.map(e => ({ exam_name: e.exam_name, exam_type: e.exam_type })));
     setDialogOpen(true);
-  };
-
-  const addExamToList = () => {
-    if (!newExamName.trim()) return;
-    setEditingExams(prev => [...prev, { exam_name: newExamName.trim(), exam_type: newExamType }]);
-    setNewExamName("");
-    setNewExamType("lab");
-  };
-
-  const removeExamFromList = (index: number) => {
-    setEditingExams(prev => prev.filter((_, i) => i !== index));
   };
 
   const handleSave = async () => {
@@ -137,38 +105,17 @@ export default function AppointmentsList() {
     };
 
     let error;
-    let appointmentId = editing.id;
     if (editing.id) {
       ({ error } = await supabase.from("appointments").update(payload).eq("id", editing.id));
     } else {
       const { data, error: insertError } = await supabase.from("appointments").insert(payload).select("id").single();
       error = insertError;
-      if (data) appointmentId = data.id;
     }
 
     if (error) {
       setSaving(false);
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return;
-    }
-
-    // Sync appointment exams
-    // Delete old pending exams for this appointment, then insert new ones
-    if (appointmentId) {
-      await supabase.from("appointment_exams").delete()
-        .eq("appointment_id", appointmentId)
-        .eq("status", "pending");
-
-      if (editingExams.length > 0) {
-        const examsToInsert = editingExams.map(e => ({
-          appointment_id: appointmentId,
-          user_id: user.id,
-          exam_name: e.exam_name,
-          exam_type: e.exam_type,
-          status: "pending",
-        }));
-        await supabase.from("appointment_exams").insert(examsToInsert);
-      }
     }
 
     setSaving(false);
@@ -191,8 +138,6 @@ export default function AppointmentsList() {
     cancelled: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   };
 
-  const getExamsForAppointment = (appointmentId: string) =>
-    appointmentExams.filter(e => e.appointment_id === appointmentId);
 
   // Derived filter options
   const availableYears = [...new Set(list.map(a => new Date(a.date_time).getFullYear()))].sort((a, b) => b - a);
@@ -329,10 +274,6 @@ export default function AppointmentsList() {
             return `${labels[key] || key} (${items.length})`;
           }}
           renderItem={(a) => {
-            const exams = getExamsForAppointment(a.id);
-            const pendingCount = exams.filter(e => e.status === "pending").length;
-            const completedCount = exams.filter(e => e.status === "completed").length;
-
             return (
               <div className="flex items-start justify-between p-4 hover:bg-muted/30 transition-colors">
                 <div className="flex-1 min-w-0">
@@ -348,30 +289,6 @@ export default function AppointmentsList() {
                     {a.clinic_name && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {a.clinic_name}</span>}
                     {a.chief_complaint && <span className="italic">"{a.chief_complaint}"</span>}
                   </div>
-
-                  {exams.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {exams.map((ex) => (
-                        <Badge
-                          key={ex.id}
-                          variant={ex.status === "completed" ? "default" : "outline"}
-                          className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-primary/10 text-primary border-primary/20" : "border-accent text-accent-foreground"}`}
-                        >
-                          {ex.status === "completed" ? <Check className="h-2.5 w-2.5" /> : <Clock className="h-2.5 w-2.5" />}
-                          {ex.exam_name}
-                          <span className="opacity-60">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-
-                  {exams.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                      <FlaskConical className="h-3 w-3 inline mr-1" />
-                      {completedCount}/{exams.length} exames realizados
-                      {pendingCount > 0 && <span className="text-destructive"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
-                    </p>
-                  )}
 
                   {a.clinic_address && a.clinic_address.trim().length > 5 && (
                     <div className="mt-2 rounded-lg overflow-hidden border border-border max-w-md">
@@ -444,48 +361,6 @@ export default function AppointmentsList() {
             <div>
               <Label>Queixa Principal</Label>
               <Textarea value={editing.chief_complaint} onChange={(e) => set("chief_complaint", e.target.value)} rows={2} placeholder="Motivo da consulta..." />
-            </div>
-
-            {/* Requested Exams Section */}
-            <div className="border border-border rounded-lg p-3 space-y-3">
-              <Label className="flex items-center gap-2"><FlaskConical className="h-4 w-4" /> Exames Solicitados</Label>
-
-              {editingExams.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {editingExams.map((ex, i) => (
-                    <Badge key={i} variant="outline" className="gap-1 pr-1">
-                      {ex.exam_name}
-                      <span className="opacity-60 text-[10px]">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
-                      <button onClick={() => removeExamFromList(i)} className="ml-1 hover:text-destructive">
-                        <X className="h-3 w-3" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex gap-2">
-                <Input
-                  placeholder="Nome do exame (ex: Hemograma, RX Tórax...)"
-                  value={newExamName}
-                  onChange={(e) => setNewExamName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addExamToList(); } }}
-                  className="flex-1"
-                />
-                <Select value={newExamType} onValueChange={setNewExamType}>
-                  <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="lab">Lab</SelectItem>
-                    <SelectItem value="imaging">Imagem</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button type="button" variant="outline" size="icon" onClick={addExamToList}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Adicione exames solicitados pelo profissional. Eles ficarão como "pendentes" até você fazer upload do PDF correspondente na seção de exames.
-              </p>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

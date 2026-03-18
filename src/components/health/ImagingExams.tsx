@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Badge } from "@/components/ui/badge";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil, Paperclip, FileImage, FileText, Clock, Image as ImageIcon } from "lucide-react";
+import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil, Paperclip, FileImage, FileText, Clock, Image as ImageIcon, CalendarDays } from "lucide-react";
 import { format } from "date-fns";
 
 interface ImagingExam {
@@ -48,6 +48,14 @@ interface AppointmentExamPending {
 const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
 const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
 
+interface AppointmentForLinking {
+  id: string;
+  date_time: string;
+  chief_complaint: string | null;
+  status: string;
+  health_professionals?: { full_name: string } | null;
+}
+
 export default function ImagingExams() {
   const { user } = useAuth();
   const [exams, setExams] = useState<ImagingExam[]>([]);
@@ -55,11 +63,12 @@ export default function ImagingExams() {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
+  const [appointments, setAppointments] = useState<AppointmentForLinking[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" });
+  const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_id: "" });
   const [editingExam, setEditingExam] = useState<ImagingExam | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,18 +83,20 @@ export default function ImagingExams() {
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
-    const [exRes, profRes, patRes, appExRes, filesRes] = await Promise.all([
+    const [exRes, profRes, patRes, appExRes, filesRes, apptRes] = await Promise.all([
       supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
       supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "imaging").eq("status", "pending"),
       supabase.from("exam_files").select("*").eq("user_id", user.id).eq("exam_type", "imaging"),
+      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
     setPendingAppExams((appExRes.data as any[]) ?? []);
     setExamFiles((filesRes.data as ExamFile[]) ?? []);
+    setAppointments((apptRes.data as any[]) ?? []);
     setLoading(false);
   }, [user]);
 
@@ -162,11 +173,11 @@ export default function ImagingExams() {
       );
     }
 
-    if (formData.linked_appointment_exam_id && formData.linked_appointment_exam_id !== "none") {
+    if (formData.linked_appointment_id && formData.linked_appointment_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
         imaging_exam_id: examData.id,
-      }).eq("id", formData.linked_appointment_exam_id);
+      }).eq("id", formData.linked_appointment_id);
     }
 
     toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando laudo com IA...` });
@@ -230,7 +241,7 @@ export default function ImagingExams() {
       patient_id: ex.patient_id,
       modality: isKnown ? ex.modality : "Outro",
       custom_modality: isKnown ? "" : ex.modality,
-      linked_appointment_exam_id: "",
+      linked_appointment_id: "",
     });
     setEditDialogOpen(true);
   };
@@ -319,11 +330,33 @@ export default function ImagingExams() {
       </div>
       <div>
         <Label>Profissional Solicitante</Label>
-        <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v }))}>
+        <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
           <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
           <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
+      {!isEdit && formData.professional_id && (() => {
+        const profAppointments = appointments.filter(a => {
+          const prof = a.health_professionals as any;
+          return prof && professionals.find(p => p.id === formData.professional_id)?.full_name === prof.full_name;
+        });
+        return profAppointments.length > 0 ? (
+          <div>
+            <Label className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> Vincular a consulta</Label>
+            <Select value={formData.linked_appointment_id} onValueChange={(v) => setFormData((e) => ({ ...e, linked_appointment_id: v }))}>
+              <SelectTrigger><SelectValue placeholder="Nenhuma (opcional)" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nenhuma</SelectItem>
+                {profAppointments.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {format(new Date(a.date_time), "dd/MM/yyyy")} {a.chief_complaint ? `— ${a.chief_complaint}` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null;
+      })()}
       {!isEdit && (
         <div>
           <Label>Arquivos do Laudo (PDF ou Imagem) *</Label>
@@ -331,20 +364,6 @@ export default function ImagingExams() {
           {selectedFiles.length > 1 && (
             <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
           )}
-        </div>
-      )}
-      {!isEdit && pendingAppExams.length > 0 && (
-        <div>
-          <Label>Vincular a exame solicitado em consulta</Label>
-          <Select value={formData.linked_appointment_exam_id} onValueChange={(v) => setFormData((e) => ({ ...e, linked_appointment_exam_id: v }))}>
-            <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Nenhum</SelectItem>
-              {pendingAppExams.map((ae) => (
-                <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
         </div>
       )}
     </div>
@@ -364,7 +383,7 @@ export default function ImagingExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
           <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
         </div>
-        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
