@@ -34,6 +34,53 @@ async function downloadAndEncode(supabaseAdmin: any, fileUrl: string): Promise<{
   return { base64, mimeType };
 }
 
+// Comprehensive modality list covering all common medical exams
+const VALID_MODALITIES = [
+  // Radiologia
+  "RX",           // Raio-X
+  "TC",           // Tomografia Computadorizada
+  "RM",           // Ressonância Magnética
+  "US",           // Ultrassonografia
+  "Mamografia",   // Mamografia
+  "Densitometria",// Densitometria Óssea (DEXA)
+  "PET-CT",       // Tomografia por Emissão de Pósitrons
+  "Cintilografia",// Cintilografia
+  "Angiografia",  // Angiografia / Angiotomografia
+  // Cardiologia
+  "Ecocardiograma",     // Ecocardiograma
+  "Teste Ergométrico",  // Teste Ergométrico / Teste de Esforço
+  "MAPA",               // Monitorização Ambulatorial da Pressão Arterial
+  "Holter",             // Holter 24h
+  "Eletrocardiograma",  // ECG
+  "Cateterismo",        // Cateterismo Cardíaco
+  // Oftalmologia
+  "Campimetria",   // Campo Visual Computadorizado
+  "Fundoscopia",   // Mapeamento de Retina / Fundoscopia
+  "OCT",           // Tomografia de Coerência Óptica
+  "Refração",      // Exame de Refração / Prescrição de Óculos
+  "Topografia Corneana", // Topografia / Ceratoscopia
+  "Tonometria",    // Medida da Pressão Intraocular
+  "Paquimetria",   // Espessura da Córnea
+  "Biometria Ocular", // Biometria
+  // Pneumologia
+  "Espirometria",  // Espirometria / Prova de Função Pulmonar
+  // Neurologia
+  "Eletroneuromiografia", // ENMG
+  "Eletroencefalograma",  // EEG
+  "Polissonografia",      // Polissonografia
+  // Gastroenterologia
+  "Endoscopia",    // Endoscopia Digestiva Alta
+  "Colonoscopia",  // Colonoscopia
+  // Otorrinolaringologia
+  "Audiometria",   // Audiometria
+  "Impedanciometria", // Impedanciometria
+  "Nasofibroscopia",  // Nasofibroscopia / Videolaringoscopia
+  // Outros procedimentos diagnósticos
+  "Urodinâmica",   // Estudo Urodinâmico
+  "Histeroscopia", // Histeroscopia
+  "Colposcopia",   // Colposcopia
+];
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -78,11 +125,13 @@ serve(async (req) => {
 
     // Build user content with all files
     const userContent: any[] = [
-      { type: "text", text: `Analyze this imaging exam (${fileContents.length} file(s) — analyze ALL files as parts of the same exam). Extract the report, findings, modality and body region:` },
+      { type: "text", text: `Analise este exame/procedimento diagnóstico médico (${fileContents.length} arquivo(s) — analise TODOS como partes do mesmo exame). Extraia o laudo, achados, modalidade e região corporal.` },
     ];
     for (const { base64, mimeType } of fileContents) {
       userContent.push({ type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } });
     }
+
+    const modalityList = VALID_MODALITIES.join('", "');
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -95,15 +144,59 @@ serve(async (req) => {
         messages: [
           {
             role: "system",
-            content: `You are a medical imaging exam report analyzer. Analyze the imaging exam (X-ray, ultrasound, MRI, CT scan, etc.) and extract:
-- modality: the type of exam (RX, US, RM, TC)
-- body_region: which body part was examined
-- report_text: the full report/findings text
-- findings: structured list of key findings
+            content: `Você é um classificador rigoroso de exames e procedimentos diagnósticos médicos. Sua tarefa é analisar o documento e:
 
-Multiple files may represent different pages, views or sections of the same exam — analyze ALL of them together as a single comprehensive exam.
+1. **CLASSIFICAR A MODALIDADE COM RIGOR ABSOLUTO** — esta é sua tarefa mais importante.
+   Identifique EXATAMENTE o tipo de exame baseado no conteúdo do documento. As modalidades válidas são:
+   "${modalityList}"
 
-Return structured data using the provided tool.`
+   Regras de classificação obrigatórias:
+   - Teste de esforço / Teste ergométrico / ECG de esforço → "Teste Ergométrico"
+   - Ecocardiograma / Eco Doppler cardíaco → "Ecocardiograma"
+   - MAPA / Monitorização Ambulatorial da Pressão Arterial → "MAPA"
+   - Holter / ECG de 24h → "Holter"
+   - ECG / Eletrocardiograma de repouso → "Eletrocardiograma"
+   - Campo visual / Campimetria / Perimetria → "Campimetria"
+   - Mapeamento de retina / Fundoscopia / Exame de fundo de olho → "Fundoscopia"
+   - Prescrição de óculos / Refração / Acuidade visual → "Refração"
+   - OCT / Tomografia de coerência óptica → "OCT"
+   - Espirometria / Prova de função pulmonar → "Espirometria"
+   - ENMG / Eletroneuromiografia / Eletromiografia / Estudo de condução nervosa → "Eletroneuromiografia"
+   - EEG / Eletroencefalograma → "Eletroencefalograma"
+   - Polissonografia / Estudo do sono → "Polissonografia"
+   - Mamografia → "Mamografia"
+   - Densitometria óssea / DEXA / DXA → "Densitometria"
+   - PET / PET-CT / PET-SCAN → "PET-CT"
+   - Cintilografia → "Cintilografia"
+   - Cateterismo / Angioplastia → "Cateterismo"
+   - Endoscopia digestiva → "Endoscopia"
+   - Colonoscopia → "Colonoscopia"
+   - Audiometria → "Audiometria"
+   - Impedanciometria → "Impedanciometria"
+   - Urodinâmica → "Urodinâmica"
+   - Histeroscopia → "Histeroscopia"
+   - Colposcopia → "Colposcopia"
+   - Nasofibroscopia / Videolaringoscopia → "Nasofibroscopia"
+   - Tonometria / Pressão intraocular → "Tonometria"
+   - Paquimetria → "Paquimetria"
+   - Biometria ocular → "Biometria Ocular"
+   - Topografia corneana / Ceratoscopia → "Topografia Corneana"
+   - Angiografia / Angiotomografia / Angiorressonância → "Angiografia"
+   - Raio-X / Radiografia → "RX"
+   - Ultrassonografia / Ecografia → "US"
+   - Ressonância magnética / RM → "RM"
+   - Tomografia computadorizada / TC / CT → "TC"
+
+   NUNCA classifique como "Outro" se o exame puder ser encaixado em qualquer uma das categorias acima.
+   Use "Outro" APENAS como último recurso para exames extremamente raros ou experimentais.
+
+2. **EXTRAIR A REGIÃO CORPORAL** — seja específico (ex: "Coração", "Olhos", "Tórax", "Coluna lombar", "Mamas")
+
+3. **EXTRAIR O LAUDO COMPLETO** — transcreva todo o texto do relatório/laudo
+
+4. **LISTAR OS ACHADOS** — cada achado com severidade (normal, leve, moderado, grave) e localização
+
+Responda SEMPRE em português (pt-BR). Use a ferramenta fornecida para retornar os dados estruturados.`
           },
           { role: "user", content: userContent }
         ],
@@ -112,13 +205,16 @@ Return structured data using the provided tool.`
             type: "function",
             function: {
               name: "extract_imaging_report",
-              description: "Extract imaging exam report and findings",
+              description: "Extrai laudo e achados de exame diagnóstico médico",
               parameters: {
                 type: "object",
                 properties: {
-                  modality: { type: "string", enum: ["RX", "US", "RM", "TC", "Outro"] },
-                  body_region: { type: "string" },
-                  report_text: { type: "string" },
+                  modality: { 
+                    type: "string",
+                    description: `A modalidade do exame. DEVE ser uma das: ${modalityList}, Outro. Classifique com rigor — evite "Outro" ao máximo.`
+                  },
+                  body_region: { type: "string", description: "Região corporal examinada (ex: Coração, Olhos, Tórax, Mamas, Coluna lombar)" },
+                  report_text: { type: "string", description: "Texto completo do laudo/relatório" },
                   findings: {
                     type: "array",
                     items: {
@@ -155,6 +251,16 @@ Return structured data using the provided tool.`
 
     if (toolCall?.function?.arguments) {
       extracted = JSON.parse(toolCall.function.arguments);
+    }
+
+    // Validate modality — if AI returned something not in list, try to normalize
+    if (!VALID_MODALITIES.includes(extracted.modality) && extracted.modality !== "Outro") {
+      const normalized = extracted.modality.toLowerCase().trim();
+      const match = VALID_MODALITIES.find(m => m.toLowerCase() === normalized);
+      if (match) {
+        extracted.modality = match;
+      }
+      // else keep what AI returned — it may be a valid custom name
     }
 
     await supabaseAdmin.from("imaging_exams").update({

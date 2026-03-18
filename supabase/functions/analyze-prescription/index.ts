@@ -79,14 +79,49 @@ serve(async (req) => {
         messages: [
           {
             role: "system",
-            content: `You are a medical prescription analyzer. Extract ALL medications from the prescription document.
-For each medication found, return: medication_name, dosage, frequency, duration, notes.
-Return structured data using the provided tool.`
+            content: `Você é um farmacêutico clínico especialista em análise de prescrições médicas. Analise o documento com RIGOR ABSOLUTO e extraia TODOS os medicamentos prescritos.
+
+Para CADA medicamento, você DEVE extrair com precisão:
+
+1. **medication_name** — Nome comercial E/OU princípio ativo exatamente como escrito na prescrição.
+   - Se ambos estiverem presentes, use o formato: "Nome Comercial (Princípio Ativo)"
+   - Ex: "Glifage XR (Metformina)", "Puran T4 (Levotiroxina)"
+   - Inclua a concentração/apresentação se disponível: "Losartana 50mg", "Metformina 850mg"
+
+2. **dosage** — Dose EXATA por tomada conforme prescrito.
+   - Ex: "1 comprimido", "50mg", "10 gotas", "1 ampola", "2,5ml"
+   - Se houver dosagem escalonada, detalhe: "Semana 1: 25mg; Semana 2: 50mg"
+
+3. **frequency** — Frequência/posologia EXATA.
+   - Ex: "1x ao dia pela manhã", "12/12h", "8/8h", "2x ao dia (manhã e noite)"
+   - Se tiver horário específico: "1x ao dia às 22h", "Em jejum pela manhã"
+   - Inclua relação com refeições: "30min antes do café", "Após o almoço"
+
+4. **duration** — Duração do tratamento.
+   - Ex: "Uso contínuo", "7 dias", "30 dias", "Por 3 meses", "Até retorno"
+   - Se não especificado explicitamente mas parecer contínuo (anti-hipertensivos, hormônios, etc): "Uso contínuo"
+   - Se não especificado e parecer agudo (antibiótico, anti-inflamatório): "Conforme prescrição"
+
+5. **notes** — Instruções especiais, avisos ou observações.
+   - Ex: "Tomar com alimento", "Não mastigar", "Manter refrigerado"
+   - Inclua interações ou restrições mencionadas
+   - Se nenhuma nota, retorne string vazia ""
+
+REGRAS DE RIGOR:
+- NÃO omita nenhum medicamento, mesmo que pareça repetido
+- NÃO invente informações que não estejam no documento
+- Se um campo não for legível ou não estiver presente, coloque "Ilegível" ou ""
+- Diferencie entre nomes comerciais e genéricos quando possível
+- Medicamentos tópicos (cremes, colírios, pomadas) também devem ser extraídos
+- Suplementos e vitaminas prescritos também devem ser incluídos
+- Respeite a grafia original da prescrição
+
+Responda SEMPRE em português (pt-BR).`
           },
           {
             role: "user",
             content: [
-              { type: "text", text: "Extract all medications from this prescription:" },
+              { type: "text", text: "Extraia TODOS os medicamentos desta prescrição médica com máximo rigor e detalhamento:" },
               { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } }
             ]
           }
@@ -96,7 +131,7 @@ Return structured data using the provided tool.`
             type: "function",
             function: {
               name: "extract_medications",
-              description: "Extract medications from prescription",
+              description: "Extrai medicamentos de prescrição médica com rigor farmacêutico",
               parameters: {
                 type: "object",
                 properties: {
@@ -105,11 +140,11 @@ Return structured data using the provided tool.`
                     items: {
                       type: "object",
                       properties: {
-                        medication_name: { type: "string" },
-                        dosage: { type: "string" },
-                        frequency: { type: "string" },
-                        duration: { type: "string" },
-                        notes: { type: "string" }
+                        medication_name: { type: "string", description: "Nome do medicamento com concentração. Ex: 'Losartana 50mg', 'Glifage XR 500mg (Metformina)'" },
+                        dosage: { type: "string", description: "Dose por tomada. Ex: '1 comprimido', '50mg', '10 gotas'" },
+                        frequency: { type: "string", description: "Posologia completa. Ex: '1x ao dia pela manhã', '12/12h', '8/8h após refeições'" },
+                        duration: { type: "string", description: "Duração. Ex: 'Uso contínuo', '7 dias', '30 dias'" },
+                        notes: { type: "string", description: "Observações especiais. Ex: 'Tomar em jejum', 'Não mastigar'" }
                       },
                       required: ["medication_name"],
                       additionalProperties: false
