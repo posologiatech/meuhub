@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
 import GroupedAccordion from "./GroupedAccordion";
+import ExamFilters, { FilterConfig } from "./ExamFilters";
 import {
   Dialog,
   DialogContent,
@@ -46,7 +47,11 @@ export default function ProfessionalsList() {
   const [editing, setEditing] = useState<Professional>(empty);
   const [saving, setSaving] = useState(false);
 
-  const fetch = async () => {
+  // Filters
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ specialty: "all", clinic: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
+
+  const fetchData = async () => {
     if (!user) return;
     const { data } = await supabase
       .from("health_professionals")
@@ -57,27 +62,38 @@ export default function ProfessionalsList() {
     setLoading(false);
   };
 
-  useEffect(() => { fetch(); }, [user]);
+  useEffect(() => { fetchData(); }, [user]);
 
   const openNew = () => { setEditing(empty); setDialogOpen(true); };
   const openEdit = (p: Professional) => { setEditing(p); setDialogOpen(true); };
 
   const handleSave = async () => {
     if (!user) return;
-    if (!editing.full_name.trim()) {
+    const trimmedName = editing.full_name.trim();
+    if (!trimmedName) {
       toast({ title: "Nome é obrigatório", variant: "destructive" });
       return;
     }
+
+    // Check for duplicate name
+    const duplicate = list.find(
+      (p) => p.id !== editing.id && p.full_name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      toast({ title: "Profissional já cadastrado", description: `"${trimmedName}" já existe na lista.`, variant: "destructive" });
+      return;
+    }
+
     setSaving(true);
     const payload = {
       user_id: user.id,
-      full_name: editing.full_name,
-      specialty: editing.specialty,
-      crm_number: editing.crm_number,
-      phone: editing.phone,
-      email: editing.email,
-      clinic_name: editing.clinic_name,
-      clinic_address: editing.clinic_address,
+      full_name: trimmedName,
+      specialty: editing.specialty.trim(),
+      crm_number: editing.crm_number.trim(),
+      phone: editing.phone.trim(),
+      email: editing.email.trim(),
+      clinic_name: editing.clinic_name.trim(),
+      clinic_address: editing.clinic_address.trim(),
     };
 
     let error;
@@ -93,7 +109,7 @@ export default function ProfessionalsList() {
     } else {
       toast({ title: editing.id ? "Atualizado!" : "Profissional cadastrado!" });
       setDialogOpen(false);
-      fetch();
+      fetchData();
     }
   };
 
@@ -103,12 +119,31 @@ export default function ProfessionalsList() {
       toast({ title: "Erro ao excluir", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Profissional removido" });
-      fetch();
+      fetchData();
     }
   };
 
   const set = (field: keyof Professional, value: string) =>
     setEditing((e) => ({ ...e, [field]: value }));
+
+  // Filter options (sorted alphabetically)
+  const availableSpecialties = [...new Set(list.map(p => p.specialty).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const availableClinics = [...new Set(list.map(p => p.clinic_name).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+  const profFilterConfigs: FilterConfig[] = [
+    { key: "specialty", label: "Especialidade", allLabel: "Todas especialidades", options: availableSpecialties.map(s => ({ value: s, label: s })) },
+    { key: "clinic", label: "Clínica/Hospital", allLabel: "Todas clínicas", options: availableClinics.map(c => ({ value: c, label: c })) },
+  ];
+
+  const filteredList = list.filter(p => {
+    if (filterValues.specialty !== "all" && p.specialty !== filterValues.specialty) return false;
+    if (filterValues.clinic !== "all" && p.clinic_name !== filterValues.clinic) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      return p.full_name.toLowerCase().includes(s) || p.specialty?.toLowerCase().includes(s) || p.clinic_name?.toLowerCase().includes(s) || p.crm_number?.toLowerCase().includes(s);
+    }
+    return true;
+  });
 
   if (loading) {
     return (
@@ -131,6 +166,20 @@ export default function ProfessionalsList() {
         </Button>
       </div>
 
+      {/* Filters */}
+      {list.length > 0 && (
+        <ExamFilters
+          filters={profFilterConfigs}
+          values={filterValues}
+          onValueChange={(k, v) => setFilterValues(prev => ({ ...prev, [k]: v }))}
+          searchValue={filterSearch}
+          onSearchChange={setFilterSearch}
+          totalCount={list.length}
+          filteredCount={filteredList.length}
+          itemLabel="profissional"
+        />
+      )}
+
       {list.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
@@ -139,9 +188,17 @@ export default function ProfessionalsList() {
             <p className="text-sm">Clique em "Novo Profissional" para começar</p>
           </CardContent>
         </Card>
+      ) : filteredList.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <Stethoscope className="h-10 w-10 mb-3 opacity-40" />
+            <p className="font-medium">Nenhum profissional encontrado com os filtros atuais</p>
+            <Button variant="link" size="sm" onClick={() => { setFilterValues({ specialty: "all", clinic: "all" }); setFilterSearch(""); }} className="mt-2">Limpar filtros</Button>
+          </CardContent>
+        </Card>
       ) : (
         <GroupedAccordion
-          items={list}
+          items={filteredList}
           groupBy={(p) => p.specialty || "Sem especialidade"}
           groupLabel={(key, items) => `${key} (${items.length})`}
           renderItem={(p) => (

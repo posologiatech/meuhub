@@ -16,14 +16,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+// Sorted alphabetically (except Dashboard first)
 const navItems = [
   { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
-  { to: "/health/patient", icon: User, label: "Paciente" },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
   { to: "/health/appointments", icon: CalendarDays, label: "Consultas" },
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
+  { to: "/health/patient", icon: User, label: "Paciente" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {

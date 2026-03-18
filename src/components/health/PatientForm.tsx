@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
+import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { toast } from "@/hooks/use-toast";
 import { Save, Loader2, Plus, Camera, UserPlus, Users, Trash2 } from "lucide-react";
 
@@ -47,6 +48,10 @@ export default function PatientForm() {
   const [newPatientDialogOpen, setNewPatientDialogOpen] = useState(false);
   const [newPatientName, setNewPatientName] = useState("");
 
+  // Filters
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ gender: "all", blood_type: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
+
   const data = patients[selectedIndex] || emptyPatient;
 
   const fetchPatients = useCallback(async () => {
@@ -55,7 +60,7 @@ export default function PatientForm() {
       .from("patients")
       .select("*")
       .eq("user_id", user.id)
-      .order("created_at");
+      .order("full_name");
 
     if (rows && rows.length > 0) {
       setPatients(rows.map((p: any) => ({
@@ -84,15 +89,26 @@ export default function PatientForm() {
 
   const handleSave = async () => {
     if (!user) return;
-    if (!data.full_name.trim()) {
+    const trimmedName = data.full_name.trim();
+    if (!trimmedName) {
       toast({ title: "Nome completo é obrigatório", variant: "destructive" });
       return;
     }
+
+    // Check for duplicate name
+    const duplicate = patients.find(
+      (p, i) => i !== selectedIndex && p.full_name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      toast({ title: "Paciente já cadastrado", description: `"${trimmedName}" já existe na lista.`, variant: "destructive" });
+      return;
+    }
+
     setSaving(true);
 
     const payload = {
       user_id: user.id,
-      full_name: data.full_name,
+      full_name: trimmedName,
       birth_date: data.birth_date || null,
       gender: data.gender || null,
       blood_type: data.blood_type || null,
@@ -124,10 +140,21 @@ export default function PatientForm() {
 
   const handleAddPatient = async () => {
     if (!user || !newPatientName.trim()) return;
+    const trimmedName = newPatientName.trim();
+
+    // Check for duplicate name
+    const duplicate = patients.find(
+      (p) => p.full_name.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (duplicate) {
+      toast({ title: "Paciente já cadastrado", description: `"${trimmedName}" já existe na lista.`, variant: "destructive" });
+      return;
+    }
+
     setSaving(true);
     const { data: newPat, error } = await supabase.from("patients").insert({
       user_id: user.id,
-      full_name: newPatientName.trim(),
+      full_name: trimmedName,
     }).select().single();
 
     setSaving(false);
@@ -140,7 +167,6 @@ export default function PatientForm() {
     setNewPatientDialogOpen(false);
     setNewPatientName("");
     await fetchPatients();
-    // Select the new patient
     setPatients(prev => {
       const idx = prev.findIndex(p => p.id === newPat.id);
       if (idx >= 0) setSelectedIndex(idx);
@@ -178,8 +204,7 @@ export default function PatientForm() {
     }
 
     const { data: urlData } = supabase.storage.from("health-files").getPublicUrl(filePath);
-    // Use signed URL since bucket is private
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 60 * 60 * 24 * 365); // 1 year
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 60 * 60 * 24 * 365);
     const avatarUrl = signedData?.signedUrl || urlData?.publicUrl || "";
 
     await supabase.from("patients").update({ avatar_url: avatarUrl }).eq("id", data.id);
@@ -189,6 +214,26 @@ export default function PatientForm() {
   };
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
+
+  // Filter options
+  const availableGenders = [...new Set(patients.map(p => p.gender).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const availableBloodTypes = [...new Set(patients.map(p => p.blood_type).filter(Boolean))].sort();
+  const genderLabels: Record<string, string> = { masculino: "Masculino", feminino: "Feminino", outro: "Outro" };
+
+  const patientFilterConfigs: FilterConfig[] = [
+    { key: "gender", label: "Sexo", allLabel: "Todos os sexos", options: availableGenders.map(g => ({ value: g, label: genderLabels[g] || g })) },
+    { key: "blood_type", label: "Tipo Sanguíneo", allLabel: "Todos os tipos", options: availableBloodTypes.map(b => ({ value: b, label: b })) },
+  ];
+
+  const filteredPatients = patients.filter(p => {
+    if (filterValues.gender !== "all" && p.gender !== filterValues.gender) return false;
+    if (filterValues.blood_type !== "all" && p.blood_type !== filterValues.blood_type) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      return p.full_name.toLowerCase().includes(s) || p.allergies?.toLowerCase().includes(s) || p.chronic_conditions?.toLowerCase().includes(s);
+    }
+    return true;
+  });
 
   if (loading) {
     return (
@@ -210,12 +255,26 @@ export default function PatientForm() {
             <UserPlus className="h-4 w-4 mr-2" />
             Novo Paciente
           </Button>
-          <Button onClick={handleSave} disabled={saving}>
+          <Button onClick={handleSave} disabled={saving || patients.length === 0}>
             {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
             Salvar
           </Button>
         </div>
       </div>
+
+      {/* Filters */}
+      {patients.length > 2 && (
+        <ExamFilters
+          filters={patientFilterConfigs}
+          values={filterValues}
+          onValueChange={(k, v) => setFilterValues(prev => ({ ...prev, [k]: v }))}
+          searchValue={filterSearch}
+          onSearchChange={setFilterSearch}
+          totalCount={patients.length}
+          filteredCount={filteredPatients.length}
+          itemLabel="paciente"
+        />
+      )}
 
       {/* Patient selector */}
       {patients.length > 1 && (
@@ -224,21 +283,24 @@ export default function PatientForm() {
             <div className="flex items-center gap-2 flex-wrap">
               <Users className="h-4 w-4 text-muted-foreground" />
               <span className="text-sm text-muted-foreground mr-2">Pacientes:</span>
-              {patients.map((p, i) => (
-                <Button
-                  key={p.id || i}
-                  variant={i === selectedIndex ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setSelectedIndex(i)}
-                  className="gap-2"
-                >
-                  <Avatar className="h-5 w-5">
-                    {p.avatar_url && <AvatarImage src={p.avatar_url} />}
-                    <AvatarFallback className="text-[10px]">{getInitials(p.full_name || "?")}</AvatarFallback>
-                  </Avatar>
-                  {p.full_name || "Sem nome"}
-                </Button>
-              ))}
+              {(filterSearch.trim() || Object.values(filterValues).some(v => v !== "all") ? filteredPatients : patients).map((p) => {
+                const idx = patients.findIndex(pt => pt.id === p.id);
+                return (
+                  <Button
+                    key={p.id || idx}
+                    variant={idx === selectedIndex ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setSelectedIndex(idx)}
+                    className="gap-2"
+                  >
+                    <Avatar className="h-5 w-5">
+                      {p.avatar_url && <AvatarImage src={p.avatar_url} />}
+                      <AvatarFallback className="text-[10px]">{getInitials(p.full_name || "?")}</AvatarFallback>
+                    </Avatar>
+                    {p.full_name || "Sem nome"}
+                  </Button>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
@@ -296,8 +358,8 @@ export default function PatientForm() {
                     <Select value={data.gender} onValueChange={(v) => setField("gender", v)}>
                       <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="masculino">Masculino</SelectItem>
                         <SelectItem value="feminino">Feminino</SelectItem>
+                        <SelectItem value="masculino">Masculino</SelectItem>
                         <SelectItem value="outro">Outro</SelectItem>
                       </SelectContent>
                     </Select>
@@ -307,7 +369,7 @@ export default function PatientForm() {
                     <Select value={data.blood_type} onValueChange={(v) => setField("blood_type", v)}>
                       <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                       <SelectContent>
-                        {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((t) => (
+                        {["A+", "A-", "AB+", "AB-", "B+", "B-", "O+", "O-"].map((t) => (
                           <SelectItem key={t} value={t}>{t}</SelectItem>
                         ))}
                       </SelectContent>
