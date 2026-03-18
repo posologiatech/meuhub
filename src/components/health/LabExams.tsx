@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2 } from "lucide-react";
+import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2, Clock } from "lucide-react";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
 
@@ -38,7 +38,14 @@ interface LabResult {
 
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
-interface AppointmentExamPending { id: string; appointment_id: string; exam_name: string; exam_type: string; status: string; }
+interface AppointmentExamPending {
+  id: string;
+  appointment_id: string;
+  exam_name: string;
+  exam_type: string;
+  status: string;
+  appointments?: { date_time: string; professional_id: string | null; patient_id: string; health_professionals?: { full_name: string } | null } | null;
+}
 
 export default function LabExams() {
   const { user, session } = useAuth();
@@ -63,13 +70,13 @@ export default function LabExams() {
       supabase.from("lab_results").select("*").order("created_at"),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
-      supabase.from("appointment_exams").select("*").eq("user_id", user.id).eq("exam_type", "lab").eq("status", "pending"),
+      supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "lab").eq("status", "pending"),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setResults((resRes.data as LabResult[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
-    setPendingAppExams((appExRes.data as AppointmentExamPending[]) ?? []);
+    setPendingAppExams((appExRes.data as any[]) ?? []);
     setLoading(false);
   }, [user]);
 
@@ -79,7 +86,6 @@ export default function LabExams() {
     if (!user || selectedFiles.length === 0 || !newExam.patient_id) return;
     setUploading(true);
 
-    // Upload all files
     const uploadedPaths: { path: string; name: string }[] = [];
     for (const file of selectedFiles) {
       const ext = file.name.split(".").pop() || "pdf";
@@ -93,7 +99,6 @@ export default function LabExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    // Generate signed URLs for all files
     const signedUrls: string[] = [];
     for (const f of uploadedPaths) {
       const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
@@ -118,7 +123,6 @@ export default function LabExams() {
       return;
     }
 
-    // Save all files to exam_files table
     if (uploadedPaths.length > 0) {
       await supabase.from("exam_files").insert(
         uploadedPaths.map(f => ({
@@ -131,7 +135,6 @@ export default function LabExams() {
       );
     }
 
-    // Auto-complete linked appointment exam
     if (newExam.linked_appointment_exam_id && newExam.linked_appointment_exam_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
@@ -144,7 +147,6 @@ export default function LabExams() {
     setSelectedFiles([]);
     fetchAll();
 
-    // Trigger AI analysis
     setAnalyzing(examData.id);
     try {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("analyze-lab-exam", {
@@ -165,10 +167,8 @@ export default function LabExams() {
     fetchAll();
   };
 
-  // Get unique parameter names for charts
   const parameterNames = [...new Set(results.map((r) => r.parameter_name))].sort();
 
-  // Build chart data for a given parameter
   const getChartData = (paramName: string) => {
     const examIds = exams.map((e) => e.id);
     const paramResults = results.filter((r) => r.parameter_name === paramName && examIds.includes(r.exam_id));
@@ -223,12 +223,47 @@ export default function LabExams() {
         </TabsList>
 
         <TabsContent value="exams">
-          {exams.length === 0 ? (
+          {/* Pending appointment exams */}
+          {pendingAppExams.length > 0 && (
+            <div className="mb-4">
+              <GroupedAccordion
+                items={pendingAppExams}
+                groupBy={() => "Exames Pendentes (Solicitados em Consulta)"}
+                groupLabel={(key, items) => `${key} (${items.length})`}
+                defaultOpen={true}
+                renderItem={(ae) => {
+                  const appt = ae.appointments as any;
+                  return (
+                    <div className="p-4 hover:bg-muted/30 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                          <Clock className="h-4 w-4 text-amber-500" />
+                          <span className="font-semibold text-foreground">{ae.exam_name}</span>
+                          <span className="text-[10px] uppercase px-2 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                            Pendente
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                          {appt?.health_professionals && <span>Dr(a). {appt.health_professionals.full_name}</span>}
+                          {appt?.date_time && <span>· {format(new Date(appt.date_time), "dd/MM/yyyy")}</span>}
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Clique em "Novo Exame" e vincule este exame solicitado ao resultado.
+                      </p>
+                    </div>
+                  );
+                }}
+              />
+            </div>
+          )}
+
+          {exams.length === 0 && pendingAppExams.length === 0 ? (
             <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
               <TestTubes className="h-10 w-10 mb-3 opacity-40" />
               <p className="font-medium">Nenhum exame enviado</p>
             </CardContent></Card>
-          ) : (
+          ) : exams.length > 0 && (
             <GroupedAccordion
               items={exams}
               groupBy={(ex) => new Date(ex.exam_date).getFullYear().toString()}
