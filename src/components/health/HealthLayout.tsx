@@ -94,6 +94,8 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
       <main className="flex-1 overflow-y-auto">
         <div className="max-w-5xl mx-auto p-6 lg:p-10">{children}</div>
       </main>
+
+      <HealthChatBubble />
     </div>
   );
 }
