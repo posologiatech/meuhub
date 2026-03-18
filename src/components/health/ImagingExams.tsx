@@ -99,6 +99,14 @@ export default function ImagingExams() {
       return;
     }
 
+    // Auto-complete linked appointment exam
+    if (formData.linked_appointment_exam_id && formData.linked_appointment_exam_id !== "none") {
+      await supabase.from("appointment_exams").update({
+        status: "completed",
+        imaging_exam_id: examData.id,
+      }).eq("id", formData.linked_appointment_exam_id);
+    }
+
     toast({ title: "Exame enviado! Analisando laudo com IA..." });
     setDialogOpen(false);
     setSelectedFile(null);
