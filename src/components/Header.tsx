@@ -36,14 +36,22 @@ export function Header() {
 
           <PreferencesControls />
 
-          {user && isAdmin ? (
+          {user ? (
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" className="border-border/50" asChild>
-                <Link to="/admin">
-                  <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                  {t("nav.panel")}
+                <Link to="/health">
+                  <HeartPulse className="mr-1.5 h-4 w-4" />
+                  HealthCenter
                 </Link>
               </Button>
+              {isAdmin && (
+                <Button variant="outline" size="sm" className="border-border/50" asChild>
+                  <Link to="/admin">
+                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                    {t("nav.panel")}
+                  </Link>
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={signOut}>
                 <LogOut className="h-4 w-4" />
               </Button>
