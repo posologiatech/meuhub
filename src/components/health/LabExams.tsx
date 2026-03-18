@@ -92,10 +92,13 @@ export default function LabExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const primaryPath = uploadedPaths[0].path;
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
-    const fileUrl = signedData?.signedUrl || "";
-    const ext = primaryPath.split(".").pop() || "pdf";
+    // Generate signed URLs for all files
+    const signedUrls: string[] = [];
+    for (const f of uploadedPaths) {
+      const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
+      if (signedData?.signedUrl) signedUrls.push(signedData.signedUrl);
+    }
+    const ext = uploadedPaths[0].path.split(".").pop() || "pdf";
 
     const { data: examData, error: insertErr } = await supabase.from("lab_exams").insert({
       user_id: user.id,
