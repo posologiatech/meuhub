@@ -169,16 +169,54 @@ export default function LabExams() {
     fetchAll();
   };
 
-  const parameterNames = [...new Set(results.map((r) => r.parameter_name))].sort();
+  // ─── Normalize and group parameters ──────────────────────────────────────
+  // Build a map: canonicalName → array of results (merging same-meaning params)
+  const normalizedMap = new Map<string, LabResult[]>();
+  const examIds = new Set(exams.map((e) => e.id));
+  for (const r of results) {
+    if (!examIds.has(r.exam_id)) continue;
+    const canonical = normalizeParameterName(r.parameter_name);
+    if (!normalizedMap.has(canonical)) normalizedMap.set(canonical, []);
+    normalizedMap.get(canonical)!.push(r);
+  }
+  const canonicalNames = [...normalizedMap.keys()].sort();
+
+  // Detect stratified groups
+  const stratifiedGroups = detectStratifiedGroups(canonicalNames);
+  const stratifiedMemberSet = new Set(stratifiedGroups.flatMap((g) => g.members));
+
+  // Group by clinical area (exclude stratified members from individual cards)
+  const areaMap = new Map<ClinicalArea, string[]>();
+  for (const name of canonicalNames) {
+    if (stratifiedMemberSet.has(name)) continue;
+    const area = getParameterArea(name);
+    if (!areaMap.has(area)) areaMap.set(area, []);
+    areaMap.get(area)!.push(name);
+  }
+  // Add stratified groups to their area
+  for (const sg of stratifiedGroups) {
+    const area = getParameterArea(sg.members[0]);
+    // stratified groups are rendered separately, just ensure area exists
+    if (!areaMap.has(area)) areaMap.set(area, []);
+  }
+  const sortedAreas = getAreaOrder().filter((a) => areaMap.has(a));
+
   const [openParams, setOpenParams] = useState<Record<string, boolean>>({});
+  const [openAreas, setOpenAreas] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    getAreaOrder().forEach((a) => { init[a] = true; });
+    return init;
+  });
 
   const toggleParam = (param: string) => {
     setOpenParams((prev) => ({ ...prev, [param]: !prev[param] }));
   };
+  const toggleArea = (area: string) => {
+    setOpenAreas((prev) => ({ ...prev, [area]: !prev[area] }));
+  };
 
-  const getChartData = (paramName: string) => {
-    const examIds = exams.map((e) => e.id);
-    const paramResults = results.filter((r) => r.parameter_name === paramName && examIds.includes(r.exam_id));
+  const getChartDataForCanonical = (canonicalName: string) => {
+    const paramResults = normalizedMap.get(canonicalName) || [];
     const sorted = paramResults.map((r) => {
       const exam = exams.find((e) => e.id === r.exam_id);
       return {
@@ -188,30 +226,38 @@ export default function LabExams() {
         refMax: r.reference_max,
         unit: r.unit,
       };
-    }).reverse();
+    }).sort((a, b) => {
+      const [dA, mA, yA] = a.date.split("/").map(Number);
+      const [dB, mB, yB] = b.date.split("/").map(Number);
+      return (yA - yB) || (mA - mB) || (dA - dB);
+    });
 
-    // Calculate linear trend line
+    // Linear trend
     if (sorted.length >= 2) {
       const n = sorted.length;
       const sumX = sorted.reduce((s, _, i) => s + i, 0);
       const sumY = sorted.reduce((s, d) => s + (d.value ?? 0), 0);
       const sumXY = sorted.reduce((s, d, i) => s + i * (d.value ?? 0), 0);
       const sumX2 = sorted.reduce((s, _, i) => s + i * i, 0);
-      const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
-      const intercept = (sumY - slope * sumX) / n;
-      return sorted.map((d, i) => ({ ...d, trend: intercept + slope * i }));
+      const denom = n * sumX2 - sumX * sumX;
+      if (denom !== 0) {
+        const slope = (n * sumXY - sumX * sumY) / denom;
+        const intercept = (sumY - slope * sumX) / n;
+        return sorted.map((d, i) => ({ ...d, trend: intercept + slope * i }));
+      }
     }
     return sorted.map((d) => ({ ...d, trend: d.value }));
   };
 
-  const getParamSummary = (paramName: string) => {
-    const data = getChartData(paramName);
-    if (data.length === 0) return { lastValue: null, unit: "", trend: "stable" as const, count: 0 };
+  const getParamSummary = (canonicalName: string) => {
+    const data = getChartDataForCanonical(canonicalName);
+    if (data.length === 0) return { lastValue: null, unit: "", trend: "stable" as const, count: 0, status: "normal" };
     const last = data[data.length - 1];
     const trend = data.length >= 2
       ? (data[data.length - 1].value ?? 0) > (data[data.length - 2].value ?? 0) ? "up" as const : (data[data.length - 1].value ?? 0) < (data[data.length - 2].value ?? 0) ? "down" as const : "stable" as const
       : "stable" as const;
-    const latestResult = results.find((r) => r.parameter_name === paramName && r.value === last.value);
+    const paramResults = normalizedMap.get(canonicalName) || [];
+    const latestResult = paramResults.find((r) => r.value === last.value);
     return { lastValue: last.value, unit: last.unit || "", trend, count: data.length, status: latestResult?.status || "normal" };
   };
 
