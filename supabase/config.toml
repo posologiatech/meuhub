@@ -26,3 +26,6 @@ verify_jwt = false
 
 [functions.analyze-prescription]
 verify_jwt = false
+
+[functions.health-summary]
+verify_jwt = false
