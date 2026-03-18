@@ -82,9 +82,12 @@ export default function ImagingExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const primaryPath = uploadedPaths[0].path;
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
-    const fileUrl = signedData?.signedUrl || "";
+    // Generate signed URLs for all files
+    const signedUrls: string[] = [];
+    for (const f of uploadedPaths) {
+      const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
+      if (signedData?.signedUrl) signedUrls.push(signedData.signedUrl);
+    }
 
     const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
 
