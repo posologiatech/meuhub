@@ -173,6 +173,28 @@ export default function AppointmentsList() {
                     {a.clinic_name && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {a.clinic_name}</span>}
                     {a.chief_complaint && <span className="italic">"{a.chief_complaint}"</span>}
                   </div>
+                  {a.clinic_address && a.clinic_address.trim().length > 5 && (
+                    <div className="mt-2 rounded-lg overflow-hidden border border-border max-w-md">
+                      <iframe
+                        title="Mapa"
+                        width="100%"
+                        height="120"
+                        style={{ border: 0 }}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                        src={`https://maps.google.com/maps?q=${encodeURIComponent(a.clinic_address)}&output=embed&z=15`}
+                      />
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.clinic_address)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:underline bg-muted/50"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MapPin className="h-3 w-3" /> {a.clinic_address} — Abrir no Google Maps
+                      </a>
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-1 ml-3 shrink-0">
                   <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
