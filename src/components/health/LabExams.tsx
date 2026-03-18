@@ -147,7 +147,7 @@ export default function LabExams() {
     setAnalyzing(examData.id);
     try {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("analyze-lab-exam", {
-        body: { exam_id: examData.id, file_url: fileUrl },
+        body: { exam_id: examData.id, file_urls: signedUrls },
       });
       if (fnError) throw fnError;
       toast({ title: `Análise concluída! ${fnData?.results_count || 0} parâmetros extraídos.` });
