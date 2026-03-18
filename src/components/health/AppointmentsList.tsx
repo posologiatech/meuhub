@@ -67,16 +67,14 @@ export default function AppointmentsList() {
 
   const fetchAll = async () => {
     if (!user) return;
-    const [appts, profs, pats, examsRes] = await Promise.all([
+    const [appts, profs, pats] = await Promise.all([
       supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).order("date_time", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
-      supabase.from("appointment_exams").select("*").eq("user_id", user.id),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
     setPatients((pats.data as Patient[]) ?? []);
-    setAppointmentExams((examsRes.data as AppointmentExam[]) ?? []);
     setLoading(false);
   };
 
