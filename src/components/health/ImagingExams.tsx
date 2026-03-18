@@ -237,8 +237,11 @@ export default function ImagingExams() {
       </div>
       {!isEdit && (
         <div>
-          <Label>Arquivo (PDF ou Imagem) *</Label>
-          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+          <Label>Arquivos (PDF ou Imagem) *</Label>
+          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" multiple onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))} />
+          {selectedFiles.length > 1 && (
+            <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
+          )}
         </div>
       )}
       {!isEdit && pendingAppExams.length > 0 && (
