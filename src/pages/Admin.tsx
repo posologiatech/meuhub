@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   LayoutGrid, BarChart3, Sparkles, Settings, Plus, Pencil, Trash2,
-  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen, Lightbulb,
+  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen, Lightbulb, HeartPulse,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
@@ -127,6 +127,10 @@ export default function Admin() {
               <Home className="h-4 w-4" />
               {t("admin.view_site")}
             </Link>
+            <Link to="/health" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors" onClick={() => setMenuOpen(false)}>
+              <HeartPulse className="h-4 w-4" />
+              HealthCenter
+            </Link>
             <Link to="/admin/senha" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors" onClick={() => setMenuOpen(false)}>
               <KeyRound className="h-4 w-4" />
               {t("admin.change_password")}
@@ -229,6 +233,10 @@ export default function Admin() {
               </button>
             );
           })}
+          <Link to="/health" className="flex flex-1 flex-col items-center gap-1 py-3 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">
+            <HeartPulse className="h-5 w-5" />
+            Saúde
+          </Link>
         </div>
       </nav>
 
