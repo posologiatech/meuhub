@@ -641,29 +641,37 @@ export default function LabExams() {
             </div>
             <div>
               <Label>Profissional Solicitante</Label>
-              <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v }))}>
+              <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
                 <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
                 <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+            {newExam.professional_id && (() => {
+              const profAppointments = appointments.filter(a => {
+                const prof = a.health_professionals as any;
+                return prof && professionals.find(p => p.id === newExam.professional_id)?.full_name === prof.full_name;
+              });
+              return profAppointments.length > 0 ? (
+                <div>
+                  <Label className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" /> Vincular a consulta</Label>
+                  <Select value={newExam.linked_appointment_id} onValueChange={(v) => setNewExam((e) => ({ ...e, linked_appointment_id: v }))}>
+                    <SelectTrigger><SelectValue placeholder="Nenhuma (opcional)" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Nenhuma</SelectItem>
+                      {profAppointments.map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {format(new Date(a.date_time), "dd/MM/yyyy")} {a.chief_complaint ? `— ${a.chief_complaint}` : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null;
+            })()}
             <div>
               <Label>Data do Exame</Label>
               <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
             </div>
-            {pendingAppExams.length > 0 && (
-              <div>
-                <Label>Vincular a exame solicitado em consulta</Label>
-                <Select value={newExam.linked_appointment_exam_id} onValueChange={(v) => setNewExam((e) => ({ ...e, linked_appointment_exam_id: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Nenhum</SelectItem>
-                    {pendingAppExams.map((ae) => (
-                      <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
             <div>
               <Label>Arquivos (PDF ou Imagem) *</Label>
               <Input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))} />
@@ -677,6 +685,54 @@ export default function LabExams() {
             <Button onClick={handleUpload} disabled={uploading || selectedFiles.length === 0}>
               {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
               Enviar e Analisar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Editar Exame de Sangue</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <div>
+              <Label>Paciente *</Label>
+              <Select value={editData.patient_id} onValueChange={(v) => setEditData((e) => ({ ...e, patient_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Profissional Solicitante</Label>
+              <Select value={editData.professional_id} onValueChange={(v) => setEditData((e) => ({ ...e, professional_id: v }))}>
+                <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
+                <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label>Data do Exame</Label>
+              <Input type="date" value={editData.exam_date} onChange={(e) => setEditData((ex) => ({ ...ex, exam_date: e.target.value }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={async () => {
+              if (!editingExam) return;
+              setSaving(true);
+              const { error } = await supabase.from("lab_exams").update({
+                exam_date: editData.exam_date,
+                professional_id: editData.professional_id || null,
+                patient_id: editData.patient_id,
+              }).eq("id", editingExam.id);
+              setSaving(false);
+              if (error) { toast({ title: "Erro ao atualizar", description: error.message, variant: "destructive" }); return; }
+              toast({ title: "Exame atualizado!" });
+              setEditDialogOpen(false);
+              setEditingExam(null);
+              fetchAll();
+            }} disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Pencil className="h-4 w-4 mr-2" />}
+              Salvar Alterações
             </Button>
           </DialogFooter>
         </DialogContent>
