@@ -281,6 +281,54 @@ export type Database = {
         }
         Relationships: []
       }
+      exam_files: {
+        Row: {
+          created_at: string
+          exam_type: string
+          file_name: string
+          file_path: string
+          id: string
+          imaging_exam_id: string | null
+          lab_exam_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          exam_type?: string
+          file_name?: string
+          file_path: string
+          id?: string
+          imaging_exam_id?: string | null
+          lab_exam_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          exam_type?: string
+          file_name?: string
+          file_path?: string
+          id?: string
+          imaging_exam_id?: string | null
+          lab_exam_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "exam_files_imaging_exam_id_fkey"
+            columns: ["imaging_exam_id"]
+            isOneToOne: false
+            referencedRelation: "imaging_exams"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "exam_files_lab_exam_id_fkey"
+            columns: ["lab_exam_id"]
+            isOneToOne: false
+            referencedRelation: "lab_exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       health_professionals: {
         Row: {
           clinic_address: string | null
