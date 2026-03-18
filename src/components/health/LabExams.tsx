@@ -12,7 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
 
 interface LabExam {
   id: string;
@@ -291,7 +291,7 @@ export default function LabExams() {
                     <CardHeader><CardTitle className="text-sm">{param} ({unit})</CardTitle></CardHeader>
                     <CardContent>
                       <ResponsiveContainer width="100%" height={200}>
-                        <LineChart data={chartData}>
+                        <BarChart data={chartData}>
                           <CartesianGrid strokeDasharray="3 3" className="opacity-30" />
                           <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                           <YAxis tick={{ fontSize: 11 }} />
@@ -299,8 +299,8 @@ export default function LabExams() {
                           {refMin != null && refMax != null && (
                             <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.08} />
                           )}
-                          <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 4 }} />
-                        </LineChart>
+                          <Bar dataKey="value" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                        </BarChart>
                       </ResponsiveContainer>
                     </CardContent>
                   </Card>
