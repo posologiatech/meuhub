@@ -12,9 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity } from "lucide-react";
+import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity, ChevronDown } from "lucide-react";
 import { format } from "date-fns";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, Line, ComposedChart } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, Line, ComposedChart, LineChart, Legend } from "recharts";
+import { normalizeParameterName, getParameterArea, getAreaOrder, getAreaIcon, detectStratifiedGroups, type ClinicalArea } from "@/lib/labParameterNormalization";
 
 interface LabExam {
   id: string;
