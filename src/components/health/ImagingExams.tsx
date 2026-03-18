@@ -36,7 +36,7 @@ export default function ImagingExams() {
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX" });
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "" });
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -71,12 +71,14 @@ export default function ImagingExams() {
     const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
     const fileUrl = signedData?.signedUrl || "";
 
+    const actualModality = newExam.modality === "Outro" && newExam.custom_modality.trim() ? newExam.custom_modality.trim() : newExam.modality;
+
     const { data: examData, error: insertErr } = await supabase.from("imaging_exams").insert({
       user_id: user.id,
       patient_id: newExam.patient_id,
       professional_id: newExam.professional_id || null,
       exam_date: newExam.exam_date,
-      modality: newExam.modality,
+      modality: actualModality,
       file_url: filePath,
     }).select().single();
 
@@ -115,7 +117,7 @@ export default function ImagingExams() {
     grave: "bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300",
   };
 
-  const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia", Outro: "Outro" };
+  const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
 
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
@@ -126,7 +128,7 @@ export default function ImagingExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
           <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
@@ -226,6 +228,12 @@ export default function ImagingExams() {
                   </SelectContent>
                 </Select>
               </div>
+              {newExam.modality === "Outro" && (
+                <div>
+                  <Label>Nome do Exame *</Label>
+                  <Input placeholder="Ex: Densitometria, PET-CT..." value={newExam.custom_modality} onChange={(e) => setNewExam((ex) => ({ ...ex, custom_modality: e.target.value }))} />
+                </div>
+              )}
               <div>
                 <Label>Data do Exame</Label>
                 <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
