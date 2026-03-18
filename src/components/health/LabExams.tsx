@@ -75,28 +75,34 @@ export default function LabExams() {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const handleUpload = async () => {
-    if (!user || !selectedFile || !newExam.patient_id) return;
+    if (!user || selectedFiles.length === 0 || !newExam.patient_id) return;
     setUploading(true);
 
-    const ext = selectedFile.name.split(".").pop() || "pdf";
-    const filePath = `${user.id}/lab-exams/${Date.now()}.${ext}`;
-
-    const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, selectedFile);
-    if (uploadErr) {
-      toast({ title: "Erro no upload", description: uploadErr.message, variant: "destructive" });
-      setUploading(false);
-      return;
+    // Upload all files
+    const uploadedPaths: { path: string; name: string }[] = [];
+    for (const file of selectedFiles) {
+      const ext = file.name.split(".").pop() || "pdf";
+      const filePath = `${user.id}/lab-exams/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, file);
+      if (uploadErr) {
+        toast({ title: "Erro no upload", description: `${file.name}: ${uploadErr.message}`, variant: "destructive" });
+        setUploading(false);
+        return;
+      }
+      uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    const primaryPath = uploadedPaths[0].path;
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
     const fileUrl = signedData?.signedUrl || "";
+    const ext = primaryPath.split(".").pop() || "pdf";
 
     const { data: examData, error: insertErr } = await supabase.from("lab_exams").insert({
       user_id: user.id,
       patient_id: newExam.patient_id,
       professional_id: newExam.professional_id || null,
       exam_date: newExam.exam_date,
-      file_url: filePath,
+      file_url: primaryPath,
       file_type: ext,
       exam_type: "blood",
       status: "pending",
@@ -108,6 +114,19 @@ export default function LabExams() {
       return;
     }
 
+    // Save all files to exam_files table
+    if (uploadedPaths.length > 0) {
+      await supabase.from("exam_files").insert(
+        uploadedPaths.map(f => ({
+          user_id: user.id,
+          exam_type: "lab",
+          lab_exam_id: examData.id,
+          file_path: f.path,
+          file_name: f.name,
+        }))
+      );
+    }
+
     // Auto-complete linked appointment exam
     if (newExam.linked_appointment_exam_id && newExam.linked_appointment_exam_id !== "none") {
       await supabase.from("appointment_exams").update({
@@ -116,9 +135,9 @@ export default function LabExams() {
       }).eq("id", newExam.linked_appointment_exam_id);
     }
 
-    toast({ title: "Exame enviado! Analisando com IA..." });
+    toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando com IA...` });
     setDialogOpen(false);
-    setSelectedFile(null);
+    setSelectedFiles([]);
     fetchAll();
 
     // Trigger AI analysis
