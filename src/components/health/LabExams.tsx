@@ -57,16 +57,18 @@ export default function LabExams() {
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
-    const [exRes, resRes, profRes, patRes] = await Promise.all([
+    const [exRes, resRes, profRes, patRes, appExRes] = await Promise.all([
       supabase.from("lab_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
       supabase.from("lab_results").select("*").order("created_at"),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
+      supabase.from("appointment_exams").select("*").eq("user_id", user.id).eq("exam_type", "lab").eq("status", "pending"),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setResults((resRes.data as LabResult[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
+    setPendingAppExams((appExRes.data as AppointmentExamPending[]) ?? []);
     setLoading(false);
   }, [user]);
 
