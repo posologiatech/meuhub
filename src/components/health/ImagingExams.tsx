@@ -46,8 +46,29 @@ interface AppointmentExamPending {
   appointments?: { date_time: string; professional_id: string | null; patient_id: string; health_professionals?: { full_name: string } | null } | null;
 }
 
-const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
-const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
+const KNOWN_MODALITIES = [
+  "RX", "US", "RM", "TC", "Mamografia", "Densitometria", "PET-CT", "Cintilografia", "Angiografia",
+  "Ecocardiograma", "Teste Ergométrico", "MAPA", "Holter", "Eletrocardiograma", "Cateterismo",
+  "Campimetria", "Fundoscopia", "OCT", "Refração", "Topografia Corneana", "Tonometria", "Paquimetria", "Biometria Ocular",
+  "Espirometria", "Eletroneuromiografia", "Eletroencefalograma", "Polissonografia",
+  "Endoscopia", "Colonoscopia", "Audiometria", "Impedanciometria", "Nasofibroscopia",
+  "Urodinâmica", "Histeroscopia", "Colposcopia",
+];
+const modalityLabels: Record<string, string> = {
+  RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia",
+  Mamografia: "Mamografia", Densitometria: "Densitometria", "PET-CT": "PET-CT",
+  Cintilografia: "Cintilografia", Angiografia: "Angiografia",
+  Ecocardiograma: "Ecocardiograma", "Teste Ergométrico": "Teste Ergométrico",
+  MAPA: "MAPA", Holter: "Holter", Eletrocardiograma: "ECG", Cateterismo: "Cateterismo",
+  Campimetria: "Campimetria", Fundoscopia: "Fundoscopia", OCT: "OCT", "Refração": "Refração",
+  "Topografia Corneana": "Topografia Corneana", Tonometria: "Tonometria", Paquimetria: "Paquimetria",
+  "Biometria Ocular": "Biometria Ocular",
+  Espirometria: "Espirometria", Eletroneuromiografia: "ENMG", Eletroencefalograma: "EEG",
+  Polissonografia: "Polissonografia",
+  Endoscopia: "Endoscopia", Colonoscopia: "Colonoscopia",
+  Audiometria: "Audiometria", Impedanciometria: "Impedanciometria", Nasofibroscopia: "Nasofibroscopia",
+  "Urodinâmica": "Urodinâmica", Histeroscopia: "Histeroscopia", Colposcopia: "Colposcopia",
+};
 
 interface AppointmentForLinking {
   id: string;
