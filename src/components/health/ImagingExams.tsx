@@ -124,6 +124,7 @@ export default function ImagingExams() {
       patient_id: ex.patient_id,
       modality: isKnown ? ex.modality : "Outro",
       custom_modality: isKnown ? "" : ex.modality,
+      linked_appointment_exam_id: "",
     });
     setEditDialogOpen(true);
   };
