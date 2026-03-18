@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Badge } from "@/components/ui/badge";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil } from "lucide-react";
+import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil, Paperclip, FileImage, FileText, Clock, Image as ImageIcon } from "lucide-react";
 import { format } from "date-fns";
 
 interface ImagingExam {
@@ -26,9 +26,24 @@ interface ImagingExam {
   health_professionals?: { full_name: string } | null;
 }
 
+interface ExamFile {
+  id: string;
+  imaging_exam_id: string | null;
+  file_path: string;
+  file_name: string;
+  exam_type: string;
+}
+
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
-interface AppointmentExamPending { id: string; appointment_id: string; exam_name: string; exam_type: string; status: string; }
+interface AppointmentExamPending {
+  id: string;
+  appointment_id: string;
+  exam_name: string;
+  exam_type: string;
+  status: string;
+  appointments?: { date_time: string; professional_id: string | null; patient_id: string; health_professionals?: { full_name: string } | null } | null;
+}
 
 const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
 const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
@@ -36,6 +51,7 @@ const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", 
 export default function ImagingExams() {
   const { user } = useAuth();
   const [exams, setExams] = useState<ImagingExam[]>([]);
+  const [examFiles, setExamFiles] = useState<ExamFile[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
@@ -48,23 +64,51 @@ export default function ImagingExams() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  // Attach files state
+  const [attachDialogOpen, setAttachDialogOpen] = useState(false);
+  const [attachExamId, setAttachExamId] = useState<string | null>(null);
+  const [attachFiles, setAttachFiles] = useState<File[]>([]);
+  const [attachUploading, setAttachUploading] = useState(false);
+  // Image viewer
+  const [viewerUrl, setViewerUrl] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
-    const [exRes, profRes, patRes, appExRes] = await Promise.all([
+    const [exRes, profRes, patRes, appExRes, filesRes] = await Promise.all([
       supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
-      supabase.from("appointment_exams").select("*").eq("user_id", user.id).eq("exam_type", "imaging").eq("status", "pending"),
+      supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "imaging").eq("status", "pending"),
+      supabase.from("exam_files").select("*").eq("user_id", user.id).eq("exam_type", "imaging"),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
-    setPendingAppExams((appExRes.data as AppointmentExamPending[]) ?? []);
+    setPendingAppExams((appExRes.data as any[]) ?? []);
+    setExamFiles((filesRes.data as ExamFile[]) ?? []);
     setLoading(false);
   }, [user]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
+
+  const getFilesForExam = (examId: string) => examFiles.filter(f => f.imaging_exam_id === examId);
+
+  const getSignedUrl = async (filePath: string): Promise<string | null> => {
+    const { data } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    return data?.signedUrl || null;
+  };
+
+  const handleViewFile = async (filePath: string) => {
+    const url = await getSignedUrl(filePath);
+    if (url) {
+      const ext = filePath.split(".").pop()?.toLowerCase();
+      if (ext === "pdf") {
+        window.open(url, "_blank");
+      } else {
+        setViewerUrl(url);
+      }
+    }
+  };
 
   const handleUpload = async () => {
     if (!user || selectedFiles.length === 0 || !formData.patient_id) return;
@@ -83,7 +127,6 @@ export default function ImagingExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    // Generate signed URLs for all files
     const signedUrls: string[] = [];
     for (const f of uploadedPaths) {
       const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
@@ -107,7 +150,6 @@ export default function ImagingExams() {
       return;
     }
 
-    // Save all files to exam_files table
     if (uploadedPaths.length > 0) {
       await supabase.from("exam_files").insert(
         uploadedPaths.map(f => ({
@@ -120,7 +162,6 @@ export default function ImagingExams() {
       );
     }
 
-    // Auto-complete linked appointment exam
     if (formData.linked_appointment_exam_id && formData.linked_appointment_exam_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
@@ -141,6 +182,42 @@ export default function ImagingExams() {
     } catch (e: any) {
       toast({ title: "Erro na análise", description: e?.message, variant: "destructive" });
     }
+    fetchAll();
+  };
+
+  // Attach additional files to an existing imaging exam
+  const handleAttachFiles = async () => {
+    if (!user || !attachExamId || attachFiles.length === 0) return;
+    setAttachUploading(true);
+
+    const uploadedPaths: { path: string; name: string }[] = [];
+    for (const file of attachFiles) {
+      const ext = file.name.split(".").pop() || "png";
+      const filePath = `${user.id}/imaging/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, file);
+      if (uploadErr) {
+        toast({ title: "Erro no upload", description: `${file.name}: ${uploadErr.message}`, variant: "destructive" });
+        setAttachUploading(false);
+        return;
+      }
+      uploadedPaths.push({ path: filePath, name: file.name });
+    }
+
+    await supabase.from("exam_files").insert(
+      uploadedPaths.map(f => ({
+        user_id: user.id,
+        exam_type: "imaging",
+        imaging_exam_id: attachExamId,
+        file_path: f.path,
+        file_name: f.name,
+      }))
+    );
+
+    setAttachUploading(false);
+    setAttachDialogOpen(false);
+    setAttachFiles([]);
+    setAttachExamId(null);
+    toast({ title: `${uploadedPaths.length} arquivo(s) anexado(s)!` });
     fetchAll();
   };
 
@@ -189,6 +266,12 @@ export default function ImagingExams() {
     fetchAll();
   };
 
+  const handleDeleteFile = async (fileId: string) => {
+    await supabase.from("exam_files").delete().eq("id", fileId);
+    toast({ title: "Arquivo removido" });
+    fetchAll();
+  };
+
   const severityColors: Record<string, string> = {
     normal: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
     leve: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300",
@@ -197,6 +280,8 @@ export default function ImagingExams() {
   };
 
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  const isImageFile = (name: string) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(name);
 
   const renderFormFields = (isEdit: boolean) => (
     <div className="grid gap-4 py-2">
@@ -241,7 +326,7 @@ export default function ImagingExams() {
       </div>
       {!isEdit && (
         <div>
-          <Label>Arquivos (PDF ou Imagem) *</Label>
+          <Label>Arquivos do Laudo (PDF ou Imagem) *</Label>
           <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" multiple onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))} />
           {selectedFiles.length > 1 && (
             <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
@@ -265,6 +350,13 @@ export default function ImagingExams() {
     </div>
   );
 
+  // Build combined items: real exams + pending appointment exams
+  type DisplayItem = { type: "exam"; data: ImagingExam } | { type: "pending"; data: AppointmentExamPending };
+  const displayItems: DisplayItem[] = [
+    ...pendingAppExams.map(ae => ({ type: "pending" as const, data: ae })),
+    ...exams.map(ex => ({ type: "exam" as const, data: ex })),
+  ];
+
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
@@ -277,12 +369,47 @@ export default function ImagingExams() {
         </Button>
       </div>
 
-      {exams.length === 0 ? (
+      {/* Pending appointment exams */}
+      {pendingAppExams.length > 0 && (
+        <div className="mb-4">
+          <GroupedAccordion
+            items={pendingAppExams}
+            groupBy={() => "Exames Pendentes (Solicitados em Consulta)"}
+            groupLabel={(key, items) => `${key} (${items.length})`}
+            defaultOpen={true}
+            renderItem={(ae) => {
+              const appt = ae.appointments as any;
+              return (
+                <div className="p-4 hover:bg-muted/30 transition-colors">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Clock className="h-4 w-4 text-amber-500" />
+                      <span className="font-semibold text-foreground">{ae.exam_name}</span>
+                      <span className="text-[10px] uppercase px-2 py-0.5 rounded font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                        Pendente
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      {appt?.health_professionals && <span>Dr(a). {appt.health_professionals.full_name}</span>}
+                      {appt?.date_time && <span>· {format(new Date(appt.date_time), "dd/MM/yyyy")}</span>}
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Faça upload do resultado na seção acima para vincular a este exame solicitado.
+                  </p>
+                </div>
+              );
+            }}
+          />
+        </div>
+      )}
+
+      {exams.length === 0 && pendingAppExams.length === 0 ? (
         <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <ScanLine className="h-10 w-10 mb-3 opacity-40" />
           <p className="font-medium">Nenhum exame de imagem</p>
         </CardContent></Card>
-      ) : (
+      ) : exams.length > 0 && (
         <GroupedAccordion
           items={exams}
           groupBy={(ex) => modalityLabels[ex.modality] || ex.modality}
@@ -291,6 +418,7 @@ export default function ImagingExams() {
             const findings = Array.isArray(ex.ai_findings) ? ex.ai_findings : [];
             const isExpanded = expandedId === ex.id;
             const isAnalyzed = (findings.length > 0) || (ex.report_text && ex.report_text.trim() !== "");
+            const files = getFilesForExam(ex.id);
 
             return (
               <div className="p-4 cursor-pointer hover:bg-muted/30 transition-colors" onClick={() => setExpandedId(isExpanded ? null : ex.id)}>
@@ -301,9 +429,17 @@ export default function ImagingExams() {
                       {isAnalyzed ? "Analisado" : "Pendente"}
                     </span>
                     {ex.body_region && <span className="text-sm text-muted-foreground">— {ex.body_region}</span>}
+                    {files.length > 0 && (
+                      <span className="text-xs text-muted-foreground flex items-center gap-1">
+                        <ImageIcon className="h-3 w-3" /> {files.length}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1">
                     {ex.health_professionals && <span className="text-sm text-muted-foreground mr-2">Dr(a). {ex.health_professionals.full_name}</span>}
+                    <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); setAttachExamId(ex.id); setAttachFiles([]); setAttachDialogOpen(true); }} title="Anexar imagens">
+                      <Paperclip className="h-4 w-4 text-muted-foreground" />
+                    </Button>
                     <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); openEditDialog(ex); }}>
                       <Pencil className="h-4 w-4 text-muted-foreground" />
                     </Button>
@@ -314,30 +450,79 @@ export default function ImagingExams() {
                 </div>
 
                 {isExpanded && (
-                  <div className="mt-4 border-t pt-4 space-y-3">
-                    {ex.report_text && (
-                      <div>
-                        <h4 className="text-sm font-semibold text-foreground mb-1">Laudo</h4>
-                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{ex.report_text}</p>
-                      </div>
-                    )}
-                    {findings.length > 0 && (
-                      <div>
-                        <h4 className="text-sm font-semibold text-foreground mb-2">Achados</h4>
-                        <div className="space-y-1">
-                          {findings.map((f: any, i: number) => (
-                            <div key={i} className="flex items-center gap-2 text-sm">
-                              <Badge className={severityColors[f.severity] || ""}>{f.severity}</Badge>
-                              <span>{f.finding}</span>
-                              {f.location && <span className="text-muted-foreground">({f.location})</span>}
+                  <div className="mt-4 border-t pt-4">
+                    <div className="flex gap-6">
+                      {/* Left side: Report + Findings */}
+                      <div className="flex-1 space-y-3 min-w-0">
+                        {ex.report_text && (
+                          <div>
+                            <h4 className="text-sm font-semibold text-foreground mb-1">Laudo</h4>
+                            <p className="text-sm text-muted-foreground whitespace-pre-wrap">{ex.report_text}</p>
+                          </div>
+                        )}
+                        {findings.length > 0 && (
+                          <div>
+                            <h4 className="text-sm font-semibold text-foreground mb-2">Achados</h4>
+                            <div className="space-y-1">
+                              {findings.map((f: any, i: number) => (
+                                <div key={i} className="flex items-center gap-2 text-sm">
+                                  <Badge className={severityColors[f.severity] || ""}>{f.severity}</Badge>
+                                  <span>{f.finding}</span>
+                                  {f.location && <span className="text-muted-foreground">({f.location})</span>}
+                                </div>
+                              ))}
                             </div>
-                          ))}
-                        </div>
+                          </div>
+                        )}
+                        {!ex.report_text && findings.length === 0 && (
+                          <p className="text-sm text-muted-foreground italic">Análise pendente ou sem achados.</p>
+                        )}
                       </div>
-                    )}
-                    {!ex.report_text && findings.length === 0 && (
-                      <p className="text-sm text-muted-foreground italic">Análise pendente ou sem achados.</p>
-                    )}
+
+                      {/* Right side: Attached files/images */}
+                      {files.length > 0 && (
+                        <div className="w-48 shrink-0 space-y-2">
+                          <h4 className="text-sm font-semibold text-foreground flex items-center gap-1">
+                            <ImageIcon className="h-3.5 w-3.5" /> Arquivos ({files.length})
+                          </h4>
+                          <div className="grid gap-2">
+                            {files.map((f) => {
+                              const isImg = isImageFile(f.file_name);
+                              return (
+                                <div
+                                  key={f.id}
+                                  className="group relative rounded-lg border border-border overflow-hidden cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all"
+                                  onClick={(e) => { e.stopPropagation(); handleViewFile(f.file_path); }}
+                                >
+                                  {isImg ? (
+                                    <FileImageThumbnail filePath={f.file_path} />
+                                  ) : (
+                                    <div className="flex items-center gap-2 p-2 bg-muted/30">
+                                      <FileText className="h-5 w-5 text-muted-foreground shrink-0" />
+                                      <span className="text-xs text-muted-foreground truncate">{f.file_name}</span>
+                                    </div>
+                                  )}
+                                  <button
+                                    className="absolute top-1 right-1 p-0.5 rounded bg-destructive/80 text-destructive-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+                                    onClick={(e) => { e.stopPropagation(); handleDeleteFile(f.id); }}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="w-full text-xs"
+                            onClick={(e) => { e.stopPropagation(); setAttachExamId(ex.id); setAttachFiles([]); setAttachDialogOpen(true); }}
+                          >
+                            <Paperclip className="h-3 w-3 mr-1" /> Anexar mais
+                          </Button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -375,6 +560,60 @@ export default function ImagingExams() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog: Anexar Arquivos */}
+      <Dialog open={attachDialogOpen} onOpenChange={setAttachDialogOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Anexar Imagens ao Exame</DialogTitle></DialogHeader>
+          <div className="grid gap-4 py-2">
+            <p className="text-sm text-muted-foreground">
+              Anexe imagens do exame (fotos, capturas de tela) ou PDFs com as imagens. Eles serão exibidos ao lado do laudo.
+            </p>
+            <div>
+              <Label>Arquivos (Imagem ou PDF)</Label>
+              <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.bmp" multiple onChange={(e) => setAttachFiles(Array.from(e.target.files || []))} />
+              {attachFiles.length > 1 && (
+                <p className="text-xs text-muted-foreground mt-1">{attachFiles.length} arquivos selecionados</p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAttachDialogOpen(false)}>Cancelar</Button>
+            <Button onClick={handleAttachFiles} disabled={attachUploading || attachFiles.length === 0}>
+              {attachUploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Paperclip className="h-4 w-4 mr-2" />}
+              Anexar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Image Viewer Dialog */}
+      <Dialog open={!!viewerUrl} onOpenChange={() => setViewerUrl(null)}>
+        <DialogContent className="max-w-3xl p-2">
+          {viewerUrl && (
+            <img src={viewerUrl} alt="Imagem do exame" className="w-full h-auto rounded-lg" />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+// Thumbnail component that loads signed URL
+function FileImageThumbnail({ filePath }: { filePath: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    supabase.storage.from("health-files").createSignedUrl(filePath, 3600).then(({ data }) => {
+      if (data?.signedUrl) setUrl(data.signedUrl);
+    });
+  }, [filePath]);
+
+  if (!url) return (
+    <div className="h-24 bg-muted/30 flex items-center justify-center">
+      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+    </div>
+  );
+
+  return <img src={url} alt="Imagem" className="h-24 w-full object-cover" />;
 }
