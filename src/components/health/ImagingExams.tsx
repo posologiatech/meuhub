@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil } from "lucide-react";
 import { format } from "date-fns";
