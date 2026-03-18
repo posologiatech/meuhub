@@ -41,7 +41,7 @@ export default function ImagingExams() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" });
   const [editingExam, setEditingExam] = useState<ImagingExam | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
