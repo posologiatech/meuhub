@@ -107,7 +107,7 @@ Classifique cada região corporal com um status e uma breve explicação em port
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [
-          { role: "system", content: "You are a medical health assessment AI. Analyze patient data and classify body regions." },
+          { role: "system", content: "Você é uma IA de avaliação de saúde. Analise os dados do paciente e classifique as regiões corporais. TODAS as respostas devem ser escritas em português brasileiro (pt-BR), incluindo overall_summary, summary de cada região e related_findings." },
           { role: "user", content: summaryPrompt }
         ],
         tools: [
