@@ -12,6 +12,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, Pill, Upload, Trash2, Stethoscope } from "lucide-react";
+import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
 
 interface Prescription {
