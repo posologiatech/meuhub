@@ -4,22 +4,28 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
 import GroupedAccordion from "./GroupedAccordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, Pill, Upload, Trash2, Stethoscope } from "lucide-react";
+import {
+  Plus, Loader2, Pill, Upload, Trash2, Stethoscope, AlertTriangle,
+  ShieldAlert, Clock, Info, ChevronDown, ChevronUp
+} from "lucide-react";
 import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
+import { cn } from "@/lib/utils";
 
 interface Prescription {
   id: string;
   prescription_date: string;
   file_url: string | null;
   professional_id: string | null;
+  ai_analysis: any | null;
   health_professionals?: { full_name: string; specialty: string } | null;
 }
 
@@ -48,9 +54,9 @@ export default function Prescriptions() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [newPrescription, setNewPrescription] = useState({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "" });
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [showAnalysis, setShowAnalysis] = useState<string | null>(null);
   const [tab, setTab] = useState("list");
   const [filterProfessional, setFilterProfessional] = useState<string>("all");
-  // Filters for list tab
   const [filterValues, setFilterValues] = useState<Record<string, string>>({ year: "all", professional: "all", specialty: "all" });
   const [filterSearch, setFilterSearch] = useState("");
 
@@ -102,7 +108,7 @@ export default function Prescriptions() {
       return;
     }
 
-    toast({ title: "Prescrição enviada! Extraindo medicamentos..." });
+    toast({ title: "Prescrição enviada! Analisando..." });
     setDialogOpen(false);
     setSelectedFile(null);
     fetchAll();
@@ -111,9 +117,15 @@ export default function Prescriptions() {
       const { data: fnData } = await supabase.functions.invoke("analyze-prescription", {
         body: { prescription_id: presData.id, file_url: fileUrl },
       });
-      toast({ title: `${fnData?.medications_count || 0} medicamentos extraídos!` });
+
+      // Store analysis in the prescription record
+      if (fnData?.analysis) {
+        await supabase.from("prescriptions").update({ ai_analysis: fnData.analysis }).eq("id", presData.id);
+      }
+
+      toast({ title: `${fnData?.medications_count || 0} medicamentos extraídos com análise completa!` });
     } catch (e: any) {
-      toast({ title: "Erro na extração", description: e?.message, variant: "destructive" });
+      toast({ title: "Erro na análise", description: e?.message, variant: "destructive" });
     }
     fetchAll();
   };
@@ -124,10 +136,8 @@ export default function Prescriptions() {
     fetchAll();
   };
 
-  // Medications grouped by professional
   const getMedsByProfessional = () => {
     const map = new Map<string, { professional: Professional | null; medications: (PrescriptionItem & { date: string })[] }>();
-
     prescriptions.forEach((p) => {
       const profId = p.professional_id || "unknown";
       const profItems = items.filter((i) => i.prescription_id === p.id);
@@ -139,11 +149,9 @@ export default function Prescriptions() {
         map.get(profId)!.medications.push({ ...item, date: p.prescription_date });
       });
     });
-
     return [...map.entries()].filter(([key]) => filterProfessional === "all" || key === filterProfessional);
   };
 
-  // Filter logic for list tab
   const availableYears = [...new Set(prescriptions.map(p => new Date(p.prescription_date).getFullYear()))].sort((a, b) => b - a);
   const availableProfessionals = [...new Set(prescriptions.map(p => p.health_professionals?.full_name).filter(Boolean))].sort() as string[];
   const availableSpecialties = [...new Set(prescriptions.map(p => p.health_professionals?.specialty).filter(Boolean))].sort() as string[];
@@ -174,7 +182,7 @@ export default function Prescriptions() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Prescrições</h1>
-          <p className="text-muted-foreground text-sm">Upload e extração automática de medicamentos</p>
+          <p className="text-muted-foreground text-sm">Upload, extração e análise farmacêutica</p>
         </div>
         <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Nova Prescrição
@@ -213,6 +221,8 @@ export default function Prescriptions() {
               renderItem={(p) => {
                 const presItems = items.filter((i) => i.prescription_id === p.id);
                 const isExpanded = expandedId === p.id;
+                const analysisVisible = showAnalysis === p.id;
+                const analysis = p.ai_analysis;
 
                 return (
                   <div className="p-4 cursor-pointer hover:bg-muted/30 transition-colors" onClick={() => setExpandedId(isExpanded ? null : p.id)}>
@@ -221,36 +231,199 @@ export default function Prescriptions() {
                         <span className="font-semibold text-foreground">{format(new Date(p.prescription_date), "dd/MM/yyyy")}</span>
                         {presItems.length > 0 && <span className="text-xs text-muted-foreground">{presItems.length} medicamento(s)</span>}
                         {p.health_professionals && <span className="text-sm text-muted-foreground">— Dr(a). {p.health_professionals.full_name}</span>}
+                        {analysis && <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/20">Análise IA</Badge>}
                       </div>
                       <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </div>
 
-                    {isExpanded && presItems.length > 0 && (
-                      <div className="mt-4 border-t pt-4">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Medicamento</TableHead>
-                              <TableHead>Dosagem</TableHead>
-                              <TableHead>Frequência</TableHead>
-                              <TableHead>Duração</TableHead>
-                              <TableHead>Obs.</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {presItems.map((item) => (
-                              <TableRow key={item.id}>
-                                <TableCell className="font-medium">{item.medication_name}</TableCell>
-                                <TableCell>{item.dosage || "—"}</TableCell>
-                                <TableCell>{item.frequency || "—"}</TableCell>
-                                <TableCell>{item.duration || "—"}</TableCell>
-                                <TableCell className="text-muted-foreground">{item.notes || "—"}</TableCell>
+                    {isExpanded && (
+                      <div className="mt-4 border-t pt-4 space-y-4">
+                        {/* Medications table */}
+                        {presItems.length > 0 && (
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Medicamento</TableHead>
+                                <TableHead>Dosagem</TableHead>
+                                <TableHead>Frequência</TableHead>
+                                <TableHead>Duração</TableHead>
+                                <TableHead>Obs.</TableHead>
                               </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
+                            </TableHeader>
+                            <TableBody>
+                              {presItems.map((item) => (
+                                <TableRow key={item.id}>
+                                  <TableCell className="font-medium">{item.medication_name}</TableCell>
+                                  <TableCell>{item.dosage || "—"}</TableCell>
+                                  <TableCell>{item.frequency || "—"}</TableCell>
+                                  <TableCell>{item.duration || "—"}</TableCell>
+                                  <TableCell className="text-muted-foreground">{item.notes || "—"}</TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        )}
+
+                        {/* Analysis toggle */}
+                        {analysis && (
+                          <div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="w-full"
+                              onClick={(e) => { e.stopPropagation(); setShowAnalysis(analysisVisible ? null : p.id); }}
+                            >
+                              {analysisVisible ? <ChevronUp className="h-4 w-4 mr-2" /> : <ChevronDown className="h-4 w-4 mr-2" />}
+                              {analysisVisible ? "Ocultar Análise Farmacêutica" : "Ver Análise Farmacêutica"}
+                            </Button>
+
+                            {analysisVisible && (
+                              <div className="mt-4 space-y-4" onClick={(e) => e.stopPropagation()}>
+                                {/* Drug interactions */}
+                                {analysis.drug_interactions?.length > 0 && (
+                                  <Card className="border-yellow-500/30">
+                                    <CardHeader className="pb-2">
+                                      <CardTitle className="text-sm flex items-center gap-2">
+                                        <ShieldAlert className="h-4 w-4 text-yellow-500" />
+                                        Interações Medicamentosas
+                                      </CardTitle>
+                                    </CardHeader>
+                                    <CardContent className="space-y-2">
+                                      {analysis.drug_interactions.map((inter: any, i: number) => (
+                                        <div key={i} className={cn("p-3 rounded-lg border", inter.severity === "grave" ? "border-destructive/30 bg-destructive/5" : inter.severity === "moderada" ? "border-yellow-500/30 bg-yellow-500/5" : "border-muted")}>
+                                          <div className="flex items-center gap-2 mb-1">
+                                            <span className="text-sm font-semibold text-foreground">{inter.drugs}</span>
+                                            <Badge variant="outline" className={cn("text-[9px]",
+                                              inter.severity === "grave" ? "border-destructive text-destructive" :
+                                              inter.severity === "moderada" ? "border-yellow-500 text-yellow-600" : "")}>
+                                              {inter.severity}
+                                            </Badge>
+                                          </div>
+                                          <p className="text-xs text-muted-foreground">{inter.mechanism}</p>
+                                          <p className="text-xs text-foreground/80 mt-1"><strong>Conduta:</strong> {inter.recommendation}</p>
+                                        </div>
+                                      ))}
+                                    </CardContent>
+                                  </Card>
+                                )}
+
+                                {/* Adverse reactions */}
+                                {analysis.adverse_reactions?.length > 0 && (
+                                  <Card>
+                                    <CardHeader className="pb-2">
+                                      <CardTitle className="text-sm flex items-center gap-2">
+                                        <AlertTriangle className="h-4 w-4 text-orange-500" />
+                                        Reações Adversas
+                                      </CardTitle>
+                                    </CardHeader>
+                                    <CardContent className="space-y-3">
+                                      {analysis.adverse_reactions.map((ar: any, i: number) => (
+                                        <div key={i} className="p-3 rounded-lg bg-muted/50">
+                                          <span className="text-sm font-semibold text-foreground">{ar.medication}</span>
+                                          {ar.common_reactions?.length > 0 && (
+                                            <div className="mt-1">
+                                              <span className="text-[10px] text-muted-foreground uppercase">Comuns:</span>
+                                              <div className="flex flex-wrap gap-1 mt-0.5">
+                                                {ar.common_reactions.map((r: string, j: number) => (
+                                                  <Badge key={j} variant="outline" className="text-[10px]">{r}</Badge>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          )}
+                                          {ar.serious_reactions?.length > 0 && (
+                                            <div className="mt-1.5">
+                                              <span className="text-[10px] text-destructive uppercase">Graves:</span>
+                                              <div className="flex flex-wrap gap-1 mt-0.5">
+                                                {ar.serious_reactions.map((r: string, j: number) => (
+                                                  <Badge key={j} variant="outline" className="text-[10px] border-destructive/30 text-destructive">{r}</Badge>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </CardContent>
+                                  </Card>
+                                )}
+
+                                {/* Prescription validity */}
+                                {analysis.prescription_validity && (
+                                  <Card className="border-blue-500/30">
+                                    <CardHeader className="pb-2">
+                                      <CardTitle className="text-sm flex items-center gap-2">
+                                        <Clock className="h-4 w-4 text-blue-500" />
+                                        Validade da Receita
+                                      </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                      <div className="space-y-1.5 text-sm">
+                                        {analysis.prescription_validity.prescription_date && (
+                                          <p><strong>Data da prescrição:</strong> {analysis.prescription_validity.prescription_date}</p>
+                                        )}
+                                        <p><strong>Validade:</strong> {analysis.prescription_validity.validity_days} dias</p>
+                                        {analysis.prescription_validity.expiry_date && (
+                                          <p><strong>Data limite para compra:</strong> {analysis.prescription_validity.expiry_date}</p>
+                                        )}
+                                        {analysis.prescription_validity.controlled_medications?.length > 0 && (
+                                          <div>
+                                            <strong>Medicamentos controlados:</strong>
+                                            <div className="flex flex-wrap gap-1 mt-1">
+                                              {analysis.prescription_validity.controlled_medications.map((m: string, i: number) => (
+                                                <Badge key={i} variant="outline" className="text-[10px] border-destructive/30">{m}</Badge>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+                                        {analysis.prescription_validity.notes && (
+                                          <p className="text-muted-foreground">{analysis.prescription_validity.notes}</p>
+                                        )}
+                                      </div>
+                                    </CardContent>
+                                  </Card>
+                                )}
+
+                                {/* Clinical alerts */}
+                                {analysis.clinical_alerts?.length > 0 && (
+                                  <Card className="border-destructive/30">
+                                    <CardHeader className="pb-2">
+                                      <CardTitle className="text-sm flex items-center gap-2">
+                                        <AlertTriangle className="h-4 w-4 text-destructive" />
+                                        Alertas Clínicos
+                                      </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                      <ul className="space-y-1">
+                                        {analysis.clinical_alerts.map((alert: string, i: number) => (
+                                          <li key={i} className="text-sm text-foreground flex items-start gap-2">
+                                            <span className="text-destructive mt-1">•</span>
+                                            {alert}
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    </CardContent>
+                                  </Card>
+                                )}
+
+                                {/* General guidance */}
+                                {analysis.general_guidance && (
+                                  <Card>
+                                    <CardHeader className="pb-2">
+                                      <CardTitle className="text-sm flex items-center gap-2">
+                                        <Info className="h-4 w-4 text-primary" />
+                                        Orientações Gerais
+                                      </CardTitle>
+                                    </CardHeader>
+                                    <CardContent>
+                                      <p className="text-sm text-muted-foreground">{analysis.general_guidance}</p>
+                                    </CardContent>
+                                  </Card>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

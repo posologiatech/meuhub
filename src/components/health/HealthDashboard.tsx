@@ -5,21 +5,33 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "@/hooks/use-toast";
 import {
   User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill,
   Activity, RefreshCw, Loader2, ArrowUp, ArrowDown, TrendingUp,
-  AlertTriangle, CheckCircle2, Clock
+  AlertTriangle, CheckCircle2, Clock, Lightbulb, Shield, Heart,
+  Dumbbell, Apple, FlaskConical, UserCheck
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
 import { cn } from "@/lib/utils";
 
+interface Recommendation {
+  type: "current" | "preventive";
+  priority: "high" | "medium" | "low";
+  title: string;
+  description: string;
+  category: "medication" | "lifestyle" | "exam" | "specialist" | "diet" | "exercise";
+}
+
 interface HealthSummaryData {
   overall_status: string;
   overall_summary: string;
   regions: BodyRegion[];
+  recommendations: Recommendation[];
   stats: {
     total_lab_exams: number;
     total_imaging_exams: number;
@@ -32,7 +44,7 @@ interface HealthSummaryData {
   abnormal_params: { name: string; value: number; unit: string; status: string }[];
 }
 
-interface Patient { id: string; full_name: string; }
+interface Patient { id: string; full_name: string; avatar_url?: string; }
 interface RecentAppointment { id: string; date_time: string; chief_complaint: string; status: string; health_professionals?: { full_name: string } | null; }
 
 const statusConfig: Record<string, { icon: typeof CheckCircle2; label: string; class: string }> = {
@@ -41,25 +53,46 @@ const statusConfig: Record<string, { icon: typeof CheckCircle2; label: string; c
   alert: { icon: AlertTriangle, label: "Alerta", class: "text-destructive bg-destructive/10 border-destructive/20" },
 };
 
+const categoryIcons: Record<string, typeof Pill> = {
+  medication: Pill,
+  lifestyle: Heart,
+  exam: FlaskConical,
+  specialist: UserCheck,
+  diet: Apple,
+  exercise: Dumbbell,
+};
+
+const priorityColors: Record<string, string> = {
+  high: "border-destructive/30 bg-destructive/5",
+  medium: "border-yellow-500/30 bg-yellow-500/5",
+  low: "border-primary/30 bg-primary/5",
+};
+
 export default function HealthDashboard() {
   const { user } = useAuth();
-  const [patient, setPatient] = useState<Patient | null>(null);
+  const [patients, setPatients] = useState<Patient[]>([]);
+  const [selectedPatientId, setSelectedPatientId] = useState<string>("");
   const [summary, setSummary] = useState<HealthSummaryData | null>(null);
   const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
 
+  const selectedPatient = patients.find(p => p.id === selectedPatientId) || null;
+
   const fetchBase = useCallback(async () => {
     if (!user) return;
     const [patRes, apptRes] = await Promise.all([
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id).limit(1),
+      supabase.from("patients").select("id, full_name, avatar_url").eq("user_id", user.id).order("created_at"),
       supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }).limit(5),
     ]);
-    const pat = patRes.data?.[0] || null;
-    setPatient(pat);
+    const pats = (patRes.data as any[]) || [];
+    setPatients(pats);
+    if (pats.length > 0 && !selectedPatientId) {
+      setSelectedPatientId(pats[0].id);
+    }
     setRecentAppointments((apptRes.data as any[]) || []);
     setLoading(false);
-    return pat;
+    return pats;
   }, [user]);
 
   const fetchSummary = useCallback(async (patientId: string) => {
@@ -78,10 +111,15 @@ export default function HealthDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchBase().then((pat) => {
-      if (pat) fetchSummary(pat.id);
-    });
-  }, [fetchBase, fetchSummary]);
+    fetchBase();
+  }, [fetchBase]);
+
+  useEffect(() => {
+    if (selectedPatientId) {
+      setSummary(null);
+      fetchSummary(selectedPatientId);
+    }
+  }, [selectedPatientId, fetchSummary]);
 
   if (loading) {
     return (
@@ -91,7 +129,7 @@ export default function HealthDashboard() {
     );
   }
 
-  if (!patient) {
+  if (patients.length === 0) {
     return (
       <div className="text-center py-20">
         <User className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
@@ -107,22 +145,49 @@ export default function HealthDashboard() {
   const overallConfig = statusConfig[summary?.overall_status || "good"];
   const OverallIcon = overallConfig.icon;
 
+  const currentRecs = (summary?.recommendations || []).filter(r => r.type === "current");
+  const preventiveRecs = (summary?.recommendations || []).filter(r => r.type === "preventive");
+
+  const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
+
   return (
     <div>
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-foreground">HealthCenter</h1>
-          <p className="text-muted-foreground mt-0.5">Olá, {patient.full_name}</p>
+        <div className="flex items-center gap-4">
+          {selectedPatient && (
+            <Avatar className="h-12 w-12 border border-border">
+              {selectedPatient.avatar_url && <AvatarImage src={selectedPatient.avatar_url} />}
+              <AvatarFallback>{getInitials(selectedPatient.full_name)}</AvatarFallback>
+            </Avatar>
+          )}
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">HealthCenter</h1>
+            <p className="text-muted-foreground mt-0.5">Olá, {selectedPatient?.full_name || "Paciente"}</p>
+          </div>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => fetchSummary(patient.id)}
-          disabled={analyzing}
-        >
-          {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
-          Atualizar Resumo
-        </Button>
+        <div className="flex items-center gap-2">
+          {patients.length > 1 && (
+            <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="Selecione paciente" />
+              </SelectTrigger>
+              <SelectContent>
+                {patients.map(p => (
+                  <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button
+            variant="outline"
+            onClick={() => fetchSummary(selectedPatientId)}
+            disabled={analyzing}
+          >
+            {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
+            Atualizar
+          </Button>
+        </div>
       </div>
 
       {/* Overall status */}
@@ -241,6 +306,77 @@ export default function HealthDashboard() {
           )}
         </div>
       </div>
+
+      {/* Recommendations */}
+      {summary && (currentRecs.length > 0 || preventiveRecs.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+          {/* Current problem solutions */}
+          {currentRecs.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Lightbulb className="h-4 w-4 text-yellow-500" />
+                  Soluções para Problemas Atuais
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {currentRecs.map((rec, i) => {
+                  const Icon = categoryIcons[rec.category] || Lightbulb;
+                  return (
+                    <div key={i} className={cn("p-3 rounded-lg border", priorityColors[rec.priority])}>
+                      <div className="flex items-start gap-2">
+                        <Icon className="h-4 w-4 mt-0.5 shrink-0 text-foreground/70" />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-foreground">{rec.title}</span>
+                            <Badge variant="outline" className="text-[9px] px-1.5">
+                              {rec.priority === "high" ? "Alta" : rec.priority === "medium" ? "Média" : "Baixa"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">{rec.description}</p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Preventive recommendations */}
+          {preventiveRecs.length > 0 && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-primary" />
+                  Prevenção e Cuidados Futuros
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {preventiveRecs.map((rec, i) => {
+                  const Icon = categoryIcons[rec.category] || Shield;
+                  return (
+                    <div key={i} className={cn("p-3 rounded-lg border", priorityColors[rec.priority])}>
+                      <div className="flex items-start gap-2">
+                        <Icon className="h-4 w-4 mt-0.5 shrink-0 text-foreground/70" />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-foreground">{rec.title}</span>
+                            <Badge variant="outline" className="text-[9px] px-1.5">
+                              {rec.priority === "high" ? "Alta" : rec.priority === "medium" ? "Média" : "Baixa"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">{rec.description}</p>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       {/* Quick links */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
