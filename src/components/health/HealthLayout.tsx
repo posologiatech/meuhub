@@ -19,10 +19,10 @@ const navItems = [
   { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
   { to: "/health/patient", icon: User, label: "Paciente" },
   { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
-  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", disabled: true },
-  { to: "/health/exams", icon: TestTubes, label: "Exames", disabled: true },
-  { to: "/health/imaging", icon: ScanLine, label: "Imagem", disabled: true },
-  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", disabled: true },
+  { to: "/health/appointments", icon: CalendarDays, label: "Consultas" },
+  { to: "/health/exams", icon: TestTubes, label: "Exames" },
+  { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
+  { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {

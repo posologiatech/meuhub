@@ -17,3 +17,12 @@ verify_jwt = false
 
 [functions.connect-ideas]
 verify_jwt = false
+
+[functions.analyze-lab-exam]
+verify_jwt = false
+
+[functions.analyze-imaging-exam]
+verify_jwt = false
+
+[functions.analyze-prescription]
+verify_jwt = false
