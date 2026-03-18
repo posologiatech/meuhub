@@ -108,6 +108,14 @@ export default function LabExams() {
       return;
     }
 
+    // Auto-complete linked appointment exam
+    if (newExam.linked_appointment_exam_id) {
+      await supabase.from("appointment_exams").update({
+        status: "completed",
+        lab_exam_id: examData.id,
+      }).eq("id", newExam.linked_appointment_exam_id);
+    }
+
     toast({ title: "Exame enviado! Analisando com IA..." });
     setDialogOpen(false);
     setSelectedFile(null);
