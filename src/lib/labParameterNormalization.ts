@@ -222,7 +222,6 @@ export type ClinicalArea =
 const AREA_MAP: Record<string, ClinicalArea> = {
   // Bioquímicos
   "Glicose (Jejum)": "Bioquímicos",
-  "Glicose": "Bioquímicos",
   "Glicose 30 min": "Bioquímicos",
   "Glicose 60 min": "Bioquímicos",
   "Glicose 90 min": "Bioquímicos",
