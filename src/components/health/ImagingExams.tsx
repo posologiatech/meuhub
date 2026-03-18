@@ -134,7 +134,7 @@ export default function ImagingExams() {
 
     try {
       await supabase.functions.invoke("analyze-imaging-exam", {
-        body: { exam_id: examData.id, file_url: fileUrl },
+        body: { exam_id: examData.id, file_urls: signedUrls },
       });
       toast({ title: "Laudo analisado com sucesso!" });
     } catch (e: any) {
