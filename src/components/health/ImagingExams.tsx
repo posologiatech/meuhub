@@ -48,6 +48,14 @@ interface AppointmentExamPending {
 const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
 const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
 
+interface AppointmentForLinking {
+  id: string;
+  date_time: string;
+  chief_complaint: string | null;
+  status: string;
+  health_professionals?: { full_name: string } | null;
+}
+
 export default function ImagingExams() {
   const { user } = useAuth();
   const [exams, setExams] = useState<ImagingExam[]>([]);
@@ -55,11 +63,12 @@ export default function ImagingExams() {
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
+  const [appointments, setAppointments] = useState<AppointmentForLinking[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" });
+  const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_id: "" });
   const [editingExam, setEditingExam] = useState<ImagingExam | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,18 +83,20 @@ export default function ImagingExams() {
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
-    const [exRes, profRes, patRes, appExRes, filesRes] = await Promise.all([
+    const [exRes, profRes, patRes, appExRes, filesRes, apptRes] = await Promise.all([
       supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
       supabase.from("patients").select("id, full_name").eq("user_id", user.id),
       supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "imaging").eq("status", "pending"),
       supabase.from("exam_files").select("*").eq("user_id", user.id).eq("exam_type", "imaging"),
+      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
     setPatients((patRes.data as Patient[]) ?? []);
     setPendingAppExams((appExRes.data as any[]) ?? []);
     setExamFiles((filesRes.data as ExamFile[]) ?? []);
+    setAppointments((apptRes.data as any[]) ?? []);
     setLoading(false);
   }, [user]);
 
