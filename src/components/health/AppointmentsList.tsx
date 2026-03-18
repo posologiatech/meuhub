@@ -96,17 +96,6 @@ export default function AppointmentsList() {
     setDialogOpen(true);
   };
 
-  const addExamToList = () => {
-    if (!newExamName.trim()) return;
-    setEditingExams(prev => [...prev, { exam_name: newExamName.trim(), exam_type: newExamType }]);
-    setNewExamName("");
-    setNewExamType("lab");
-  };
-
-  const removeExamFromList = (index: number) => {
-    setEditingExams(prev => prev.filter((_, i) => i !== index));
-  };
-
   const handleSave = async () => {
     if (!user) return;
     if (!editing.patient_id) { toast({ title: "Selecione um paciente", variant: "destructive" }); return; }
@@ -127,38 +116,17 @@ export default function AppointmentsList() {
     };
 
     let error;
-    let appointmentId = editing.id;
     if (editing.id) {
       ({ error } = await supabase.from("appointments").update(payload).eq("id", editing.id));
     } else {
       const { data, error: insertError } = await supabase.from("appointments").insert(payload).select("id").single();
       error = insertError;
-      if (data) appointmentId = data.id;
     }
 
     if (error) {
       setSaving(false);
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return;
-    }
-
-    // Sync appointment exams
-    // Delete old pending exams for this appointment, then insert new ones
-    if (appointmentId) {
-      await supabase.from("appointment_exams").delete()
-        .eq("appointment_id", appointmentId)
-        .eq("status", "pending");
-
-      if (editingExams.length > 0) {
-        const examsToInsert = editingExams.map(e => ({
-          appointment_id: appointmentId,
-          user_id: user.id,
-          exam_name: e.exam_name,
-          exam_type: e.exam_type,
-          status: "pending",
-        }));
-        await supabase.from("appointment_exams").insert(examsToInsert);
-      }
     }
 
     setSaving(false);
