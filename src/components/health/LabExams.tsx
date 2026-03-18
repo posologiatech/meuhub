@@ -79,6 +79,9 @@ export default function LabExams() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<LabExam | null>(null);
   const [editData, setEditData] = useState({ exam_date: "", professional_id: "", patient_id: "" });
+  // Filters
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ year: "all", status: "all", professional: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
   const [saving, setSaving] = useState(false);
 
   const fetchAll = useCallback(async () => {
