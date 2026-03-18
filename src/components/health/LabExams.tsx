@@ -92,17 +92,20 @@ export default function LabExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const primaryPath = uploadedPaths[0].path;
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
-    const fileUrl = signedData?.signedUrl || "";
-    const ext = primaryPath.split(".").pop() || "pdf";
+    // Generate signed URLs for all files
+    const signedUrls: string[] = [];
+    for (const f of uploadedPaths) {
+      const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
+      if (signedData?.signedUrl) signedUrls.push(signedData.signedUrl);
+    }
+    const ext = uploadedPaths[0].path.split(".").pop() || "pdf";
 
     const { data: examData, error: insertErr } = await supabase.from("lab_exams").insert({
       user_id: user.id,
       patient_id: newExam.patient_id,
       professional_id: newExam.professional_id || null,
       exam_date: newExam.exam_date,
-      file_url: primaryPath,
+      file_url: uploadedPaths[0].path,
       file_type: ext,
       exam_type: "blood",
       status: "pending",
@@ -144,7 +147,7 @@ export default function LabExams() {
     setAnalyzing(examData.id);
     try {
       const { data: fnData, error: fnError } = await supabase.functions.invoke("analyze-lab-exam", {
-        body: { exam_id: examData.id, file_url: fileUrl },
+        body: { exam_id: examData.id, file_urls: signedUrls },
       });
       if (fnError) throw fnError;
       toast({ title: `Análise concluída! ${fnData?.results_count || 0} parâmetros extraídos.` });

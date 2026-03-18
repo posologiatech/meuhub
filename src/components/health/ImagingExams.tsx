@@ -82,9 +82,12 @@ export default function ImagingExams() {
       uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const primaryPath = uploadedPaths[0].path;
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
-    const fileUrl = signedData?.signedUrl || "";
+    // Generate signed URLs for all files
+    const signedUrls: string[] = [];
+    for (const f of uploadedPaths) {
+      const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(f.path, 3600);
+      if (signedData?.signedUrl) signedUrls.push(signedData.signedUrl);
+    }
 
     const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
 
@@ -94,7 +97,7 @@ export default function ImagingExams() {
       professional_id: formData.professional_id || null,
       exam_date: formData.exam_date,
       modality: actualModality,
-      file_url: primaryPath,
+      file_url: uploadedPaths[0].path,
     }).select().single();
 
     setUploading(false);
@@ -131,7 +134,7 @@ export default function ImagingExams() {
 
     try {
       await supabase.functions.invoke("analyze-imaging-exam", {
-        body: { exam_id: examData.id, file_url: fileUrl },
+        body: { exam_id: examData.id, file_urls: signedUrls },
       });
       toast({ title: "Laudo analisado com sucesso!" });
     } catch (e: any) {
