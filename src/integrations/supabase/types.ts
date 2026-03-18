@@ -50,6 +50,69 @@ export type Database = {
         }
         Relationships: []
       }
+      appointments: {
+        Row: {
+          chief_complaint: string | null
+          clinic_address: string | null
+          clinic_name: string | null
+          clinic_phone: string | null
+          created_at: string
+          date_time: string
+          id: string
+          notes: string | null
+          patient_id: string
+          professional_id: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          chief_complaint?: string | null
+          clinic_address?: string | null
+          clinic_name?: string | null
+          clinic_phone?: string | null
+          created_at?: string
+          date_time: string
+          id?: string
+          notes?: string | null
+          patient_id: string
+          professional_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          chief_complaint?: string | null
+          clinic_address?: string | null
+          clinic_name?: string | null
+          clinic_phone?: string | null
+          created_at?: string
+          date_time?: string
+          id?: string
+          notes?: string | null
+          patient_id?: string
+          professional_id?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointments_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_professional_id_fkey"
+            columns: ["professional_id"]
+            isOneToOne: false
+            referencedRelation: "health_professionals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       blog_posts: {
         Row: {
           content: string
@@ -160,6 +223,48 @@ export type Database = {
         }
         Relationships: []
       }
+      health_professionals: {
+        Row: {
+          clinic_address: string | null
+          clinic_name: string | null
+          created_at: string
+          crm_number: string | null
+          email: string | null
+          full_name: string
+          id: string
+          phone: string | null
+          specialty: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          clinic_address?: string | null
+          clinic_name?: string | null
+          created_at?: string
+          crm_number?: string | null
+          email?: string | null
+          full_name: string
+          id?: string
+          phone?: string | null
+          specialty?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          clinic_address?: string | null
+          clinic_name?: string | null
+          created_at?: string
+          crm_number?: string | null
+          email?: string | null
+          full_name?: string
+          id?: string
+          phone?: string | null
+          specialty?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       idea_connections: {
         Row: {
           created_at: string
@@ -219,6 +324,295 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      imaging_exams: {
+        Row: {
+          ai_findings: Json | null
+          body_region: string | null
+          created_at: string
+          exam_date: string
+          file_url: string | null
+          id: string
+          modality: string
+          patient_id: string
+          professional_id: string | null
+          report_text: string | null
+          user_id: string
+        }
+        Insert: {
+          ai_findings?: Json | null
+          body_region?: string | null
+          created_at?: string
+          exam_date?: string
+          file_url?: string | null
+          id?: string
+          modality?: string
+          patient_id: string
+          professional_id?: string | null
+          report_text?: string | null
+          user_id: string
+        }
+        Update: {
+          ai_findings?: Json | null
+          body_region?: string | null
+          created_at?: string
+          exam_date?: string
+          file_url?: string | null
+          id?: string
+          modality?: string
+          patient_id?: string
+          professional_id?: string | null
+          report_text?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "imaging_exams_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "imaging_exams_professional_id_fkey"
+            columns: ["professional_id"]
+            isOneToOne: false
+            referencedRelation: "health_professionals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_exams: {
+        Row: {
+          ai_raw_extraction: Json | null
+          created_at: string
+          exam_date: string
+          exam_type: string | null
+          file_type: string | null
+          file_url: string | null
+          id: string
+          patient_id: string
+          professional_id: string | null
+          status: string
+          user_id: string
+        }
+        Insert: {
+          ai_raw_extraction?: Json | null
+          created_at?: string
+          exam_date?: string
+          exam_type?: string | null
+          file_type?: string | null
+          file_url?: string | null
+          id?: string
+          patient_id: string
+          professional_id?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          ai_raw_extraction?: Json | null
+          created_at?: string
+          exam_date?: string
+          exam_type?: string | null
+          file_type?: string | null
+          file_url?: string | null
+          id?: string
+          patient_id?: string
+          professional_id?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_exams_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_exams_professional_id_fkey"
+            columns: ["professional_id"]
+            isOneToOne: false
+            referencedRelation: "health_professionals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_results: {
+        Row: {
+          created_at: string
+          exam_id: string
+          id: string
+          parameter_name: string
+          reference_max: number | null
+          reference_min: number | null
+          status: string | null
+          unit: string | null
+          value: number | null
+        }
+        Insert: {
+          created_at?: string
+          exam_id: string
+          id?: string
+          parameter_name: string
+          reference_max?: number | null
+          reference_min?: number | null
+          status?: string | null
+          unit?: string | null
+          value?: number | null
+        }
+        Update: {
+          created_at?: string
+          exam_id?: string
+          id?: string
+          parameter_name?: string
+          reference_max?: number | null
+          reference_min?: number | null
+          status?: string | null
+          unit?: string | null
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_results_exam_id_fkey"
+            columns: ["exam_id"]
+            isOneToOne: false
+            referencedRelation: "lab_exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      patients: {
+        Row: {
+          allergies: string | null
+          birth_date: string | null
+          blood_type: string | null
+          chronic_conditions: string | null
+          created_at: string
+          emergency_contact: string | null
+          full_name: string
+          gender: string | null
+          id: string
+          notes: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          allergies?: string | null
+          birth_date?: string | null
+          blood_type?: string | null
+          chronic_conditions?: string | null
+          created_at?: string
+          emergency_contact?: string | null
+          full_name: string
+          gender?: string | null
+          id?: string
+          notes?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          allergies?: string | null
+          birth_date?: string | null
+          blood_type?: string | null
+          chronic_conditions?: string | null
+          created_at?: string
+          emergency_contact?: string | null
+          full_name?: string
+          gender?: string | null
+          id?: string
+          notes?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prescription_items: {
+        Row: {
+          created_at: string
+          dosage: string | null
+          duration: string | null
+          frequency: string | null
+          id: string
+          medication_name: string
+          notes: string | null
+          prescription_id: string
+        }
+        Insert: {
+          created_at?: string
+          dosage?: string | null
+          duration?: string | null
+          frequency?: string | null
+          id?: string
+          medication_name: string
+          notes?: string | null
+          prescription_id: string
+        }
+        Update: {
+          created_at?: string
+          dosage?: string | null
+          duration?: string | null
+          frequency?: string | null
+          id?: string
+          medication_name?: string
+          notes?: string | null
+          prescription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prescription_items_prescription_id_fkey"
+            columns: ["prescription_id"]
+            isOneToOne: false
+            referencedRelation: "prescriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prescriptions: {
+        Row: {
+          created_at: string
+          file_url: string | null
+          id: string
+          patient_id: string
+          prescription_date: string
+          professional_id: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          file_url?: string | null
+          id?: string
+          patient_id: string
+          prescription_date?: string
+          professional_id?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          file_url?: string | null
+          id?: string
+          patient_id?: string
+          prescription_date?: string
+          professional_id?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prescriptions_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prescriptions_professional_id_fkey"
+            columns: ["professional_id"]
+            isOneToOne: false
+            referencedRelation: "health_professionals"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       profiles: {
         Row: {

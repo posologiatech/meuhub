@@ -1,140 +1,73 @@
 
 
-## HealthCenter — Central de Acompanhamento de Saúde
+# Plano: Integração de Coleta de Métricas no Ecossistema
 
-Este é um módulo complexo e extenso. Vou dividi-lo em **fases de implementação** para que possamos construí-lo de forma incremental e funcional.
+## Diagnóstico
 
----
+Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
 
-### Visão Geral dos Submódulos
+## Solução: Edge Function Padronizada para Cada Projeto Externo
 
-1. **Paciente** — Identificação e histórico médico
-2. **Profissionais** — Cadastro de médicos/profissionais
-3. **Consultas** — Agenda vinculando profissional, local e queixa
-4. **Exames de Sangue** — Upload de PDF/imagem → IA extrai parâmetros → tabelas temporais + gráficos
-5. **Exames de Imagem** — Upload de laudos/imagens → IA lê laudo → linha do tempo
-6. **Prescrições** — Upload de receitas → IA extrai medicamentos → vínculo com prescritor
-7. **Avatar de Saúde** — Painel central com corpo humano interativo mostrando status por região
+Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
 
----
+### Passo 1 — Criar template de Edge Function `hub-metrics`
 
-### Banco de Dados (Novas Tabelas)
+Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
+- Consulta `auth.users` para contar usuários totais
+- Consulta sessões recentes para usuários ativos
+- Retorna JSON padronizado no formato que o Hub espera
+- Protegida por uma chave compartilhada (API key simples)
 
 ```text
-patients
-├── id, user_id, full_name, birth_date, gender, blood_type,
-│   allergies, chronic_conditions, emergency_contact, notes,
-│   created_at, updated_at
+GET /hub-metrics?key=SHARED_SECRET
 
-health_professionals
-├── id, user_id, full_name, specialty, crm_number,
-│   phone, email, clinic_name, clinic_address,
-│   created_at, updated_at
-
-appointments
-├── id, user_id, patient_id, professional_id,
-│   date_time, clinic_name, clinic_address, clinic_phone,
-│   chief_complaint, notes, status,
-│   created_at, updated_at
-
-lab_exams (upload do exame)
-├── id, user_id, patient_id, professional_id,
-│   exam_date, file_url, file_type, exam_type,
-│   ai_raw_extraction (jsonb), status,
-│   created_at
-
-lab_results (cada parâmetro extraído)
-├── id, exam_id, parameter_name, value, unit,
-│   reference_min, reference_max, status (normal/alto/baixo),
-│   created_at
-
-imaging_exams
-├── id, user_id, patient_id, professional_id,
-│   exam_date, modality (RX/US/RM/TC), body_region,
-│   file_url, report_text (laudo extraído pela IA),
-│   ai_findings (jsonb), created_at
-
-prescriptions
-├── id, user_id, patient_id, professional_id,
-│   prescription_date, file_url,
-│   created_at
-
-prescription_items (medicamentos extraídos)
-├── id, prescription_id, medication_name, dosage,
-│   frequency, duration, notes, created_at
+Response:
+{
+  "total_users": 42,
+  "active_users": 15,
+  "subscribers": 3,
+  "ai_requests": 120,
+  "ai_tokens_used": 45000,
+  "ai_cost_usd": 1.23,
+  "revenue_usd": 0,
+  "mrr_usd": 0
+}
 ```
 
-Todas as tabelas terão `user_id` referenciando `auth.users(id)` com RLS para que cada usuário veja apenas seus dados. Storage bucket `health-files` para PDFs e imagens.
+### Passo 2 — Atualizar `collect-metrics` no Hub
 
----
+- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
+- Melhorar logs e feedback de erros
 
-### Edge Functions
+### Passo 3 — Configurar `metrics_endpoint` de cada serviço
 
-**`analyze-lab-exam`** — Recebe o arquivo (via URL do storage), envia para Lovable AI (Gemini 2.5 Pro, que suporta multimodal) pedindo extração estruturada de parâmetros bioquímicos com valores de referência. Retorna JSON que popula `lab_results`.
+Atualizar a tabela `services` com os endpoints corretos:
+- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
 
-**`analyze-imaging-exam`** — Recebe imagem/PDF do exame, IA lê o laudo e extrai achados principais, região do corpo e conclusão. Popula `imaging_exams.report_text` e `ai_findings`.
+### Passo 4 — Página de instruções no Admin
 
-**`analyze-prescription`** — Recebe PDF/imagem da receita, IA extrai cada medicamento com posologia. Popula `prescription_items`.
+Adicionar uma seção "Integração" no painel admin com:
+- O código da edge function template para copiar
+- Instruções passo-a-passo para implantar em cada projeto
+- Status de conexão de cada serviço (conectado/sem endpoint/erro)
 
-**`health-summary`** — Agrega os dados mais recentes do paciente (últimos exames, medicamentos ativos, achados de imagem) e gera uma avaliação por região corporal para o avatar.
+## O que posso fazer AGORA neste projeto
 
----
+1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
+2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
+3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
+4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
+5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
 
-### Frontend — Nova Rota `/health`
+## Limitação
 
-**Estrutura de páginas:**
-- `/health` — Dashboard principal com avatar de saúde e resumo
-- `/health/patient` — Dados do paciente e histórico médico
-- `/health/professionals` — CRUD de profissionais
-- `/health/appointments` — CRUD de consultas
-- `/health/exams` — Upload e visualização de exames (sangue + imagem)
-- `/health/prescriptions` — Upload e visualização de prescrições
+Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
 
-**Avatar de Saúde (painel central):**
-- SVG de corpo humano dividido em regiões (cabeça, tórax, abdômen, membros, etc.)
-- Cada região recebe cor baseada no status: verde (normal), amarelo (atenção), vermelho (alerta)
-- Clicando numa região, mostra os dados associados (exames, achados)
-- A classificação vem da Edge Function `health-summary`
+## Arquivos a criar/modificar
 
-**Gráficos temporais:**
-- Cada parâmetro bioquímico (glicemia, colesterol, creatinina, etc.) terá um gráfico de linha com o eixo X = data e faixa de referência como área sombreada
-- Biblioteca: Recharts (já disponível via shadcn/charts)
-
----
-
-### Fases de Implementação
-
-**Fase 1** — Estrutura base
-- Migração: criar todas as tabelas + bucket de storage + RLS
-- Rota `/health` com layout e navegação lateral
-- CRUD de Paciente (dados de identificação + histórico)
-- CRUD de Profissionais de Saúde
-
-**Fase 2** — Consultas e Exames de Sangue
-- CRUD de Consultas (vinculando profissional)
-- Upload de exames de sangue → Edge Function `analyze-lab-exam`
-- Tabela de resultados com status (normal/alto/baixo)
-- Gráficos temporais por parâmetro
-
-**Fase 3** — Exames de Imagem e Prescrições
-- Upload de exames de imagem → Edge Function `analyze-imaging-exam`
-- Linha do tempo de exames de imagem
-- Upload de prescrições → Edge Function `analyze-prescription`
-- Lista de medicamentos por prescritor
-
-**Fase 4** — Avatar de Saúde
-- SVG interativo do corpo humano
-- Edge Function `health-summary` para classificação por região
-- Dashboard central integrando tudo
-
----
-
-### Detalhes Técnicos
-
-- **Autenticação**: Usa o `useAuth` existente — o módulo requer login
-- **IA Multimodal**: Gemini 2.5 Pro via Lovable AI Gateway para análise de PDFs e imagens de exames
-- **Storage**: Bucket `health-files` (privado, apenas o dono acessa via RLS)
-- **Admin vs User**: Este módulo é para o **usuário logado** (não apenas admin), cada pessoa gerencia seus próprios dados de saúde
-
-Dado o tamanho, recomendo começar pela **Fase 1** (tabelas + CRUD de paciente e profissionais). Posso implementar fase por fase.
+- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
+- `supabase/functions/collect-metrics/index.ts` — enviar auth header
+- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
+- `src/pages/Admin.tsx` — nova aba "Integração"
+- Migration: popular `metrics_endpoint` nos serviços existentes
 
