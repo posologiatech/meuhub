@@ -71,12 +71,14 @@ export default function ImagingExams() {
     const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
     const fileUrl = signedData?.signedUrl || "";
 
+    const actualModality = newExam.modality === "Outro" && newExam.custom_modality.trim() ? newExam.custom_modality.trim() : newExam.modality;
+
     const { data: examData, error: insertErr } = await supabase.from("imaging_exams").insert({
       user_id: user.id,
       patient_id: newExam.patient_id,
       professional_id: newExam.professional_id || null,
       exam_date: newExam.exam_date,
-      modality: newExam.modality,
+      modality: actualModality,
       file_url: filePath,
     }).select().single();
 
