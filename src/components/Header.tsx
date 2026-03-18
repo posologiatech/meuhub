@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, LogIn, LayoutDashboard, LogOut } from "lucide-react";
+import { Menu, X, LogIn, LayoutDashboard, LogOut, HeartPulse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -36,14 +36,22 @@ export function Header() {
 
           <PreferencesControls />
 
-          {user && isAdmin ? (
+          {user ? (
             <div className="flex items-center gap-2">
               <Button variant="outline" size="sm" className="border-border/50" asChild>
-                <Link to="/admin">
-                  <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                  {t("nav.panel")}
+                <Link to="/health">
+                  <HeartPulse className="mr-1.5 h-4 w-4" />
+                  HealthCenter
                 </Link>
               </Button>
+              {isAdmin && (
+                <Button variant="outline" size="sm" className="border-border/50" asChild>
+                  <Link to="/admin">
+                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                    {t("nav.panel")}
+                  </Link>
+                </Button>
+              )}
               <Button variant="ghost" size="sm" onClick={signOut}>
                 <LogOut className="h-4 w-4" />
               </Button>
@@ -80,14 +88,22 @@ export function Header() {
             <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
               Blog
             </Link>
-            {user && isAdmin ? (
+            {user ? (
               <>
                 <Button variant="outline" size="sm" asChild>
-                  <Link to="/admin" onClick={() => setMobileOpen(false)}>
-                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                    {t("nav.panel")}
+                  <Link to="/health" onClick={() => setMobileOpen(false)}>
+                    <HeartPulse className="mr-1.5 h-4 w-4" />
+                    HealthCenter
                   </Link>
                 </Button>
+                {isAdmin && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to="/admin" onClick={() => setMobileOpen(false)}>
+                      <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                      {t("nav.panel")}
+                    </Link>
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={signOut}>
                   <LogOut className="mr-1.5 h-4 w-4" />
                   {t("nav.logout")}
