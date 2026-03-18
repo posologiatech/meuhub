@@ -228,6 +228,12 @@ export default function ImagingExams() {
                   </SelectContent>
                 </Select>
               </div>
+              {newExam.modality === "Outro" && (
+                <div>
+                  <Label>Nome do Exame *</Label>
+                  <Input placeholder="Ex: Densitometria, PET-CT..." value={newExam.custom_modality} onChange={(e) => setNewExam((ex) => ({ ...ex, custom_modality: e.target.value }))} />
+                </div>
+              )}
               <div>
                 <Label>Data do Exame</Label>
                 <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
