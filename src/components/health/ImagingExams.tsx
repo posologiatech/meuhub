@@ -27,6 +27,7 @@ interface ImagingExam {
 
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
+interface AppointmentExamPending { id: string; appointment_id: string; exam_name: string; exam_type: string; status: string; }
 
 const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
 const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
