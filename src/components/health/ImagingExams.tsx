@@ -41,7 +41,7 @@ export default function ImagingExams() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [formData, setFormData] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" });
   const [editingExam, setEditingExam] = useState<ImagingExam | null>(null);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -66,20 +66,24 @@ export default function ImagingExams() {
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
   const handleUpload = async () => {
-    if (!user || !selectedFile || !formData.patient_id) return;
+    if (!user || selectedFiles.length === 0 || !formData.patient_id) return;
     setUploading(true);
 
-    const ext = selectedFile.name.split(".").pop() || "pdf";
-    const filePath = `${user.id}/imaging/${Date.now()}.${ext}`;
-
-    const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, selectedFile);
-    if (uploadErr) {
-      toast({ title: "Erro no upload", description: uploadErr.message, variant: "destructive" });
-      setUploading(false);
-      return;
+    const uploadedPaths: { path: string; name: string }[] = [];
+    for (const file of selectedFiles) {
+      const ext = file.name.split(".").pop() || "pdf";
+      const filePath = `${user.id}/imaging/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+      const { error: uploadErr } = await supabase.storage.from("health-files").upload(filePath, file);
+      if (uploadErr) {
+        toast({ title: "Erro no upload", description: `${file.name}: ${uploadErr.message}`, variant: "destructive" });
+        setUploading(false);
+        return;
+      }
+      uploadedPaths.push({ path: filePath, name: file.name });
     }
 
-    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(filePath, 3600);
+    const primaryPath = uploadedPaths[0].path;
+    const { data: signedData } = await supabase.storage.from("health-files").createSignedUrl(primaryPath, 3600);
     const fileUrl = signedData?.signedUrl || "";
 
     const actualModality = formData.modality === "Outro" && formData.custom_modality.trim() ? formData.custom_modality.trim() : formData.modality;
@@ -90,13 +94,26 @@ export default function ImagingExams() {
       professional_id: formData.professional_id || null,
       exam_date: formData.exam_date,
       modality: actualModality,
-      file_url: filePath,
+      file_url: primaryPath,
     }).select().single();
 
     setUploading(false);
     if (insertErr || !examData) {
       toast({ title: "Erro ao salvar", description: insertErr?.message, variant: "destructive" });
       return;
+    }
+
+    // Save all files to exam_files table
+    if (uploadedPaths.length > 0) {
+      await supabase.from("exam_files").insert(
+        uploadedPaths.map(f => ({
+          user_id: user.id,
+          exam_type: "imaging",
+          imaging_exam_id: examData.id,
+          file_path: f.path,
+          file_name: f.name,
+        }))
+      );
     }
 
     // Auto-complete linked appointment exam
@@ -107,9 +124,9 @@ export default function ImagingExams() {
       }).eq("id", formData.linked_appointment_exam_id);
     }
 
-    toast({ title: "Exame enviado! Analisando laudo com IA..." });
+    toast({ title: `Exame enviado com ${uploadedPaths.length} arquivo(s)! Analisando laudo com IA...` });
     setDialogOpen(false);
-    setSelectedFile(null);
+    setSelectedFiles([]);
     fetchAll();
 
     try {
@@ -220,8 +237,11 @@ export default function ImagingExams() {
       </div>
       {!isEdit && (
         <div>
-          <Label>Arquivo (PDF ou Imagem) *</Label>
-          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+          <Label>Arquivos (PDF ou Imagem) *</Label>
+          <Input type="file" accept=".pdf,.jpg,.jpeg,.png,.dcm" multiple onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))} />
+          {selectedFiles.length > 1 && (
+            <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
+          )}
         </div>
       )}
       {!isEdit && pendingAppExams.length > 0 && (
@@ -248,7 +268,7 @@ export default function ImagingExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
           <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
         </div>
-        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" }); setSelectedFile(null); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_exam_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
@@ -333,7 +353,7 @@ export default function ImagingExams() {
           {renderFormFields(false)}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
+            <Button onClick={handleUpload} disabled={uploading || selectedFiles.length === 0}>
               {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
               Enviar e Analisar
             </Button>
