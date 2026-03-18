@@ -46,8 +46,29 @@ interface AppointmentExamPending {
   appointments?: { date_time: string; professional_id: string | null; patient_id: string; health_professionals?: { full_name: string } | null } | null;
 }
 
-const KNOWN_MODALITIES = ["RX", "US", "RM", "TC"];
-const modalityLabels: Record<string, string> = { RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia" };
+const KNOWN_MODALITIES = [
+  "RX", "US", "RM", "TC", "Mamografia", "Densitometria", "PET-CT", "Cintilografia", "Angiografia",
+  "Ecocardiograma", "Teste Ergométrico", "MAPA", "Holter", "Eletrocardiograma", "Cateterismo",
+  "Campimetria", "Fundoscopia", "OCT", "Refração", "Topografia Corneana", "Tonometria", "Paquimetria", "Biometria Ocular",
+  "Espirometria", "Eletroneuromiografia", "Eletroencefalograma", "Polissonografia",
+  "Endoscopia", "Colonoscopia", "Audiometria", "Impedanciometria", "Nasofibroscopia",
+  "Urodinâmica", "Histeroscopia", "Colposcopia",
+];
+const modalityLabels: Record<string, string> = {
+  RX: "Raio-X", US: "Ultrassom", RM: "Ressonância", TC: "Tomografia",
+  Mamografia: "Mamografia", Densitometria: "Densitometria", "PET-CT": "PET-CT",
+  Cintilografia: "Cintilografia", Angiografia: "Angiografia",
+  Ecocardiograma: "Ecocardiograma", "Teste Ergométrico": "Teste Ergométrico",
+  MAPA: "MAPA", Holter: "Holter", Eletrocardiograma: "ECG", Cateterismo: "Cateterismo",
+  Campimetria: "Campimetria", Fundoscopia: "Fundoscopia", OCT: "OCT", "Refração": "Refração",
+  "Topografia Corneana": "Topografia Corneana", Tonometria: "Tonometria", Paquimetria: "Paquimetria",
+  "Biometria Ocular": "Biometria Ocular",
+  Espirometria: "Espirometria", Eletroneuromiografia: "ENMG", Eletroencefalograma: "EEG",
+  Polissonografia: "Polissonografia",
+  Endoscopia: "Endoscopia", Colonoscopia: "Colonoscopia",
+  Audiometria: "Audiometria", Impedanciometria: "Impedanciometria", Nasofibroscopia: "Nasofibroscopia",
+  "Urodinâmica": "Urodinâmica", Histeroscopia: "Histeroscopia", Colposcopia: "Colposcopia",
+};
 
 interface AppointmentForLinking {
   id: string;
@@ -334,11 +355,33 @@ export default function ImagingExams() {
           <Label>Modalidade</Label>
           <Select value={formData.modality} onValueChange={(v) => setFormData((e) => ({ ...e, modality: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-h-60">
               <SelectItem value="RX">Raio-X</SelectItem>
               <SelectItem value="US">Ultrassom</SelectItem>
               <SelectItem value="RM">Ressonância Magnética</SelectItem>
               <SelectItem value="TC">Tomografia</SelectItem>
+              <SelectItem value="Mamografia">Mamografia</SelectItem>
+              <SelectItem value="Densitometria">Densitometria Óssea</SelectItem>
+              <SelectItem value="Ecocardiograma">Ecocardiograma</SelectItem>
+              <SelectItem value="Teste Ergométrico">Teste Ergométrico</SelectItem>
+              <SelectItem value="MAPA">MAPA</SelectItem>
+              <SelectItem value="Holter">Holter</SelectItem>
+              <SelectItem value="Eletrocardiograma">ECG</SelectItem>
+              <SelectItem value="Campimetria">Campimetria</SelectItem>
+              <SelectItem value="Fundoscopia">Fundoscopia</SelectItem>
+              <SelectItem value="OCT">OCT</SelectItem>
+              <SelectItem value="Refração">Refração</SelectItem>
+              <SelectItem value="Espirometria">Espirometria</SelectItem>
+              <SelectItem value="Eletroneuromiografia">ENMG</SelectItem>
+              <SelectItem value="Eletroencefalograma">EEG</SelectItem>
+              <SelectItem value="Polissonografia">Polissonografia</SelectItem>
+              <SelectItem value="Endoscopia">Endoscopia</SelectItem>
+              <SelectItem value="Colonoscopia">Colonoscopia</SelectItem>
+              <SelectItem value="Audiometria">Audiometria</SelectItem>
+              <SelectItem value="PET-CT">PET-CT</SelectItem>
+              <SelectItem value="Cintilografia">Cintilografia</SelectItem>
+              <SelectItem value="Cateterismo">Cateterismo</SelectItem>
+              <SelectItem value="Angiografia">Angiografia</SelectItem>
               <SelectItem value="Outro">Outro</SelectItem>
             </SelectContent>
           </Select>
@@ -407,7 +450,7 @@ export default function ImagingExams() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
-          <p className="text-muted-foreground text-sm">RX, Ultrassom, Ressonância, Tomografia</p>
+          <p className="text-muted-foreground text-sm">Exames diagnósticos e procedimentos médicos</p>
         </div>
         <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
