@@ -43,6 +43,7 @@ const App = () => (
             <Route path="/admin/senha" element={<ChangePassword />} />
             <Route path="/blog" element={<Blog />} />
             <Route path="/blog/:id" element={<BlogPost />} />
+            <Route path="/health/*" element={<Health />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
