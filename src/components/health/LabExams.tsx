@@ -37,6 +37,7 @@ interface LabResult {
 
 interface Professional { id: string; full_name: string; specialty: string; }
 interface Patient { id: string; full_name: string; }
+interface AppointmentExamPending { id: string; appointment_id: string; exam_name: string; exam_type: string; status: string; }
 
 export default function LabExams() {
   const { user, session } = useAuth();
