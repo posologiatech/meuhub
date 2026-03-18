@@ -368,13 +368,16 @@ export default function LabExams() {
               </div>
             )}
             <div>
-              <Label>Arquivo (PDF ou Imagem) *</Label>
-              <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
+              <Label>Arquivos (PDF ou Imagem) *</Label>
+              <Input type="file" accept=".pdf,.jpg,.jpeg,.png" multiple onChange={(e) => setSelectedFiles(Array.from(e.target.files || []))} />
+              {selectedFiles.length > 1 && (
+                <p className="text-xs text-muted-foreground mt-1">{selectedFiles.length} arquivos selecionados</p>
+              )}
             </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
+            <Button onClick={handleUpload} disabled={uploading || selectedFiles.length === 0}>
               {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
               Enviar e Analisar
             </Button>
