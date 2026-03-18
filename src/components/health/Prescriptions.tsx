@@ -50,6 +50,9 @@ export default function Prescriptions() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [tab, setTab] = useState("list");
   const [filterProfessional, setFilterProfessional] = useState<string>("all");
+  // Filters for list tab
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ year: "all", professional: "all", specialty: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
 
   const fetchAll = useCallback(async () => {
     if (!user) return;
