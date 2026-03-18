@@ -302,7 +302,7 @@ export default function LabExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Sangue</h1>
           <p className="text-muted-foreground text-sm">Upload e análise automática via IA</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", linked_appointment_exam_id: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", linked_appointment_id: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
