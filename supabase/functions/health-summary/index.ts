@@ -41,7 +41,6 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    // Fetch all recent data in parallel
     const [patientRes, labExamsRes, labResultsRes, imagingRes, prescriptionsRes, prescItemsRes, appointmentsRes] = await Promise.all([
       supabaseAdmin.from("patients").select("*").eq("id", patient_id).eq("user_id", userId).single(),
       supabaseAdmin.from("lab_exams").select("*").eq("user_id", userId).eq("patient_id", patient_id).eq("status", "analyzed").order("exam_date", { ascending: false }).limit(5),
@@ -60,7 +59,6 @@ serve(async (req) => {
     const prescItems = (prescItemsRes.data || []).filter((i: any) => i.prescriptions?.user_id === userId && i.prescriptions?.patient_id === patient_id);
     const appointments = appointmentsRes.data || [];
 
-    // Get latest values per parameter
     const latestByParam = new Map<string, any>();
     for (const r of allLabResults) {
       if (!latestByParam.has(r.parameter_name)) {
@@ -68,7 +66,6 @@ serve(async (req) => {
       }
     }
 
-    // Build summary for AI
     const abnormalParams = [...latestByParam.values()].filter((r: any) => r.status !== "normal");
     const imagingFindings = imagingExams
       .filter((e: any) => Array.isArray(e.ai_findings) && e.ai_findings.length > 0)
@@ -79,7 +76,17 @@ serve(async (req) => {
         exam_date: e.exam_date,
       })));
 
-    const summaryPrompt = `Você é uma IA de avaliação de saúde. Com base nos dados recentes do paciente, classifique o status de saúde de cada região corporal. IMPORTANTE: Todas as respostas devem ser em português brasileiro (pt-BR).
+    const summaryPrompt = `Você é uma IA médica especialista em avaliação de saúde. Com base nos dados recentes do paciente, realize duas tarefas:
+
+1. CLASSIFICAÇÃO: Classifique o status de saúde de cada região corporal.
+2. RECOMENDAÇÕES: Proponha soluções práticas e acionáveis para os problemas atuais identificados, e também identifique potenciais problemas futuros com medidas preventivas.
+
+REGRA ABSOLUTA DE IDIOMA: Todos os textos DEVEM ser escritos em português brasileiro (pt-BR) com ortografia, gramática e acentuação PERFEITAS. Revise cada frase antes de incluí-la. Exemplos de erros a evitar:
+- "discopatia" e não "discoptia"
+- "espondilodiscoartrose" e não "espondilodiscoartorze"
+- "hipermetropia" e não "hipermetropa"
+- "pressórica" e não "pressórica" (confirme acentuação)
+- Use termos médicos corretos e verificados
 
 Paciente: ${patient?.full_name || "Desconhecido"}, ${patient?.gender || ""}, Nascimento: ${patient?.birth_date || "desconhecido"}
 Condições crônicas: ${patient?.chronic_conditions || "nenhuma"}
@@ -96,7 +103,7 @@ ${prescItems.slice(0, 20).map((m: any) => `- ${m.medication_name} ${m.dosage} ${
 
 Consultas recentes: ${appointments.length}
 
-Classifique cada região corporal com um status e uma breve explicação em português. Use a ferramenta fornecida. Escreva o overall_summary e todos os textos em português brasileiro.`;
+Classifique cada região corporal e forneça recomendações detalhadas. Use a ferramenta fornecida. Escreva TUDO em português brasileiro correto.`;
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -107,7 +114,9 @@ Classifique cada região corporal com um status e uma breve explicação em port
       body: JSON.stringify({
         model: "google/gemini-2.5-flash",
         messages: [
-          { role: "system", content: "Você é uma IA de avaliação de saúde. Analise os dados do paciente e classifique as regiões corporais. TODAS as respostas devem ser escritas em português brasileiro (pt-BR), incluindo overall_summary, summary de cada região e related_findings." },
+          { role: "system", content: `Você é uma IA médica de avaliação de saúde. Analise os dados do paciente, classifique regiões corporais e forneça recomendações.
+
+REGRA CRÍTICA: Todos os textos DEVEM estar em português brasileiro (pt-BR) com ortografia e gramática PERFEITAS. Verifique cada termo médico antes de incluí-lo. Não cometa erros de digitação ou ortografia.` },
           { role: "user", content: summaryPrompt }
         ],
         tools: [
@@ -115,12 +124,12 @@ Classifique cada região corporal com um status e uma breve explicação em port
             type: "function",
             function: {
               name: "classify_health_regions",
-              description: "Classify health status by body region",
+              description: "Classify health status by body region and provide recommendations",
               parameters: {
                 type: "object",
                 properties: {
                   overall_status: { type: "string", enum: ["good", "attention", "alert"] },
-                  overall_summary: { type: "string" },
+                  overall_summary: { type: "string", description: "Resumo geral do estado de saúde do paciente em português brasileiro correto" },
                   regions: {
                     type: "array",
                     items: {
@@ -128,7 +137,7 @@ Classifique cada região corporal com um status e uma breve explicação em port
                       properties: {
                         region_id: { type: "string", enum: ["head", "chest", "abdomen", "left_arm", "right_arm", "left_leg", "right_leg", "back", "pelvis"] },
                         status: { type: "string", enum: ["normal", "attention", "alert"] },
-                        summary: { type: "string" },
+                        summary: { type: "string", description: "Resumo da região em português" },
                         related_findings: {
                           type: "array",
                           items: { type: "string" }
@@ -137,9 +146,25 @@ Classifique cada região corporal com um status e uma breve explicação em port
                       required: ["region_id", "status", "summary"],
                       additionalProperties: false
                     }
+                  },
+                  recommendations: {
+                    type: "array",
+                    description: "Recomendações práticas para problemas atuais e prevenção de problemas futuros",
+                    items: {
+                      type: "object",
+                      properties: {
+                        type: { type: "string", enum: ["current", "preventive"], description: "'current' para problemas existentes, 'preventive' para prevenção futura" },
+                        priority: { type: "string", enum: ["high", "medium", "low"] },
+                        title: { type: "string", description: "Título curto da recomendação em português" },
+                        description: { type: "string", description: "Descrição detalhada da recomendação em português" },
+                        category: { type: "string", enum: ["medication", "lifestyle", "exam", "specialist", "diet", "exercise"], description: "Categoria da recomendação" }
+                      },
+                      required: ["type", "priority", "title", "description", "category"],
+                      additionalProperties: false
+                    }
                   }
                 },
-                required: ["overall_status", "overall_summary", "regions"],
+                required: ["overall_status", "overall_summary", "regions", "recommendations"],
                 additionalProperties: false
               }
             }
@@ -159,13 +184,12 @@ Classifique cada região corporal com um status e uma breve explicação em port
 
     const aiData = await aiResponse.json();
     const toolCall = aiData.choices?.[0]?.message?.tool_calls?.[0];
-    let healthSummary = { overall_status: "good", overall_summary: "Sem dados suficientes para avaliação.", regions: [] };
+    let healthSummary = { overall_status: "good", overall_summary: "Sem dados suficientes para avaliação.", regions: [], recommendations: [] };
 
     if (toolCall?.function?.arguments) {
       healthSummary = JSON.parse(toolCall.function.arguments);
     }
 
-    // Add stats
     const response = {
       ...healthSummary,
       stats: {

@@ -79,49 +79,35 @@ serve(async (req) => {
         messages: [
           {
             role: "system",
-            content: `Você é um farmacêutico clínico especialista em análise de prescrições médicas. Analise o documento com RIGOR ABSOLUTO e extraia TODOS os medicamentos prescritos.
+            content: `Você é um farmacêutico clínico e farmacologista especialista. Analise a prescrição médica com RIGOR ABSOLUTO realizando DUAS tarefas:
 
-Para CADA medicamento, você DEVE extrair com precisão:
+## TAREFA 1: EXTRAÇÃO DE MEDICAMENTOS
+Para CADA medicamento, extraia com precisão:
+1. **medication_name** — Nome comercial E/OU princípio ativo como escrito. Se ambos presentes: "Nome Comercial (Princípio Ativo)". Inclua concentração.
+2. **dosage** — Dose EXATA por tomada.
+3. **frequency** — Posologia completa com horários e relação com refeições.
+4. **duration** — Duração do tratamento. "Uso contínuo" para crônicos, período específico para agudos.
+5. **notes** — Instruções especiais.
 
-1. **medication_name** — Nome comercial E/OU princípio ativo exatamente como escrito na prescrição.
-   - Se ambos estiverem presentes, use o formato: "Nome Comercial (Princípio Ativo)"
-   - Ex: "Glifage XR (Metformina)", "Puran T4 (Levotiroxina)"
-   - Inclua a concentração/apresentação se disponível: "Losartana 50mg", "Metformina 850mg"
+## TAREFA 2: ANÁLISE FARMACÊUTICA COMPLETA
+Realize análise clínica rigorosa incluindo:
 
-2. **dosage** — Dose EXATA por tomada conforme prescrito.
-   - Ex: "1 comprimido", "50mg", "10 gotas", "1 ampola", "2,5ml"
-   - Se houver dosagem escalonada, detalhe: "Semana 1: 25mg; Semana 2: 50mg"
+1. **adverse_reactions** — Para CADA medicamento, liste as 3-5 reações adversas mais comuns e as reações graves mais relevantes.
+2. **drug_interactions** — Identifique TODAS as interações medicamentosas entre os medicamentos prescritos. Classifique cada interação por gravidade (grave, moderada, leve) e explique o mecanismo e a conduta recomendada.
+3. **prescription_validity** — Se a prescrição tiver data de validade para compra dos medicamentos (geralmente 30 dias para medicamentos comuns, 30 dias para receita branca, 30 dias para receita azul/B, 30 dias para receita amarela/A, conforme legislação), calcule e informe as datas limite.
+4. **clinical_alerts** — Alertas clínicos importantes: doses atípicas, medicamentos de alta vigilância, necessidade de monitoramento laboratorial, contraindicações potenciais.
+5. **general_guidance** — Orientações gerais sobre a prescrição como um todo.
 
-3. **frequency** — Frequência/posologia EXATA.
-   - Ex: "1x ao dia pela manhã", "12/12h", "8/8h", "2x ao dia (manhã e noite)"
-   - Se tiver horário específico: "1x ao dia às 22h", "Em jejum pela manhã"
-   - Inclua relação com refeições: "30min antes do café", "Após o almoço"
-
-4. **duration** — Duração do tratamento.
-   - Ex: "Uso contínuo", "7 dias", "30 dias", "Por 3 meses", "Até retorno"
-   - Se não especificado explicitamente mas parecer contínuo (anti-hipertensivos, hormônios, etc): "Uso contínuo"
-   - Se não especificado e parecer agudo (antibiótico, anti-inflamatório): "Conforme prescrição"
-
-5. **notes** — Instruções especiais, avisos ou observações.
-   - Ex: "Tomar com alimento", "Não mastigar", "Manter refrigerado"
-   - Inclua interações ou restrições mencionadas
-   - Se nenhuma nota, retorne string vazia ""
-
-REGRAS DE RIGOR:
-- NÃO omita nenhum medicamento, mesmo que pareça repetido
-- NÃO invente informações que não estejam no documento
-- Se um campo não for legível ou não estiver presente, coloque "Ilegível" ou ""
-- Diferencie entre nomes comerciais e genéricos quando possível
-- Medicamentos tópicos (cremes, colírios, pomadas) também devem ser extraídos
-- Suplementos e vitaminas prescritos também devem ser incluídos
-- Respeite a grafia original da prescrição
-
-Responda SEMPRE em português (pt-BR).`
+REGRAS:
+- NÃO omita nenhum medicamento
+- NÃO invente informações
+- Use português brasileiro (pt-BR) com ortografia PERFEITA
+- Seja específico e baseado em evidências farmacológicas`
           },
           {
             role: "user",
             content: [
-              { type: "text", text: "Extraia TODOS os medicamentos desta prescrição médica com máximo rigor e detalhamento:" },
+              { type: "text", text: "Extraia TODOS os medicamentos e realize análise farmacêutica completa desta prescrição:" },
               { type: "image_url", image_url: { url: `data:${mimeType};base64,${base64}` } }
             ]
           }
@@ -130,8 +116,8 @@ Responda SEMPRE em português (pt-BR).`
           {
             type: "function",
             function: {
-              name: "extract_medications",
-              description: "Extrai medicamentos de prescrição médica com rigor farmacêutico",
+              name: "extract_and_analyze_prescription",
+              description: "Extrai medicamentos e realiza análise farmacêutica completa",
               parameters: {
                 type: "object",
                 properties: {
@@ -140,24 +126,76 @@ Responda SEMPRE em português (pt-BR).`
                     items: {
                       type: "object",
                       properties: {
-                        medication_name: { type: "string", description: "Nome do medicamento com concentração. Ex: 'Losartana 50mg', 'Glifage XR 500mg (Metformina)'" },
-                        dosage: { type: "string", description: "Dose por tomada. Ex: '1 comprimido', '50mg', '10 gotas'" },
-                        frequency: { type: "string", description: "Posologia completa. Ex: '1x ao dia pela manhã', '12/12h', '8/8h após refeições'" },
-                        duration: { type: "string", description: "Duração. Ex: 'Uso contínuo', '7 dias', '30 dias'" },
-                        notes: { type: "string", description: "Observações especiais. Ex: 'Tomar em jejum', 'Não mastigar'" }
+                        medication_name: { type: "string" },
+                        dosage: { type: "string" },
+                        frequency: { type: "string" },
+                        duration: { type: "string" },
+                        notes: { type: "string" }
                       },
                       required: ["medication_name"],
                       additionalProperties: false
                     }
+                  },
+                  analysis: {
+                    type: "object",
+                    properties: {
+                      adverse_reactions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            medication: { type: "string" },
+                            common_reactions: { type: "array", items: { type: "string" }, description: "3-5 reações adversas mais comuns" },
+                            serious_reactions: { type: "array", items: { type: "string" }, description: "Reações graves relevantes" }
+                          },
+                          required: ["medication", "common_reactions", "serious_reactions"],
+                          additionalProperties: false
+                        }
+                      },
+                      drug_interactions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            drugs: { type: "string", description: "Par de medicamentos. Ex: 'Losartana + Anti-inflamatório'" },
+                            severity: { type: "string", enum: ["grave", "moderada", "leve"] },
+                            mechanism: { type: "string", description: "Mecanismo da interação" },
+                            recommendation: { type: "string", description: "Conduta recomendada" }
+                          },
+                          required: ["drugs", "severity", "mechanism", "recommendation"],
+                          additionalProperties: false
+                        }
+                      },
+                      prescription_validity: {
+                        type: "object",
+                        properties: {
+                          prescription_date: { type: "string", description: "Data da prescrição se identificada" },
+                          validity_days: { type: "number", description: "Dias de validade da receita" },
+                          expiry_date: { type: "string", description: "Data limite para compra" },
+                          controlled_medications: { type: "array", items: { type: "string" }, description: "Medicamentos controlados identificados" },
+                          notes: { type: "string" }
+                        },
+                        required: ["validity_days", "notes"],
+                        additionalProperties: false
+                      },
+                      clinical_alerts: {
+                        type: "array",
+                        items: { type: "string" },
+                        description: "Alertas clínicos importantes"
+                      },
+                      general_guidance: { type: "string", description: "Orientações gerais sobre a prescrição" }
+                    },
+                    required: ["adverse_reactions", "drug_interactions", "prescription_validity", "clinical_alerts", "general_guidance"],
+                    additionalProperties: false
                   }
                 },
-                required: ["medications"],
+                required: ["medications", "analysis"],
                 additionalProperties: false
               }
             }
           }
         ],
-        tool_choice: { type: "function", function: { name: "extract_medications" } }
+        tool_choice: { type: "function", function: { name: "extract_and_analyze_prescription" } }
       }),
     });
 
@@ -170,10 +208,12 @@ Responda SEMPRE em português (pt-BR).`
     const aiData = await aiResponse.json();
     const toolCall = aiData.choices?.[0]?.message?.tool_calls?.[0];
     let medications: any[] = [];
+    let analysis: any = null;
 
     if (toolCall?.function?.arguments) {
       const parsed = JSON.parse(toolCall.function.arguments);
       medications = parsed.medications || [];
+      analysis = parsed.analysis || null;
     }
 
     // Insert medication items
@@ -191,7 +231,13 @@ Responda SEMPRE em português (pt-BR).`
       if (insertError) console.error("Insert prescription_items error:", insertError);
     }
 
-    return new Response(JSON.stringify({ success: true, medications_count: medications.length, medications }), {
+    // Store analysis in prescription as JSON (using notes-like approach via update)
+    if (analysis) {
+      // Store analysis as a JSON string in the prescriptions table - we'll use file_url metadata approach
+      // Actually, let's return it and store client-side or in a dedicated field
+    }
+
+    return new Response(JSON.stringify({ success: true, medications_count: medications.length, medications, analysis }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {

@@ -592,6 +592,7 @@ export type Database = {
       patients: {
         Row: {
           allergies: string | null
+          avatar_url: string | null
           birth_date: string | null
           blood_type: string | null
           chronic_conditions: string | null
@@ -606,6 +607,7 @@ export type Database = {
         }
         Insert: {
           allergies?: string | null
+          avatar_url?: string | null
           birth_date?: string | null
           blood_type?: string | null
           chronic_conditions?: string | null
@@ -620,6 +622,7 @@ export type Database = {
         }
         Update: {
           allergies?: string | null
+          avatar_url?: string | null
           birth_date?: string | null
           blood_type?: string | null
           chronic_conditions?: string | null
@@ -677,6 +680,7 @@ export type Database = {
       }
       prescriptions: {
         Row: {
+          ai_analysis: Json | null
           created_at: string
           file_url: string | null
           id: string
@@ -686,6 +690,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          ai_analysis?: Json | null
           created_at?: string
           file_url?: string | null
           id?: string
@@ -695,6 +700,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          ai_analysis?: Json | null
           created_at?: string
           file_url?: string | null
           id?: string
