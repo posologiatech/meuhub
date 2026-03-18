@@ -347,7 +347,7 @@ export default function ImagingExams() {
         <Label>Paciente *</Label>
         <Select value={formData.patient_id} onValueChange={(v) => setFormData((e) => ({ ...e, patient_id: v }))}>
           <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-          <SelectContent>{patients.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+          <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -356,32 +356,40 @@ export default function ImagingExams() {
           <Select value={formData.modality} onValueChange={(v) => setFormData((e) => ({ ...e, modality: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-60">
-              <SelectItem value="RX">Raio-X</SelectItem>
-              <SelectItem value="US">Ultrassom</SelectItem>
-              <SelectItem value="RM">Ressonância Magnética</SelectItem>
-              <SelectItem value="TC">Tomografia</SelectItem>
-              <SelectItem value="Mamografia">Mamografia</SelectItem>
+              <SelectItem value="Angiografia">Angiografia</SelectItem>
+              <SelectItem value="Audiometria">Audiometria</SelectItem>
+              <SelectItem value="Campimetria">Campimetria</SelectItem>
+              <SelectItem value="Cateterismo">Cateterismo</SelectItem>
+              <SelectItem value="Cintilografia">Cintilografia</SelectItem>
+              <SelectItem value="Colonoscopia">Colonoscopia</SelectItem>
+              <SelectItem value="Colposcopia">Colposcopia</SelectItem>
               <SelectItem value="Densitometria">Densitometria Óssea</SelectItem>
               <SelectItem value="Ecocardiograma">Ecocardiograma</SelectItem>
-              <SelectItem value="Teste Ergométrico">Teste Ergométrico</SelectItem>
-              <SelectItem value="MAPA">MAPA</SelectItem>
-              <SelectItem value="Holter">Holter</SelectItem>
               <SelectItem value="Eletrocardiograma">ECG</SelectItem>
-              <SelectItem value="Campimetria">Campimetria</SelectItem>
-              <SelectItem value="Fundoscopia">Fundoscopia</SelectItem>
-              <SelectItem value="OCT">OCT</SelectItem>
-              <SelectItem value="Refração">Refração</SelectItem>
-              <SelectItem value="Espirometria">Espirometria</SelectItem>
-              <SelectItem value="Eletroneuromiografia">ENMG</SelectItem>
               <SelectItem value="Eletroencefalograma">EEG</SelectItem>
-              <SelectItem value="Polissonografia">Polissonografia</SelectItem>
+              <SelectItem value="Eletroneuromiografia">ENMG</SelectItem>
               <SelectItem value="Endoscopia">Endoscopia</SelectItem>
-              <SelectItem value="Colonoscopia">Colonoscopia</SelectItem>
-              <SelectItem value="Audiometria">Audiometria</SelectItem>
+              <SelectItem value="Espirometria">Espirometria</SelectItem>
+              <SelectItem value="Fundoscopia">Fundoscopia</SelectItem>
+              <SelectItem value="Histeroscopia">Histeroscopia</SelectItem>
+              <SelectItem value="Holter">Holter</SelectItem>
+              <SelectItem value="Impedanciometria">Impedanciometria</SelectItem>
+              <SelectItem value="Mamografia">Mamografia</SelectItem>
+              <SelectItem value="MAPA">MAPA</SelectItem>
+              <SelectItem value="Nasofibroscopia">Nasofibroscopia</SelectItem>
+              <SelectItem value="OCT">OCT</SelectItem>
+              <SelectItem value="Paquimetria">Paquimetria</SelectItem>
               <SelectItem value="PET-CT">PET-CT</SelectItem>
-              <SelectItem value="Cintilografia">Cintilografia</SelectItem>
-              <SelectItem value="Cateterismo">Cateterismo</SelectItem>
-              <SelectItem value="Angiografia">Angiografia</SelectItem>
+              <SelectItem value="Polissonografia">Polissonografia</SelectItem>
+              <SelectItem value="RX">Raio-X</SelectItem>
+              <SelectItem value="Refração">Refração</SelectItem>
+              <SelectItem value="RM">Ressonância Magnética</SelectItem>
+              <SelectItem value="TC">Tomografia</SelectItem>
+              <SelectItem value="Teste Ergométrico">Teste Ergométrico</SelectItem>
+              <SelectItem value="Tonometria">Tonometria</SelectItem>
+              <SelectItem value="Topografia Corneana">Topografia Corneana</SelectItem>
+              <SelectItem value="Urodinâmica">Urodinâmica</SelectItem>
+              <SelectItem value="US">Ultrassom</SelectItem>
               <SelectItem value="Outro">Outro</SelectItem>
             </SelectContent>
           </Select>
@@ -401,7 +409,7 @@ export default function ImagingExams() {
         <Label>Profissional Solicitante</Label>
         <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
           <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
-          <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+          <SelectContent>{[...professionals].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       {!isEdit && formData.professional_id && (() => {
