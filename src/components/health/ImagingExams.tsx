@@ -79,6 +79,9 @@ export default function ImagingExams() {
   const [attachExamId, setAttachExamId] = useState<string | null>(null);
   const [attachFiles, setAttachFiles] = useState<File[]>([]);
   const [attachUploading, setAttachUploading] = useState(false);
+  // Filters
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({ year: "all", modality: "all", professional: "all" });
+  const [filterSearch, setFilterSearch] = useState("");
   // Image viewer
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
 
