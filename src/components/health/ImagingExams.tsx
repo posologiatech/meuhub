@@ -353,7 +353,7 @@ export default function ImagingExams() {
           {renderFormFields(false)}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
-            <Button onClick={handleUpload} disabled={uploading || !selectedFile}>
+            <Button onClick={handleUpload} disabled={uploading || selectedFiles.length === 0}>
               {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
               Enviar e Analisar
             </Button>
