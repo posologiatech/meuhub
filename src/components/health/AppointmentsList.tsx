@@ -285,10 +285,6 @@ export default function AppointmentsList() {
             return `${labels[key] || key} (${items.length})`;
           }}
           renderItem={(a) => {
-            const exams = getExamsForAppointment(a.id);
-            const pendingCount = exams.filter(e => e.status === "pending").length;
-            const completedCount = exams.filter(e => e.status === "completed").length;
-
             return (
               <div className="flex items-start justify-between p-4 hover:bg-muted/30 transition-colors">
                 <div className="flex-1 min-w-0">
@@ -304,30 +300,6 @@ export default function AppointmentsList() {
                     {a.clinic_name && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {a.clinic_name}</span>}
                     {a.chief_complaint && <span className="italic">"{a.chief_complaint}"</span>}
                   </div>
-
-                  {exams.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {exams.map((ex) => (
-                        <Badge
-                          key={ex.id}
-                          variant={ex.status === "completed" ? "default" : "outline"}
-                          className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-primary/10 text-primary border-primary/20" : "border-accent text-accent-foreground"}`}
-                        >
-                          {ex.status === "completed" ? <Check className="h-2.5 w-2.5" /> : <Clock className="h-2.5 w-2.5" />}
-                          {ex.exam_name}
-                          <span className="opacity-60">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
-                        </Badge>
-                      ))}
-                    </div>
-                  )}
-
-                  {exams.length > 0 && (
-                    <p className="text-[11px] text-muted-foreground mt-1">
-                      <FlaskConical className="h-3 w-3 inline mr-1" />
-                      {completedCount}/{exams.length} exames realizados
-                      {pendingCount > 0 && <span className="text-destructive"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
-                    </p>
-                  )}
 
                   {a.clinic_address && a.clinic_address.trim().length > 5 && (
                     <div className="mt-2 rounded-lg overflow-hidden border border-border max-w-md">
