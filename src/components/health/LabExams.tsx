@@ -109,7 +109,7 @@ export default function LabExams() {
     }
 
     // Auto-complete linked appointment exam
-    if (newExam.linked_appointment_exam_id) {
+    if (newExam.linked_appointment_exam_id && newExam.linked_appointment_exam_id !== "none") {
       await supabase.from("appointment_exams").update({
         status: "completed",
         lab_exam_id: examData.id,
