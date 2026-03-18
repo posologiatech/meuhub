@@ -149,6 +149,14 @@ export default function ImagingExams() {
                     <div className="flex items-center gap-3">
                       <Badge variant="outline" className="font-mono">{modalityLabels[ex.modality] || ex.modality}</Badge>
                       <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
+                      {(() => {
+                        const isAnalyzed = (findings.length > 0) || (ex.report_text && ex.report_text.trim() !== "");
+                        return (
+                          <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${isAnalyzed ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
+                            {isAnalyzed ? "Analisado" : "Pendente"}
+                          </span>
+                        );
+                      })()}
                       {ex.body_region && <span className="text-sm text-muted-foreground">— {ex.body_region}</span>}
                     </div>
                     <div className="flex items-center gap-1">
