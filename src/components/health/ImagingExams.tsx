@@ -355,11 +355,33 @@ export default function ImagingExams() {
           <Label>Modalidade</Label>
           <Select value={formData.modality} onValueChange={(v) => setFormData((e) => ({ ...e, modality: v }))}>
             <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
+            <SelectContent className="max-h-60">
               <SelectItem value="RX">Raio-X</SelectItem>
               <SelectItem value="US">Ultrassom</SelectItem>
               <SelectItem value="RM">Ressonância Magnética</SelectItem>
               <SelectItem value="TC">Tomografia</SelectItem>
+              <SelectItem value="Mamografia">Mamografia</SelectItem>
+              <SelectItem value="Densitometria">Densitometria Óssea</SelectItem>
+              <SelectItem value="Ecocardiograma">Ecocardiograma</SelectItem>
+              <SelectItem value="Teste Ergométrico">Teste Ergométrico</SelectItem>
+              <SelectItem value="MAPA">MAPA</SelectItem>
+              <SelectItem value="Holter">Holter</SelectItem>
+              <SelectItem value="Eletrocardiograma">ECG</SelectItem>
+              <SelectItem value="Campimetria">Campimetria</SelectItem>
+              <SelectItem value="Fundoscopia">Fundoscopia</SelectItem>
+              <SelectItem value="OCT">OCT</SelectItem>
+              <SelectItem value="Refração">Refração</SelectItem>
+              <SelectItem value="Espirometria">Espirometria</SelectItem>
+              <SelectItem value="Eletroneuromiografia">ENMG</SelectItem>
+              <SelectItem value="Eletroencefalograma">EEG</SelectItem>
+              <SelectItem value="Polissonografia">Polissonografia</SelectItem>
+              <SelectItem value="Endoscopia">Endoscopia</SelectItem>
+              <SelectItem value="Colonoscopia">Colonoscopia</SelectItem>
+              <SelectItem value="Audiometria">Audiometria</SelectItem>
+              <SelectItem value="PET-CT">PET-CT</SelectItem>
+              <SelectItem value="Cintilografia">Cintilografia</SelectItem>
+              <SelectItem value="Cateterismo">Cateterismo</SelectItem>
+              <SelectItem value="Angiografia">Angiografia</SelectItem>
               <SelectItem value="Outro">Outro</SelectItem>
             </SelectContent>
           </Select>
