@@ -3,12 +3,12 @@ import { User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill, Activity } 
 import { Card, CardContent } from "@/components/ui/card";
 
 const modules = [
-  { to: "/health/patient", icon: User, label: "Paciente", desc: "Dados de identificação e histórico médico", ready: true },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais", desc: "Cadastro de médicos e especialistas", ready: true },
-  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", desc: "Agenda de consultas médicas", ready: false },
-  { to: "/health/exams", icon: TestTubes, label: "Exames de Sangue", desc: "Upload e análise via IA", ready: false },
-  { to: "/health/imaging", icon: ScanLine, label: "Exames de Imagem", desc: "RX, US, RM, TC — análise de laudos", ready: false },
-  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", desc: "Extração de medicamentos via IA", ready: false },
+  { to: "/health/patient", icon: User, label: "Paciente", desc: "Dados de identificação e histórico médico" },
+  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais", desc: "Cadastro de médicos e especialistas" },
+  { to: "/health/appointments", icon: CalendarDays, label: "Consultas", desc: "Agenda de consultas médicas" },
+  { to: "/health/exams", icon: TestTubes, label: "Exames de Sangue", desc: "Upload e análise via IA" },
+  { to: "/health/imaging", icon: ScanLine, label: "Exames de Imagem", desc: "RX, US, RM, TC — análise de laudos" },
+  { to: "/health/prescriptions", icon: Pill, label: "Prescrições", desc: "Extração de medicamentos via IA" },
 ];
 
 export default function HealthDashboard() {
