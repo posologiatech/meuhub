@@ -296,6 +296,27 @@ export default function LabExams() {
     return "";
   };
 
+  // Filter logic
+  const availableYears = [...new Set(exams.map(e => new Date(e.exam_date).getFullYear()))].sort((a, b) => b - a);
+  const availableProfessionals = [...new Set(exams.map(e => e.health_professionals?.full_name).filter(Boolean))].sort() as string[];
+
+  const labFilterConfigs: FilterConfig[] = [
+    { key: "year", label: "Ano", allLabel: "Todos os anos", options: availableYears.map(y => ({ value: y.toString(), label: y.toString() })) },
+    { key: "status", label: "Status", allLabel: "Todos os status", options: [{ value: "analyzed", label: "Analisado" }, { value: "pending", label: "Pendente" }] },
+    { key: "professional", label: "Profissional", allLabel: "Todos profissionais", options: availableProfessionals.map(p => ({ value: p, label: p })) },
+  ];
+
+  const filteredExams = exams.filter(ex => {
+    if (filterValues.year !== "all" && new Date(ex.exam_date).getFullYear().toString() !== filterValues.year) return false;
+    if (filterValues.status !== "all" && ex.status !== filterValues.status) return false;
+    if (filterValues.professional !== "all" && ex.health_professionals?.full_name !== filterValues.professional) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      return ex.health_professionals?.full_name?.toLowerCase().includes(s) || ex.exam_date.includes(s);
+    }
+    return true;
+  });
+
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   const examResults = selectedExam ? results.filter((r) => r.exam_id === selectedExam) : [];
@@ -323,6 +344,18 @@ export default function LabExams() {
         </TabsList>
 
         <TabsContent value="exams">
+          {exams.length > 0 && (
+            <ExamFilters
+              filters={labFilterConfigs}
+              values={filterValues}
+              onValueChange={(k, v) => setFilterValues(prev => ({ ...prev, [k]: v }))}
+              searchValue={filterSearch}
+              onSearchChange={setFilterSearch}
+              totalCount={exams.length}
+              filteredCount={filteredExams.length}
+              itemLabel="exame"
+            />
+          )}
           {/* Pending appointment exams */}
           {pendingAppExams.length > 0 && (
             <div className="mb-4">
