@@ -369,35 +369,72 @@ export default function LabExams() {
               <p>Envie exames analisados para ver gráficos de acompanhamento temporal.</p>
             </CardContent></Card>
           ) : (
-            <div className="grid gap-6">
+            <div className="grid gap-3">
               {parameterNames.map((param) => {
-                const chartData = getChartData(param);
-                if (chartData.length < 1) return null;
-                const refMin = chartData[0]?.refMin;
-                const refMax = chartData[0]?.refMax;
-                const unit = chartData[0]?.unit || "";
+                const summary = getParamSummary(param);
+                if (summary.count === 0) return null;
+                const isOpen = !!openParams[param];
 
                 return (
-                  <Card key={param}>
-                    <CardHeader><CardTitle className="text-sm">{param} ({unit})</CardTitle></CardHeader>
-                    <CardContent>
-                      <ResponsiveContainer width="100%" height={180}>
-                        <BarChart data={chartData} barSize={28} barGap={8}>
-                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
-                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
-                          <Tooltip
-                            contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
-                            cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
-                          />
-                          {refMin != null && refMax != null && (
-                            <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
-                          )}
-                          <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </CardContent>
-                  </Card>
+                  <Collapsible key={param} open={isOpen} onOpenChange={() => toggleParam(param)}>
+                    <Card className="overflow-hidden">
+                      <CollapsibleTrigger asChild>
+                        <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors group">
+                          <div className="flex items-center gap-3">
+                            <Activity className="h-4 w-4 text-primary opacity-60" />
+                            <div>
+                              <span className="font-semibold text-sm text-foreground">{param}</span>
+                              {summary.unit && <span className="text-xs text-muted-foreground ml-1">({summary.unit})</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            {summary.lastValue != null && (
+                              <div className="flex items-center gap-2">
+                                <span className={`font-mono text-sm font-bold ${summary.status === "alto" ? "text-red-500" : summary.status === "baixo" ? "text-blue-500" : "text-foreground"}`}>
+                                  {summary.lastValue}
+                                </span>
+                                {summary.count >= 2 && (
+                                  <span className={`flex items-center gap-0.5 text-xs ${summary.trend === "up" ? "text-red-500" : summary.trend === "down" ? "text-blue-500" : "text-muted-foreground"}`}>
+                                    {summary.trend === "up" ? <TrendingUp className="h-3 w-3" /> : summary.trend === "down" ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            <span className="text-xs text-muted-foreground">{summary.count} registro{summary.count > 1 ? "s" : ""}</span>
+                            <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                          </div>
+                        </button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <CardContent className="pt-0 pb-4">
+                          {(() => {
+                            const chartData = getChartData(param);
+                            const refMin = chartData[0]?.refMin;
+                            const refMax = chartData[0]?.refMax;
+                            return (
+                              <ResponsiveContainer width="100%" height={180}>
+                                <ComposedChart data={chartData} barSize={28} barGap={8}>
+                                  <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                  <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                  <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                  <Tooltip
+                                    contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                                    cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
+                                    formatter={(value: number, name: string) => [value, name === "trend" ? "Tendência" : "Valor"]}
+                                  />
+                                  {refMin != null && refMax != null && (
+                                    <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
+                                  )}
+                                  <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                                  <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
+                                </ComposedChart>
+                              </ResponsiveContainer>
+                            );
+                          })()}
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
                 );
               })}
             </div>
