@@ -334,6 +334,20 @@ export default function LabExams() {
               <Label>Data do Exame</Label>
               <Input type="date" value={newExam.exam_date} onChange={(e) => setNewExam((ex) => ({ ...ex, exam_date: e.target.value }))} />
             </div>
+            {pendingAppExams.length > 0 && (
+              <div>
+                <Label>Vincular a exame solicitado em consulta</Label>
+                <Select value={newExam.linked_appointment_exam_id} onValueChange={(v) => setNewExam((e) => ({ ...e, linked_appointment_exam_id: v }))}>
+                  <SelectTrigger><SelectValue placeholder="Nenhum (opcional)" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nenhum</SelectItem>
+                    {pendingAppExams.map((ae) => (
+                      <SelectItem key={ae.id} value={ae.id}>{ae.exam_name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div>
               <Label>Arquivo (PDF ou Imagem) *</Label>
               <Input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setSelectedFile(e.target.files?.[0] || null)} />
