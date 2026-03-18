@@ -36,7 +36,7 @@ export default function ImagingExams() {
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX" });
+  const [newExam, setNewExam] = useState({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: "", modality: "RX", custom_modality: "" });
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
