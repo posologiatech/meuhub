@@ -485,18 +485,38 @@ export default function LabExams() {
                                   </CollapsibleTrigger>
                                   <CollapsibleContent>
                                     <CardContent className="pt-0 pb-4">
-                                      <ResponsiveContainer width="100%" height={220}>
-                                        <LineChart data={chartData}>
-                                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
-                                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
-                                          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }} />
-                                          <Legend wrapperStyle={{ fontSize: 11 }} />
-                                          {sg.members.map((member, i) => (
-                                            <Line key={member} dataKey={member} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                                          ))}
-                                        </LineChart>
-                                      </ResponsiveContainer>
+                                      {(() => {
+                                        // Collect reference ranges from all members
+                                        const refLines: { y: number; label: string; color: string }[] = [];
+                                        for (const member of sg.members) {
+                                          const mData = getChartDataForCanonical(member);
+                                          const rMin = mData.find(d => d.refMin != null)?.refMin;
+                                          const rMax = mData.find(d => d.refMax != null)?.refMax;
+                                          if (rMax != null && !refLines.find(r => r.y === rMax)) {
+                                            refLines.push({ y: rMax, label: `Máx ${member}: ${rMax}`, color: "hsl(var(--destructive))" });
+                                          }
+                                          if (rMin != null && !refLines.find(r => r.y === rMin)) {
+                                            refLines.push({ y: rMin, label: `Mín ${member}: ${rMin}`, color: "hsl(var(--primary))" });
+                                          }
+                                        }
+                                        return (
+                                          <ResponsiveContainer width="100%" height={220}>
+                                            <LineChart data={chartData}>
+                                              <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                              <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                              <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }} />
+                                              <Legend wrapperStyle={{ fontSize: 11 }} />
+                                              {refLines.map((rl, i) => (
+                                                <ReferenceLine key={i} y={rl.y} stroke={rl.color} strokeDasharray="4 4" strokeWidth={1.5} label={{ value: rl.label, position: i % 2 === 0 ? "insideTopLeft" : "insideBottomLeft", fontSize: 8, fill: "hsl(var(--muted-foreground))" }} />
+                                              ))}
+                                              {sg.members.map((member, i) => (
+                                                <Line key={member} dataKey={member} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                                              ))}
+                                            </LineChart>
+                                          </ResponsiveContainer>
+                                        );
+                                      })()}
                                     </CardContent>
                                   </CollapsibleContent>
                                 </Card>
