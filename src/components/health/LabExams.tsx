@@ -410,75 +410,169 @@ export default function LabExams() {
         </TabsContent>
 
         <TabsContent value="charts">
-          {parameterNames.length === 0 ? (
+          {canonicalNames.length === 0 ? (
             <Card><CardContent className="py-16 text-center text-muted-foreground">
               <TrendingUp className="h-10 w-10 mb-3 opacity-40 mx-auto" />
               <p>Envie exames analisados para ver gráficos de acompanhamento temporal.</p>
             </CardContent></Card>
           ) : (
-            <div className="grid gap-3">
-              {parameterNames.map((param) => {
-                const summary = getParamSummary(param);
-                if (summary.count === 0) return null;
-                const isOpen = !!openParams[param];
+            <div className="grid gap-4">
+              {sortedAreas.map((area) => {
+                const areaParams = areaMap.get(area) || [];
+                const areaStratified = stratifiedGroups.filter((sg) => getParameterArea(sg.members[0]) === area);
+                if (areaParams.length === 0 && areaStratified.length === 0) return null;
+                const isAreaOpen = openAreas[area] !== false;
 
                 return (
-                  <Collapsible key={param} open={isOpen} onOpenChange={() => toggleParam(param)}>
-                    <Card className="overflow-hidden">
+                  <Collapsible key={area} open={isAreaOpen} onOpenChange={() => toggleArea(area)}>
+                    <Card>
                       <CollapsibleTrigger asChild>
-                        <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors group">
-                          <div className="flex items-center gap-3">
-                            <Activity className="h-4 w-4 text-primary opacity-60" />
-                            <div>
-                              <span className="font-semibold text-sm text-foreground">{param}</span>
-                              {summary.unit && <span className="text-xs text-muted-foreground ml-1">({summary.unit})</span>}
-                            </div>
+                        <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors">
+                          <div className="flex items-center gap-2">
+                            <span className="text-lg">{getAreaIcon(area)}</span>
+                            <span className="font-bold text-foreground">{area}</span>
+                            <span className="text-xs text-muted-foreground">
+                              ({areaParams.length + areaStratified.length} {areaParams.length + areaStratified.length === 1 ? "item" : "itens"})
+                            </span>
                           </div>
-                          <div className="flex items-center gap-3">
-                            {summary.lastValue != null && (
-                              <div className="flex items-center gap-2">
-                                <span className={`font-mono text-sm font-bold ${summary.status === "alto" ? "text-red-500" : summary.status === "baixo" ? "text-blue-500" : "text-foreground"}`}>
-                                  {summary.lastValue}
-                                </span>
-                                {summary.count >= 2 && (
-                                  <span className={`flex items-center gap-0.5 text-xs ${summary.trend === "up" ? "text-red-500" : summary.trend === "down" ? "text-blue-500" : "text-muted-foreground"}`}>
-                                    {summary.trend === "up" ? <TrendingUp className="h-3 w-3" /> : summary.trend === "down" ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <span className="text-xs text-muted-foreground">{summary.count} registro{summary.count > 1 ? "s" : ""}</span>
-                            <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
-                          </div>
+                          <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${isAreaOpen ? "rotate-180" : ""}`} />
                         </button>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        <CardContent className="pt-0 pb-4">
-                          {(() => {
-                            const chartData = getChartData(param);
-                            const refMin = chartData[0]?.refMin;
-                            const refMax = chartData[0]?.refMax;
+                        <div className="px-4 pb-4 grid gap-2">
+                          {/* Stratified groups */}
+                          {areaStratified.map((sg) => {
+                            const isOpen = !!openParams[`sg:${sg.name}`];
+                            const COLORS = ["hsl(var(--primary))", "hsl(var(--accent-foreground))", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981"];
+                            // Build multi-line chart data
+                            const allDates = new Set<string>();
+                            const memberData: Record<string, Record<string, number>> = {};
+                            for (const member of sg.members) {
+                              const data = getChartDataForCanonical(member);
+                              memberData[member] = {};
+                              for (const d of data) {
+                                allDates.add(d.date);
+                                memberData[member][d.date] = d.value;
+                              }
+                            }
+                            const chartData = [...allDates].sort((a, b) => {
+                              const [dA, mA, yA] = a.split("/").map(Number);
+                              const [dB, mB, yB] = b.split("/").map(Number);
+                              return (yA - yB) || (mA - mB) || (dA - dB);
+                            }).map((date) => {
+                              const point: Record<string, any> = { date };
+                              for (const member of sg.members) {
+                                point[member] = memberData[member][date] ?? null;
+                              }
+                              return point;
+                            });
+
                             return (
-                              <ResponsiveContainer width="100%" height={180}>
-                                <ComposedChart data={chartData} barSize={28} barGap={8}>
-                                  <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
-                                  <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                                  <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
-                                  <Tooltip
-                                    contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
-                                    cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
-                                    formatter={(value: number, name: string) => [value, name === "trend" ? "Tendência" : "Valor"]}
-                                  />
-                                  {refMin != null && refMax != null && (
-                                    <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
-                                  )}
-                                  <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                                  <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
-                                </ComposedChart>
-                              </ResponsiveContainer>
+                              <Collapsible key={sg.name} open={isOpen} onOpenChange={() => toggleParam(`sg:${sg.name}`)}>
+                                <Card className="overflow-hidden border-dashed">
+                                  <CollapsibleTrigger asChild>
+                                    <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors">
+                                      <div className="flex items-center gap-3">
+                                        <Activity className="h-4 w-4 text-primary opacity-60" />
+                                        <span className="font-semibold text-sm text-foreground">{sg.name}</span>
+                                        <span className="text-[10px] uppercase px-2 py-0.5 rounded font-bold bg-primary/10 text-primary">Estratificado</span>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-xs text-muted-foreground">{sg.members.length} parâmetros</span>
+                                        <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                                      </div>
+                                    </button>
+                                  </CollapsibleTrigger>
+                                  <CollapsibleContent>
+                                    <CardContent className="pt-0 pb-4">
+                                      <ResponsiveContainer width="100%" height={220}>
+                                        <LineChart data={chartData}>
+                                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }} />
+                                          <Legend wrapperStyle={{ fontSize: 11 }} />
+                                          {sg.members.map((member, i) => (
+                                            <Line key={member} dataKey={member} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                                          ))}
+                                        </LineChart>
+                                      </ResponsiveContainer>
+                                    </CardContent>
+                                  </CollapsibleContent>
+                                </Card>
+                              </Collapsible>
                             );
-                          })()}
-                        </CardContent>
+                          })}
+
+                          {/* Individual parameter cards */}
+                          {areaParams.map((param) => {
+                            const summary = getParamSummary(param);
+                            if (summary.count === 0) return null;
+                            const isOpen = !!openParams[param];
+
+                            return (
+                              <Collapsible key={param} open={isOpen} onOpenChange={() => toggleParam(param)}>
+                                <Card className="overflow-hidden">
+                                  <CollapsibleTrigger asChild>
+                                    <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors group">
+                                      <div className="flex items-center gap-3">
+                                        <Activity className="h-4 w-4 text-primary opacity-60" />
+                                        <div>
+                                          <span className="font-semibold text-sm text-foreground">{param}</span>
+                                          {summary.unit && <span className="text-xs text-muted-foreground ml-1">({summary.unit})</span>}
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-3">
+                                        {summary.lastValue != null && (
+                                          <div className="flex items-center gap-2">
+                                            <span className={`font-mono text-sm font-bold ${summary.status === "alto" ? "text-destructive" : summary.status === "baixo" ? "text-primary" : "text-foreground"}`}>
+                                              {summary.lastValue}
+                                            </span>
+                                            {summary.count >= 2 && (
+                                              <span className={`flex items-center gap-0.5 text-xs ${summary.trend === "up" ? "text-destructive" : summary.trend === "down" ? "text-primary" : "text-muted-foreground"}`}>
+                                                {summary.trend === "up" ? <TrendingUp className="h-3 w-3" /> : summary.trend === "down" ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                        <span className="text-xs text-muted-foreground">{summary.count} registro{summary.count > 1 ? "s" : ""}</span>
+                                        <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                                      </div>
+                                    </button>
+                                  </CollapsibleTrigger>
+                                  <CollapsibleContent>
+                                    <CardContent className="pt-0 pb-4">
+                                      {(() => {
+                                        const chartData = getChartDataForCanonical(param);
+                                        const refMin = chartData[0]?.refMin;
+                                        const refMax = chartData[0]?.refMax;
+                                        return (
+                                          <ResponsiveContainer width="100%" height={180}>
+                                            <ComposedChart data={chartData} barSize={28} barGap={8}>
+                                              <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                              <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                              <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                              <Tooltip
+                                                contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                                                cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
+                                                formatter={(value: number, name: string) => [value, name === "trend" ? "Tendência" : "Valor"]}
+                                              />
+                                              {refMin != null && refMax != null && (
+                                                <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
+                                              )}
+                                              <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                                              <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
+                                            </ComposedChart>
+                                          </ResponsiveContainer>
+                                        );
+                                      })()}
+                                    </CardContent>
+                                  </CollapsibleContent>
+                                </Card>
+                              </Collapsible>
+                            );
+                          })}
+                        </div>
                       </CollapsibleContent>
                     </Card>
                   </Collapsible>
