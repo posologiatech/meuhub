@@ -409,7 +409,7 @@ export default function ImagingExams() {
         <Label>Profissional Solicitante</Label>
         <Select value={formData.professional_id} onValueChange={(v) => setFormData((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
           <SelectTrigger><SelectValue placeholder="Opcional" /></SelectTrigger>
-          <SelectContent>{professionals.map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+          <SelectContent>{[...professionals].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
         </Select>
       </div>
       {!isEdit && formData.professional_id && (() => {
