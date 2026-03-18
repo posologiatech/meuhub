@@ -9,11 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2, Clock } from "lucide-react";
+import { Plus, Loader2, TestTubes, Upload, TrendingUp, TrendingDown, ArrowUp, ArrowDown, Minus, Trash2, Clock, ChevronRight, Activity } from "lucide-react";
 import { format } from "date-fns";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, Line, ComposedChart } from "recharts";
 
 interface LabExam {
   id: string;
@@ -168,11 +169,16 @@ export default function LabExams() {
   };
 
   const parameterNames = [...new Set(results.map((r) => r.parameter_name))].sort();
+  const [openParams, setOpenParams] = useState<Record<string, boolean>>({});
+
+  const toggleParam = (param: string) => {
+    setOpenParams((prev) => ({ ...prev, [param]: !prev[param] }));
+  };
 
   const getChartData = (paramName: string) => {
     const examIds = exams.map((e) => e.id);
     const paramResults = results.filter((r) => r.parameter_name === paramName && examIds.includes(r.exam_id));
-    return paramResults.map((r) => {
+    const sorted = paramResults.map((r) => {
       const exam = exams.find((e) => e.id === r.exam_id);
       return {
         date: exam ? format(new Date(exam.exam_date), "dd/MM/yy") : "",
@@ -182,6 +188,30 @@ export default function LabExams() {
         unit: r.unit,
       };
     }).reverse();
+
+    // Calculate linear trend line
+    if (sorted.length >= 2) {
+      const n = sorted.length;
+      const sumX = sorted.reduce((s, _, i) => s + i, 0);
+      const sumY = sorted.reduce((s, d) => s + (d.value ?? 0), 0);
+      const sumXY = sorted.reduce((s, d, i) => s + i * (d.value ?? 0), 0);
+      const sumX2 = sorted.reduce((s, _, i) => s + i * i, 0);
+      const slope = (n * sumXY - sumX * sumY) / (n * sumX2 - sumX * sumX);
+      const intercept = (sumY - slope * sumX) / n;
+      return sorted.map((d, i) => ({ ...d, trend: intercept + slope * i }));
+    }
+    return sorted.map((d) => ({ ...d, trend: d.value }));
+  };
+
+  const getParamSummary = (paramName: string) => {
+    const data = getChartData(paramName);
+    if (data.length === 0) return { lastValue: null, unit: "", trend: "stable" as const, count: 0 };
+    const last = data[data.length - 1];
+    const trend = data.length >= 2
+      ? (data[data.length - 1].value ?? 0) > (data[data.length - 2].value ?? 0) ? "up" as const : (data[data.length - 1].value ?? 0) < (data[data.length - 2].value ?? 0) ? "down" as const : "stable" as const
+      : "stable" as const;
+    const latestResult = results.find((r) => r.parameter_name === paramName && r.value === last.value);
+    return { lastValue: last.value, unit: last.unit || "", trend, count: data.length, status: latestResult?.status || "normal" };
   };
 
   const statusIcon = (s: string) => {
@@ -339,35 +369,72 @@ export default function LabExams() {
               <p>Envie exames analisados para ver gráficos de acompanhamento temporal.</p>
             </CardContent></Card>
           ) : (
-            <div className="grid gap-6">
+            <div className="grid gap-3">
               {parameterNames.map((param) => {
-                const chartData = getChartData(param);
-                if (chartData.length < 1) return null;
-                const refMin = chartData[0]?.refMin;
-                const refMax = chartData[0]?.refMax;
-                const unit = chartData[0]?.unit || "";
+                const summary = getParamSummary(param);
+                if (summary.count === 0) return null;
+                const isOpen = !!openParams[param];
 
                 return (
-                  <Card key={param}>
-                    <CardHeader><CardTitle className="text-sm">{param} ({unit})</CardTitle></CardHeader>
-                    <CardContent>
-                      <ResponsiveContainer width="100%" height={180}>
-                        <BarChart data={chartData} barSize={28} barGap={8}>
-                          <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
-                          <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                          <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
-                          <Tooltip
-                            contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
-                            cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
-                          />
-                          {refMin != null && refMax != null && (
-                            <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
-                          )}
-                          <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </CardContent>
-                  </Card>
+                  <Collapsible key={param} open={isOpen} onOpenChange={() => toggleParam(param)}>
+                    <Card className="overflow-hidden">
+                      <CollapsibleTrigger asChild>
+                        <button className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-muted/30 transition-colors group">
+                          <div className="flex items-center gap-3">
+                            <Activity className="h-4 w-4 text-primary opacity-60" />
+                            <div>
+                              <span className="font-semibold text-sm text-foreground">{param}</span>
+                              {summary.unit && <span className="text-xs text-muted-foreground ml-1">({summary.unit})</span>}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            {summary.lastValue != null && (
+                              <div className="flex items-center gap-2">
+                                <span className={`font-mono text-sm font-bold ${summary.status === "alto" ? "text-red-500" : summary.status === "baixo" ? "text-blue-500" : "text-foreground"}`}>
+                                  {summary.lastValue}
+                                </span>
+                                {summary.count >= 2 && (
+                                  <span className={`flex items-center gap-0.5 text-xs ${summary.trend === "up" ? "text-red-500" : summary.trend === "down" ? "text-blue-500" : "text-muted-foreground"}`}>
+                                    {summary.trend === "up" ? <TrendingUp className="h-3 w-3" /> : summary.trend === "down" ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                            <span className="text-xs text-muted-foreground">{summary.count} registro{summary.count > 1 ? "s" : ""}</span>
+                            <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                          </div>
+                        </button>
+                      </CollapsibleTrigger>
+                      <CollapsibleContent>
+                        <CardContent className="pt-0 pb-4">
+                          {(() => {
+                            const chartData = getChartData(param);
+                            const refMin = chartData[0]?.refMin;
+                            const refMax = chartData[0]?.refMax;
+                            return (
+                              <ResponsiveContainer width="100%" height={180}>
+                                <ComposedChart data={chartData} barSize={28} barGap={8}>
+                                  <CartesianGrid strokeDasharray="3 3" className="opacity-20" vertical={false} />
+                                  <XAxis dataKey="date" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
+                                  <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} width={40} />
+                                  <Tooltip
+                                    contentStyle={{ fontSize: 12, borderRadius: 8, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                                    cursor={{ fill: "hsl(var(--muted))", opacity: 0.3 }}
+                                    formatter={(value: number, name: string) => [value, name === "trend" ? "Tendência" : "Valor"]}
+                                  />
+                                  {refMin != null && refMax != null && (
+                                    <ReferenceArea y1={refMin} y2={refMax} fill="hsl(var(--primary))" fillOpacity={0.06} />
+                                  )}
+                                  <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={36} />
+                                  <Line dataKey="trend" stroke="hsl(var(--accent-foreground))" strokeWidth={2} strokeDasharray="6 3" dot={false} />
+                                </ComposedChart>
+                              </ResponsiveContainer>
+                            );
+                          })()}
+                        </CardContent>
+                      </CollapsibleContent>
+                    </Card>
+                  </Collapsible>
                 );
               })}
             </div>
