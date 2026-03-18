@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil, Paperclip, FileImage, FileText, Clock, Image as ImageIcon, CalendarDays } from "lucide-react";
+import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
 
 interface ImagingExam {
