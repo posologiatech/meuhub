@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, TestTubes, Upload, TrendingUp, ArrowUp, ArrowDown, Minus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
@@ -228,68 +229,71 @@ export default function LabExams() {
               <p className="font-medium">Nenhum exame enviado</p>
             </CardContent></Card>
           ) : (
-            <div className="grid gap-3">
-              {exams.map((ex) => {
+            <GroupedAccordion
+              items={exams}
+              groupBy={(ex) => new Date(ex.exam_date).getFullYear().toString()}
+              groupLabel={(key, items) => `${key} (${items.length} exame${items.length > 1 ? "s" : ""})`}
+              renderItem={(ex) => {
                 const exResults = results.filter((r) => r.exam_id === ex.id);
                 const isAnalyzing = analyzing === ex.id;
                 return (
-                  <Card key={ex.id} className={`cursor-pointer transition-shadow hover:shadow-sm ${selectedExam === ex.id ? "ring-2 ring-primary" : ""}`}>
-                    <CardContent className="p-4" onClick={() => setSelectedExam(selectedExam === ex.id ? null : ex.id)}>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
-                            <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${ex.status === "analyzed" ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
-                              {ex.status === "analyzed" ? "Analisado" : isAnalyzing ? "Analisando..." : "Pendente"}
-                            </span>
-                            {exResults.length > 0 && <span className="text-xs text-muted-foreground">{exResults.length} parâmetros</span>}
-                          </div>
-                          {ex.health_professionals && <span className="text-sm text-muted-foreground">Dr(a). {ex.health_professionals.full_name}</span>}
+                  <div
+                    className={`p-4 cursor-pointer hover:bg-muted/30 transition-colors ${selectedExam === ex.id ? "bg-primary/5" : ""}`}
+                    onClick={() => setSelectedExam(selectedExam === ex.id ? null : ex.id)}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
+                          <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${ex.status === "analyzed" ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
+                            {ex.status === "analyzed" ? "Analisado" : isAnalyzing ? "Analisando..." : "Pendente"}
+                          </span>
+                          {exResults.length > 0 && <span className="text-xs text-muted-foreground">{exResults.length} parâmetros</span>}
                         </div>
-                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDeleteExam(ex.id); }}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
+                        {ex.health_professionals && <span className="text-sm text-muted-foreground">Dr(a). {ex.health_professionals.full_name}</span>}
                       </div>
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDeleteExam(ex.id); }}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
 
-                      {/* Results table when expanded */}
-                      {selectedExam === ex.id && exResults.length > 0 && (
-                        <div className="mt-4 border-t pt-4">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Parâmetro</TableHead>
-                                <TableHead className="text-right">Valor</TableHead>
-                                <TableHead>Unidade</TableHead>
-                                <TableHead>Referência</TableHead>
-                                <TableHead>Status</TableHead>
+                    {selectedExam === ex.id && exResults.length > 0 && (
+                      <div className="mt-4 border-t pt-4">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Parâmetro</TableHead>
+                              <TableHead className="text-right">Valor</TableHead>
+                              <TableHead>Unidade</TableHead>
+                              <TableHead>Referência</TableHead>
+                              <TableHead>Status</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {exResults.map((r) => (
+                              <TableRow key={r.id} className={statusBg(r.status)}>
+                                <TableCell className="font-medium">{r.parameter_name}</TableCell>
+                                <TableCell className="text-right font-mono">{r.value}</TableCell>
+                                <TableCell className="text-muted-foreground">{r.unit}</TableCell>
+                                <TableCell className="text-muted-foreground text-sm">
+                                  {r.reference_min != null && r.reference_max != null ? `${r.reference_min} – ${r.reference_max}` : "—"}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="flex items-center gap-1">
+                                    {statusIcon(r.status)}
+                                    <span className="text-xs capitalize">{r.status}</span>
+                                  </div>
+                                </TableCell>
                               </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {exResults.map((r) => (
-                                <TableRow key={r.id} className={statusBg(r.status)}>
-                                  <TableCell className="font-medium">{r.parameter_name}</TableCell>
-                                  <TableCell className="text-right font-mono">{r.value}</TableCell>
-                                  <TableCell className="text-muted-foreground">{r.unit}</TableCell>
-                                  <TableCell className="text-muted-foreground text-sm">
-                                    {r.reference_min != null && r.reference_max != null ? `${r.reference_min} – ${r.reference_max}` : "—"}
-                                  </TableCell>
-                                  <TableCell>
-                                    <div className="flex items-center gap-1">
-                                      {statusIcon(r.status)}
-                                      <span className="text-xs capitalize">{r.status}</span>
-                                    </div>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </TabsContent>
 

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
+import GroupedAccordion from "./GroupedAccordion";
 import {
   Dialog,
   DialogContent,
@@ -139,48 +140,44 @@ export default function ProfessionalsList() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-3">
-          {list.map((p) => (
-            <Card key={p.id} className="hover:shadow-sm transition-shadow">
-              <CardContent className="flex items-center justify-between p-4">
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-semibold text-foreground truncate">{p.full_name}</h3>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-muted-foreground">
-                    {p.specialty && (
-                      <span className="flex items-center gap-1">
-                        <Stethoscope className="h-3 w-3" /> {p.specialty}
-                      </span>
-                    )}
-                    {p.crm_number && <span>CRM: {p.crm_number}</span>}
-                    {p.phone && (
-                      <span className="flex items-center gap-1">
-                        <Phone className="h-3 w-3" /> {p.phone}
-                      </span>
-                    )}
-                    {p.email && (
-                      <span className="flex items-center gap-1">
-                        <Mail className="h-3 w-3" /> {p.email}
-                      </span>
-                    )}
-                    {p.clinic_name && (
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3" /> {p.clinic_name}
-                      </span>
-                    )}
-                  </div>
+        <GroupedAccordion
+          items={list}
+          groupBy={(p) => p.specialty || "Sem especialidade"}
+          groupLabel={(key, items) => `${key} (${items.length})`}
+          renderItem={(p) => (
+            <div className="flex items-center justify-between p-4 hover:bg-muted/30 transition-colors">
+              <div className="flex-1 min-w-0">
+                <h3 className="font-semibold text-foreground truncate">{p.full_name}</h3>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1 text-sm text-muted-foreground">
+                  {p.crm_number && <span>CRM: {p.crm_number}</span>}
+                  {p.phone && (
+                    <span className="flex items-center gap-1">
+                      <Phone className="h-3 w-3" /> {p.phone}
+                    </span>
+                  )}
+                  {p.email && (
+                    <span className="flex items-center gap-1">
+                      <Mail className="h-3 w-3" /> {p.email}
+                    </span>
+                  )}
+                  {p.clinic_name && (
+                    <span className="flex items-center gap-1">
+                      <MapPin className="h-3 w-3" /> {p.clinic_name}
+                    </span>
+                  )}
                 </div>
-                <div className="flex gap-1 ml-3 shrink-0">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(p.id)}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+              </div>
+              <div className="flex gap-1 ml-3 shrink-0">
+                <Button variant="ghost" size="icon" onClick={() => openEdit(p)}>
+                  <Pencil className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" onClick={() => handleDelete(p.id)}>
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </div>
+            </div>
+          )}
+        />
       )}
 
       {/* Dialog */}

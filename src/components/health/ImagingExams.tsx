@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil } from "lucide-react";
 import { format } from "date-fns";
@@ -282,71 +283,67 @@ export default function ImagingExams() {
           <p className="font-medium">Nenhum exame de imagem</p>
         </CardContent></Card>
       ) : (
-        <div className="space-y-3">
-          {exams.map((ex) => {
+        <GroupedAccordion
+          items={exams}
+          groupBy={(ex) => modalityLabels[ex.modality] || ex.modality}
+          groupLabel={(key, items) => `${key} (${items.length})`}
+          renderItem={(ex) => {
             const findings = Array.isArray(ex.ai_findings) ? ex.ai_findings : [];
             const isExpanded = expandedId === ex.id;
+            const isAnalyzed = (findings.length > 0) || (ex.report_text && ex.report_text.trim() !== "");
 
             return (
-              <Card key={ex.id} className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => setExpandedId(isExpanded ? null : ex.id)}>
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                      <Badge variant="outline" className="font-mono">{modalityLabels[ex.modality] || ex.modality}</Badge>
-                      <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
-                      {(() => {
-                        const isAnalyzed = (findings.length > 0) || (ex.report_text && ex.report_text.trim() !== "");
-                        return (
-                          <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${isAnalyzed ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
-                            {isAnalyzed ? "Analisado" : "Pendente"}
-                          </span>
-                        );
-                      })()}
-                      {ex.body_region && <span className="text-sm text-muted-foreground">— {ex.body_region}</span>}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      {ex.health_professionals && <span className="text-sm text-muted-foreground mr-2">Dr(a). {ex.health_professionals.full_name}</span>}
-                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); openEditDialog(ex); }}>
-                        <Pencil className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(ex.id); }}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
+              <div className="p-4 cursor-pointer hover:bg-muted/30 transition-colors" onClick={() => setExpandedId(isExpanded ? null : ex.id)}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold text-foreground">{format(new Date(ex.exam_date), "dd/MM/yyyy")}</span>
+                    <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${isAnalyzed ? "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300" : "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300"}`}>
+                      {isAnalyzed ? "Analisado" : "Pendente"}
+                    </span>
+                    {ex.body_region && <span className="text-sm text-muted-foreground">— {ex.body_region}</span>}
                   </div>
+                  <div className="flex items-center gap-1">
+                    {ex.health_professionals && <span className="text-sm text-muted-foreground mr-2">Dr(a). {ex.health_professionals.full_name}</span>}
+                    <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); openEditDialog(ex); }}>
+                      <Pencil className="h-4 w-4 text-muted-foreground" />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(ex.id); }}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                </div>
 
-                  {isExpanded && (
-                    <div className="mt-4 border-t pt-4 space-y-3">
-                      {ex.report_text && (
-                        <div>
-                          <h4 className="text-sm font-semibold text-foreground mb-1">Laudo</h4>
-                          <p className="text-sm text-muted-foreground whitespace-pre-wrap">{ex.report_text}</p>
+                {isExpanded && (
+                  <div className="mt-4 border-t pt-4 space-y-3">
+                    {ex.report_text && (
+                      <div>
+                        <h4 className="text-sm font-semibold text-foreground mb-1">Laudo</h4>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{ex.report_text}</p>
+                      </div>
+                    )}
+                    {findings.length > 0 && (
+                      <div>
+                        <h4 className="text-sm font-semibold text-foreground mb-2">Achados</h4>
+                        <div className="space-y-1">
+                          {findings.map((f: any, i: number) => (
+                            <div key={i} className="flex items-center gap-2 text-sm">
+                              <Badge className={severityColors[f.severity] || ""}>{f.severity}</Badge>
+                              <span>{f.finding}</span>
+                              {f.location && <span className="text-muted-foreground">({f.location})</span>}
+                            </div>
+                          ))}
                         </div>
-                      )}
-                      {findings.length > 0 && (
-                        <div>
-                          <h4 className="text-sm font-semibold text-foreground mb-2">Achados</h4>
-                          <div className="space-y-1">
-                            {findings.map((f: any, i: number) => (
-                              <div key={i} className="flex items-center gap-2 text-sm">
-                                <Badge className={severityColors[f.severity] || ""}>{f.severity}</Badge>
-                                <span>{f.finding}</span>
-                                {f.location && <span className="text-muted-foreground">({f.location})</span>}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {!ex.report_text && findings.length === 0 && (
-                        <p className="text-sm text-muted-foreground italic">Análise pendente ou sem achados.</p>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                      </div>
+                    )}
+                    {!ex.report_text && findings.length === 0 && (
+                      <p className="text-sm text-muted-foreground italic">Análise pendente ou sem achados.</p>
+                    )}
+                  </div>
+                )}
+              </div>
             );
-          })}
-        </div>
+          }}
+        />
       )}
 
       {/* Dialog: Novo Exame */}

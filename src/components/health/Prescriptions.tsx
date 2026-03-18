@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import GroupedAccordion from "./GroupedAccordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, Pill, Upload, Trash2, Stethoscope } from "lucide-react";
@@ -165,56 +166,57 @@ export default function Prescriptions() {
               <p className="font-medium">Nenhuma prescrição enviada</p>
             </CardContent></Card>
           ) : (
-            <div className="space-y-3">
-              {prescriptions.map((p) => {
+            <GroupedAccordion
+              items={prescriptions}
+              groupBy={(p) => new Date(p.prescription_date).getFullYear().toString()}
+              groupLabel={(key, items) => `${key} (${items.length} prescrição${items.length > 1 ? "ões" : ""})`}
+              renderItem={(p) => {
                 const presItems = items.filter((i) => i.prescription_id === p.id);
                 const isExpanded = expandedId === p.id;
 
                 return (
-                  <Card key={p.id} className="cursor-pointer hover:shadow-sm transition-shadow" onClick={() => setExpandedId(isExpanded ? null : p.id)}>
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <span className="font-semibold text-foreground">{format(new Date(p.prescription_date), "dd/MM/yyyy")}</span>
-                          {presItems.length > 0 && <span className="text-xs text-muted-foreground">{presItems.length} medicamento(s)</span>}
-                          {p.health_professionals && <span className="text-sm text-muted-foreground">— Dr(a). {p.health_professionals.full_name}</span>}
-                        </div>
-                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
+                  <div className="p-4 cursor-pointer hover:bg-muted/30 transition-colors" onClick={() => setExpandedId(isExpanded ? null : p.id)}>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold text-foreground">{format(new Date(p.prescription_date), "dd/MM/yyyy")}</span>
+                        {presItems.length > 0 && <span className="text-xs text-muted-foreground">{presItems.length} medicamento(s)</span>}
+                        {p.health_professionals && <span className="text-sm text-muted-foreground">— Dr(a). {p.health_professionals.full_name}</span>}
                       </div>
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
+                    </div>
 
-                      {isExpanded && presItems.length > 0 && (
-                        <div className="mt-4 border-t pt-4">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Medicamento</TableHead>
-                                <TableHead>Dosagem</TableHead>
-                                <TableHead>Frequência</TableHead>
-                                <TableHead>Duração</TableHead>
-                                <TableHead>Obs.</TableHead>
+                    {isExpanded && presItems.length > 0 && (
+                      <div className="mt-4 border-t pt-4">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Medicamento</TableHead>
+                              <TableHead>Dosagem</TableHead>
+                              <TableHead>Frequência</TableHead>
+                              <TableHead>Duração</TableHead>
+                              <TableHead>Obs.</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {presItems.map((item) => (
+                              <TableRow key={item.id}>
+                                <TableCell className="font-medium">{item.medication_name}</TableCell>
+                                <TableCell>{item.dosage || "—"}</TableCell>
+                                <TableCell>{item.frequency || "—"}</TableCell>
+                                <TableCell>{item.duration || "—"}</TableCell>
+                                <TableCell className="text-muted-foreground">{item.notes || "—"}</TableCell>
                               </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {presItems.map((item) => (
-                                <TableRow key={item.id}>
-                                  <TableCell className="font-medium">{item.medication_name}</TableCell>
-                                  <TableCell>{item.dosage || "—"}</TableCell>
-                                  <TableCell>{item.frequency || "—"}</TableCell>
-                                  <TableCell>{item.duration || "—"}</TableCell>
-                                  <TableCell className="text-muted-foreground">{item.notes || "—"}</TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </TabsContent>
 

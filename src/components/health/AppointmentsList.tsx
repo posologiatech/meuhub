@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
+import GroupedAccordion from "./GroupedAccordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
@@ -212,89 +213,90 @@ export default function AppointmentsList() {
           <p className="font-medium">Nenhuma consulta agendada</p>
         </CardContent></Card>
       ) : (
-        <div className="grid gap-3">
-          {list.map((a) => {
+        <GroupedAccordion
+          items={list}
+          groupBy={(a) => a.status}
+          groupOrder={["scheduled", "completed", "cancelled"]}
+          groupLabel={(key, items) => {
+            const labels: Record<string, string> = { scheduled: "Agendadas", completed: "Realizadas", cancelled: "Canceladas" };
+            return `${labels[key] || key} (${items.length})`;
+          }}
+          renderItem={(a) => {
             const exams = getExamsForAppointment(a.id);
             const pendingCount = exams.filter(e => e.status === "pending").length;
             const completedCount = exams.filter(e => e.status === "completed").length;
 
             return (
-              <Card key={a.id} className="hover:shadow-sm transition-shadow">
-                <CardContent className="flex items-start justify-between p-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-semibold text-foreground">
-                        {format(new Date(a.date_time), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-                      </span>
-                      <span className={`text-[10px] uppercase px-2 py-0.5 rounded font-bold ${statusColors[a.status] || ""}`}>
-                        {a.status === "scheduled" ? "Agendada" : a.status === "completed" ? "Realizada" : "Cancelada"}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                      {a.health_professionals && (
-                        <span className="flex items-center gap-1"><Stethoscope className="h-3 w-3" /> {a.health_professionals.full_name}{a.health_professionals.specialty ? ` — ${a.health_professionals.specialty}` : ""}</span>
-                      )}
-                      {a.clinic_name && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {a.clinic_name}</span>}
-                      {a.chief_complaint && <span className="italic">"{a.chief_complaint}"</span>}
-                    </div>
-
-                    {/* Exams status */}
-                    {exams.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {exams.map((ex) => (
-                          <Badge
-                            key={ex.id}
-                            variant={ex.status === "completed" ? "default" : "outline"}
-                            className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800" : "border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400"}`}
-                          >
-                            {ex.status === "completed" ? <Check className="h-2.5 w-2.5" /> : <Clock className="h-2.5 w-2.5" />}
-                            {ex.exam_name}
-                            <span className="opacity-60">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
-                          </Badge>
-                        ))}
-                      </div>
+              <div className="flex items-start justify-between p-4 hover:bg-muted/30 transition-colors">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="font-semibold text-foreground">
+                      {format(new Date(a.date_time), "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    {a.health_professionals && (
+                      <span className="flex items-center gap-1"><Stethoscope className="h-3 w-3" /> {a.health_professionals.full_name}{a.health_professionals.specialty ? ` — ${a.health_professionals.specialty}` : ""}</span>
                     )}
+                    {a.clinic_name && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" /> {a.clinic_name}</span>}
+                    {a.chief_complaint && <span className="italic">"{a.chief_complaint}"</span>}
+                  </div>
 
-                    {exams.length > 0 && (
-                      <p className="text-[11px] text-muted-foreground mt-1">
-                        <FlaskConical className="h-3 w-3 inline mr-1" />
-                        {completedCount}/{exams.length} exames realizados
-                        {pendingCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
-                      </p>
-                    )}
-
-                    {a.clinic_address && a.clinic_address.trim().length > 5 && (
-                      <div className="mt-2 rounded-lg overflow-hidden border border-border max-w-md">
-                        <iframe
-                          title="Mapa"
-                          width="100%"
-                          height="120"
-                          style={{ border: 0 }}
-                          loading="lazy"
-                          referrerPolicy="no-referrer-when-downgrade"
-                          src={`https://maps.google.com/maps?q=${encodeURIComponent(a.clinic_address)}&output=embed&z=15`}
-                        />
-                        <a
-                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.clinic_address)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:underline bg-muted/50"
-                          onClick={(e) => e.stopPropagation()}
+                  {exams.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {exams.map((ex) => (
+                        <Badge
+                          key={ex.id}
+                          variant={ex.status === "completed" ? "default" : "outline"}
+                          className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800" : "border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400"}`}
                         >
-                          <MapPin className="h-3 w-3" /> {a.clinic_address} — Abrir no Google Maps
-                        </a>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-1 ml-3 shrink-0">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                  </div>
-                </CardContent>
-              </Card>
+                          {ex.status === "completed" ? <Check className="h-2.5 w-2.5" /> : <Clock className="h-2.5 w-2.5" />}
+                          {ex.exam_name}
+                          <span className="opacity-60">({ex.exam_type === "lab" ? "Lab" : "Img"})</span>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  {exams.length > 0 && (
+                    <p className="text-[11px] text-muted-foreground mt-1">
+                      <FlaskConical className="h-3 w-3 inline mr-1" />
+                      {completedCount}/{exams.length} exames realizados
+                      {pendingCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
+                    </p>
+                  )}
+
+                  {a.clinic_address && a.clinic_address.trim().length > 5 && (
+                    <div className="mt-2 rounded-lg overflow-hidden border border-border max-w-md">
+                      <iframe
+                        title="Mapa"
+                        width="100%"
+                        height="120"
+                        style={{ border: 0 }}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                        src={`https://maps.google.com/maps?q=${encodeURIComponent(a.clinic_address)}&output=embed&z=15`}
+                      />
+                      <a
+                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a.clinic_address)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-2 px-3 py-1.5 text-xs text-primary hover:underline bg-muted/50"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <MapPin className="h-3 w-3" /> {a.clinic_address} — Abrir no Google Maps
+                      </a>
+                    </div>
+                  )}
+                </div>
+                <div className="flex gap-1 ml-3 shrink-0">
+                  <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                </div>
+              </div>
             );
-          })}
-        </div>
+          }}
+        />
       )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
