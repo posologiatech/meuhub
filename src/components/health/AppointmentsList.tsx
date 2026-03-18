@@ -194,11 +194,45 @@ export default function AppointmentsList() {
   const getExamsForAppointment = (appointmentId: string) =>
     appointmentExams.filter(e => e.appointment_id === appointmentId);
 
+  // Derived filter options
+  const availableYears = [...new Set(list.map(a => new Date(a.date_time).getFullYear()))].sort((a, b) => b - a);
+  const availableSpecialties = [...new Set(
+    list.map(a => a.health_professionals?.specialty).filter(Boolean)
+  )].sort() as string[];
+  const availableProfessionals = [...new Set(
+    list.map(a => a.health_professionals?.full_name).filter(Boolean)
+  )].sort() as string[];
+
+  const filteredList = list.filter(a => {
+    if (filterYear !== "all" && new Date(a.date_time).getFullYear().toString() !== filterYear) return false;
+    if (filterStatus !== "all" && a.status !== filterStatus) return false;
+    if (filterProfessional !== "all" && a.health_professionals?.full_name !== filterProfessional) return false;
+    if (filterSpecialty !== "all" && a.health_professionals?.specialty !== filterSpecialty) return false;
+    if (filterSearch.trim()) {
+      const s = filterSearch.toLowerCase();
+      const matchName = a.health_professionals?.full_name?.toLowerCase().includes(s);
+      const matchClinic = a.clinic_name?.toLowerCase().includes(s);
+      const matchComplaint = a.chief_complaint?.toLowerCase().includes(s);
+      if (!matchName && !matchClinic && !matchComplaint) return false;
+    }
+    return true;
+  });
+
+  const hasActiveFilters = filterYear !== "all" || filterStatus !== "all" || filterProfessional !== "all" || filterSpecialty !== "all" || filterSearch.trim() !== "";
+
+  const clearFilters = () => {
+    setFilterYear("all");
+    setFilterStatus("all");
+    setFilterProfessional("all");
+    setFilterSpecialty("all");
+    setFilterSearch("");
+  };
+
   if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Consultas</h1>
           <p className="text-muted-foreground text-sm">Agenda de consultas médicas</p>
@@ -207,6 +241,66 @@ export default function AppointmentsList() {
           <Plus className="h-4 w-4 mr-2" /> Nova Consulta
         </Button>
       </div>
+
+      {/* Filters */}
+      {list.length > 0 && (
+        <Card className="mb-4">
+          <CardContent className="p-3">
+            <div className="flex items-center gap-2 mb-2">
+              <Filter className="h-4 w-4 text-muted-foreground" />
+              <span className="text-sm font-medium text-foreground">Filtros</span>
+              {hasActiveFilters && (
+                <Button variant="ghost" size="sm" className="h-6 text-xs ml-auto" onClick={clearFilters}>
+                  <X className="h-3 w-3 mr-1" /> Limpar
+                </Button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              <Select value={filterYear} onValueChange={setFilterYear}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Ano" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os anos</SelectItem>
+                  {availableYears.map(y => <SelectItem key={y} value={y.toString()}>{y}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={filterStatus} onValueChange={setFilterStatus}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos os status</SelectItem>
+                  <SelectItem value="scheduled">Agendada</SelectItem>
+                  <SelectItem value="completed">Realizada</SelectItem>
+                  <SelectItem value="cancelled">Cancelada</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={filterSpecialty} onValueChange={setFilterSpecialty}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Especialidade" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas especialidades</SelectItem>
+                  {availableSpecialties.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={filterProfessional} onValueChange={setFilterProfessional}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue placeholder="Profissional" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos profissionais</SelectItem>
+                  {availableProfessionals.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Input
+                placeholder="Buscar..."
+                value={filterSearch}
+                onChange={(e) => setFilterSearch(e.target.value)}
+                className="h-8 text-xs"
+              />
+            </div>
+            {hasActiveFilters && (
+              <p className="text-xs text-muted-foreground mt-2">
+                {filteredList.length} de {list.length} consulta{list.length !== 1 ? "s" : ""}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {patients.length === 0 && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">
@@ -219,9 +313,15 @@ export default function AppointmentsList() {
           <CalendarDays className="h-10 w-10 mb-3 opacity-40" />
           <p className="font-medium">Nenhuma consulta agendada</p>
         </CardContent></Card>
+      ) : filteredList.length === 0 && hasActiveFilters ? (
+        <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+          <Filter className="h-10 w-10 mb-3 opacity-40" />
+          <p className="font-medium">Nenhuma consulta encontrada com os filtros atuais</p>
+          <Button variant="link" size="sm" onClick={clearFilters} className="mt-2">Limpar filtros</Button>
+        </CardContent></Card>
       ) : (
         <GroupedAccordion
-          items={list}
+          items={filteredList}
           groupBy={(a) => a.status}
           groupOrder={["scheduled", "completed", "cancelled"]}
           groupLabel={(key, items) => {
@@ -255,7 +355,7 @@ export default function AppointmentsList() {
                         <Badge
                           key={ex.id}
                           variant={ex.status === "completed" ? "default" : "outline"}
-                          className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-green-100 text-green-800 border-green-200 dark:bg-green-900/30 dark:text-green-300 dark:border-green-800" : "border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-400"}`}
+                          className={`text-[10px] gap-1 ${ex.status === "completed" ? "bg-primary/10 text-primary border-primary/20" : "border-accent text-accent-foreground"}`}
                         >
                           {ex.status === "completed" ? <Check className="h-2.5 w-2.5" /> : <Clock className="h-2.5 w-2.5" />}
                           {ex.exam_name}
@@ -269,7 +369,7 @@ export default function AppointmentsList() {
                     <p className="text-[11px] text-muted-foreground mt-1">
                       <FlaskConical className="h-3 w-3 inline mr-1" />
                       {completedCount}/{exams.length} exames realizados
-                      {pendingCount > 0 && <span className="text-amber-600 dark:text-amber-400"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
+                      {pendingCount > 0 && <span className="text-destructive"> · {pendingCount} pendente{pendingCount > 1 ? "s" : ""}</span>}
                     </p>
                   )}
 
