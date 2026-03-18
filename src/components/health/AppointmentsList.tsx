@@ -57,10 +57,6 @@ export default function AppointmentsList() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(emptyAppointment);
   const [saving, setSaving] = useState(false);
-  const [appointmentExams, setAppointmentExams] = useState<AppointmentExam[]>([]);
-  const [editingExams, setEditingExams] = useState<{ exam_name: string; exam_type: string }[]>([]);
-  const [newExamName, setNewExamName] = useState("");
-  const [newExamType, setNewExamType] = useState("lab");
 
   // Filters
   const [filterYear, setFilterYear] = useState<string>("all");
