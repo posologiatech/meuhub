@@ -83,7 +83,6 @@ export default function AppointmentsList() {
   const openNew = () => {
     const defaultPatient = patients.length > 0 ? patients[0].id : "";
     setEditing({ ...emptyAppointment, patient_id: defaultPatient, date_time: new Date().toISOString().slice(0, 16) });
-    setEditingExams([]);
     setDialogOpen(true);
   };
 
@@ -94,9 +93,6 @@ export default function AppointmentsList() {
       clinic_name: a.clinic_name, clinic_address: a.clinic_address, clinic_phone: a.clinic_phone,
       chief_complaint: a.chief_complaint, notes: a.notes, status: a.status,
     });
-    // Load existing requested exams for this appointment (only pending ones for editing)
-    const existing = appointmentExams.filter(e => e.appointment_id === a.id);
-    setEditingExams(existing.map(e => ({ exam_name: e.exam_name, exam_type: e.exam_type })));
     setDialogOpen(true);
   };
 
