@@ -244,13 +244,13 @@ export default function AppointmentsList() {
         </Card>
       )}
 
-      {patients.length === 0 && (
+      {!selectedPatientId && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">
           <p>Cadastre um paciente primeiro em "Paciente" para agendar consultas.</p>
         </CardContent></Card>
       )}
 
-      {list.length === 0 && patients.length > 0 ? (
+      {list.length === 0 && selectedPatientId ? (
         <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <CalendarDays className="h-10 w-10 mb-3 opacity-40" />
           <p className="font-medium">Nenhuma consulta agendada</p>
@@ -324,13 +324,6 @@ export default function AppointmentsList() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing.id ? "Editar Consulta" : "Nova Consulta"}</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={editing.patient_id} onValueChange={(v) => set("patient_id", v)}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
             <div>
               <Label>Profissional</Label>
               <Select value={editing.professional_id} onValueChange={(v) => set("professional_id", v)}>
