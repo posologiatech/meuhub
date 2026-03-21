@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
+import { useSubscription } from "@/hooks/useSubscription";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,6 +43,7 @@ const emptyPatient: PatientData = {
 export default function PatientForm() {
   const { user } = useAuth();
   const { refreshPatients } = usePatient();
+  const { limits, plan } = useSubscription();
   const [patients, setPatients] = useState<PatientData[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -144,6 +146,16 @@ export default function PatientForm() {
   const handleAddPatient = async () => {
     if (!user || !newPatientName.trim()) return;
     const trimmedName = newPatientName.trim();
+
+    // Plan limit check
+    if (patients.length >= limits.maxPatients) {
+      toast({
+        title: "Limite do plano atingido",
+        description: `Seu plano ${plan === "free" ? "Pessoal" : plan === "clinic" ? "Clínica" : "Enterprise"} permite até ${limits.maxPatients} paciente(s). Faça upgrade para adicionar mais.`,
+        variant: "destructive",
+      });
+      return;
+    }
 
     // Check for duplicate name
     const duplicate = patients.find(
