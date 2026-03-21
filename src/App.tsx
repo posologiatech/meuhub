@@ -22,6 +22,7 @@ import Pricing from "./pages/Pricing";
 import LgpdDashboard from "./pages/LgpdDashboard";
 import ApiDocs from "./pages/ApiDocs";
 import PopulationAnalytics from "./pages/PopulationAnalytics";
+import Docs from "./pages/Docs";
 const queryClient = new QueryClient();
 
 function ThemeApplier() {
