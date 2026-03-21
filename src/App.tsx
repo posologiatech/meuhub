@@ -17,6 +17,8 @@ import NotFound from "./pages/NotFound";
 import Health from "./pages/Health";
 import SharedView from "./pages/SharedView";
 import OrgAdmin from "./pages/OrgAdmin";
+import ProfessionalPortal from "./pages/ProfessionalPortal";
+import Pricing from "./pages/Pricing";
 const queryClient = new QueryClient();
 
 function ThemeApplier() {
@@ -47,6 +49,8 @@ const App = () => (
             <Route path="/health/*" element={<Health />} />
             <Route path="/shared/:token" element={<SharedView />} />
             <Route path="/org" element={<OrgAdmin />} />
+            <Route path="/professional" element={<ProfessionalPortal />} />
+            <Route path="/pricing" element={<Pricing />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
