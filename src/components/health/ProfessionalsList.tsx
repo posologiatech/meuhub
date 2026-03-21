@@ -77,6 +77,18 @@ export default function ProfessionalsList() {
       return;
     }
 
+    // Plan limit check for new professionals
+    if (!editing.id && list.length >= limits.maxProfessionals) {
+      toast({
+        title: "Limite do plano atingido",
+        description: limits.maxProfessionals === 0
+          ? "O plano Pessoal não permite cadastro de profissionais. Faça upgrade para o plano Clínica."
+          : `Seu plano permite até ${limits.maxProfessionals} profissional(is). Faça upgrade para adicionar mais.`,
+        variant: "destructive",
+      });
+      return;
+    }
+
     // Check for duplicate name
     const duplicate = list.find(
       (p) => p.id !== editing.id && p.full_name.trim().toLowerCase() === trimmedName.toLowerCase()
