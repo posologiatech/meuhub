@@ -1,61 +1,61 @@
 
 
-# Reformulacao Geral — HealthCenter como Sistema Principal
+# Plano: Integrações com APIs de Saúde + Destaque ao Blog na Home
 
-## Resumo
+## Parte 1 — Remover botão "Painel" do Header
 
-O sistema deixa de ser um hub generico e passa a ser o HealthCenter. Usuarios comuns caem direto no HealthCenter apos login. Todas as funcionalidades administrativas (servicos, blog, ideias, analytics, etc.) ficam exclusivas dentro do painel `/admin`. A home page e reformulada para apresentar o HealthCenter. O rodape e atualizado com links do HealthCenter.
+O botão "Painel" (admin) será removido do Header. O acesso ao admin já existe dentro do sidebar do HealthCenter, tornando-o redundante na navegação pública.
 
-## Mudancas
+**Arquivo**: `src/components/Header.tsx`
+- Remover o bloco condicional `{isAdmin && <Button>Painel</Button>}` tanto no desktop quanto no mobile
 
-### 1. Home Page (`src/pages/Index.tsx`)
-- Reescrever completamente para ser uma landing page do HealthCenter
-- Remover `ServicesSection` e `AboutSection`
-- Novo hero focado em saude: Health Score, IA clinica, monitoramento
-- Secoes: Features do HealthCenter, Como Funciona, Planos (link para /pricing), Documentacao (link para /docs)
-- Manter Header com login e controles de preferencias
-- Remover links para `#servicos` e `#sobre`
+## Parte 2 — Adicionar seção Blog na Home Page
 
-### 2. Header (`src/components/Header.tsx`)
-- Remover links de navegacao para "Servicos" e "Sobre"
-- Remover link para "Blog" (fica so no admin)
-- Manter: logo, login button, PreferencesControls
-- Para admin logado: manter botao do painel admin
-- Para usuario logado nao-admin: mostrar botao "HealthCenter" que leva para `/health`
+Criar uma nova seção na home que puxa os últimos artigos publicados do blog e exibe com destaque, com link para `/blog`.
 
-### 3. Footer (`src/components/Footer.tsx`)
-- Substituir "Produtos" (lista de servicos) por links do HealthCenter: Documentacao, Planos, API
-- Substituir "Empresa > Sobre Nos / Servicos" por: LGPD, Portal Profissional, Analytics
-- Manter contato e branding Posologia
+**Arquivo novo**: `src/components/BlogPreviewSection.tsx`
+- Query aos últimos 3 posts do blog via Supabase (`blog_posts` table)
+- Cards com título, resumo, tópico e data
+- CTA "Ver todos os artigos" → `/blog`
+- Design consistente com FeaturesSection (motion, cards com borda)
 
-### 4. HeroSection (`src/components/HeroSection.tsx`)
-- Reescrever para apresentar o HealthCenter: titulo sobre gestao inteligente de saude, subtitulo sobre IA, CTAs "Comecar Agora" (login) e "Ver Documentacao" (/docs)
+**Arquivo**: `src/pages/Index.tsx`
+- Adicionar `<BlogPreviewSection />` entre HowItWorksSection e Footer
 
-### 5. Login redirect (`src/pages/Login.tsx`)
-- Manter: admin vai para `/admin`, usuario comum vai para `/health` (ja esta assim)
+## Parte 3 — Integrações com APIs de Saúde (nova seção informativa)
 
-### 6. Admin (`src/pages/Admin.tsx`)
-- Nenhuma mudanca estrutural — tudo ja esta la e continua acessivel apenas para admin
-- A aba "Saude" no bottom nav ja existe e leva para `/health`
+Adicionar uma seção na home e na documentação destacando as integrações possíveis com APIs de saúde que tornam o sistema mais inteligente. Estas são integrações planejadas/arquiteturais que agregam valor B2B:
 
-### 7. Rotas (`src/App.tsx`)
-- Manter todas as rotas existentes (nada e removido)
-- Blog, ideias, etc. continuam acessiveis por URL mas nao terao links publicos
+**Arquivo novo**: `src/components/IntegrationsSection.tsx`
+
+Seção visual na home com as seguintes integrações destacadas:
+
+| Integração | Descrição | Valor |
+|---|---|---|
+| **HL7 FHIR** | Padrão internacional de interoperabilidade — conectar com prontuários eletrônicos (PEP), hospitais, laboratórios | Importação/exportação automática de dados clínicos |
+| **OpenFDA API** | Base de dados da FDA sobre medicamentos, reações adversas, recalls | Enriquecer análise de prescrições com dados oficiais de farmacovigilância |
+| **PubMed/NCBI API** | Acesso a artigos científicos e evidências clínicas | Fundamentar recomendações do Health Score com literatura científica |
+| **ICD-11 (OMS)** | Classificação Internacional de Doenças | Padronizar diagnósticos e condições dos pacientes |
+| **ANVISA API** | Dados regulatórios de medicamentos no Brasil | Validação de registros, bulas e alertas sanitários |
+| **TISS/ANS** | Padrão de comunicação com operadoras de saúde brasileiras | Integração com planos de saúde para autorizações e guias |
+
+Design: grid de cards com ícones, animações framer-motion, badge "Em breve" ou "Disponível"
 
 ## Arquivos Modificados
 
-| Arquivo | Acao |
+| Arquivo | Ação |
 |---|---|
-| `src/pages/Index.tsx` | Reescrever — landing page do HealthCenter |
-| `src/components/Header.tsx` | Remover links servicos/sobre/blog, adicionar link HealthCenter para logados |
-| `src/components/Footer.tsx` | Substituir links por conteudo HealthCenter |
-| `src/components/HeroSection.tsx` | Reescrever hero para HealthCenter |
+| `src/components/Header.tsx` | Remover botão "Painel" (desktop e mobile) |
+| `src/components/BlogPreviewSection.tsx` | **Criar** — seção de preview do blog |
+| `src/components/IntegrationsSection.tsx` | **Criar** — seção de integrações com APIs de saúde |
+| `src/pages/Index.tsx` | Adicionar BlogPreviewSection e IntegrationsSection |
 
-## O que NAO muda
+## Ordem das seções na Home
 
-- Nenhuma rota e removida
-- Painel admin continua identico
-- HealthCenter e todo o modulo de saude continuam intactos
-- Blog, ideias, servicos continuam funcionando (acessiveis apenas via admin)
-- Sistema de autenticacao e roles inalterado
+1. Hero
+2. Features
+3. Integrações com APIs de Saúde (novo)
+4. Como Funciona
+5. Blog (novo)
+6. Footer
 
