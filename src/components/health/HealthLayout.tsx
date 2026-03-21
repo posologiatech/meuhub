@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import HealthChatBubble from "@/components/health/HealthChatBubble";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
+import { useSubscription } from "@/hooks/useSubscription";
 import {
   LayoutDashboard,
   User,
@@ -27,6 +28,11 @@ import {
   Link2,
   Globe,
   Users,
+  CalendarDays as CalendarIcon,
+  ClipboardList,
+  Bed,
+  Building,
+  Network,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -70,6 +76,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { signOut, isAdmin } = useAuth();
   const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, isOrgUser, userOrg, userProfile } = usePatient();
+  const { limits } = useSubscription();
   const [collapsed, setCollapsed] = useState(false);
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
@@ -190,6 +197,52 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
             </p>
           )}
           {healthNav.map((item) => <NavItem key={item.to} {...item} />)}
+
+          {/* Gestão Clínica — Clinic+ */}
+          {limits.hasClinicFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Gestão Clínica
+                </p>
+              )}
+              <NavItem to="/health/clinic-agenda" icon={CalendarIcon} label="Agenda" />
+              <NavItem to="/health/clinic-queue" icon={ClipboardList} label="Fila de Atendimento" />
+              <NavItem to="/health/digital-prescription" icon={Pill} label="Receituário Digital" />
+            </>
+          )}
+
+          {/* Gestão Hospitalar — Enterprise */}
+          {limits.hasHospitalFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Hospitalar
+                </p>
+              )}
+              <NavItem to="/health/bed-management" icon={Bed} label="Leitos e Internações" />
+              <NavItem to="/health/multi-unit" icon={Building} label="Multi-unidade" />
+              <NavItem to="/health/hospital-dashboard" icon={BarChart3} label="Indicadores" />
+            </>
+          )}
+
+          {/* Operadoras — Enterprise */}
+          {limits.hasInsurerFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Operadoras
+                </p>
+              )}
+              <NavItem to="/health/beneficiaries" icon={Users} label="Beneficiários" />
+              <NavItem to="/health/tiss-auth" icon={FileText} label="Autorização TISS" />
+              <NavItem to="/health/audit" icon={Shield} label="Auditoria" />
+              <NavItem to="/health/provider-network" icon={Network} label="Rede Credenciada" />
+            </>
+          )}
 
           <Separator className="my-3 bg-sidebar-border" />
 
