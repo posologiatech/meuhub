@@ -342,13 +342,7 @@ export default function ImagingExams() {
 
   const renderFormFields = (isEdit: boolean) => (
     <div className="grid gap-4 py-2">
-      <div>
-        <Label>Paciente *</Label>
-        <Select value={formData.patient_id} onValueChange={(v) => setFormData((e) => ({ ...e, patient_id: v }))}>
-          <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-          <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-        </Select>
-      </div>
+      {/* Patient is auto-set from context */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label>Modalidade</Label>
@@ -459,7 +453,7 @@ export default function ImagingExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Imagem</h1>
           <p className="text-muted-foreground text-sm">Exames diagnósticos e procedimentos médicos</p>
         </div>
-        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", modality: "RX", custom_modality: "", linked_appointment_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setFormData({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId, modality: "RX", custom_modality: "", linked_appointment_id: "" }); setSelectedFiles([]); setDialogOpen(true); }} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
