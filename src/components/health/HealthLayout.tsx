@@ -3,6 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 import HealthChatBubble from "@/components/health/HealthChatBubble";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
+import { useSubscription } from "@/hooks/useSubscription";
+import { usePatient } from "@/contexts/PatientContext";
 import {
   LayoutDashboard,
   User,
