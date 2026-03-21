@@ -95,6 +95,56 @@ export type Database = {
         }
         Relationships: []
       }
+      api_keys: {
+        Row: {
+          created_at: string
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          key_hash: string
+          key_prefix: string
+          label: string
+          last_used_at: string | null
+          org_id: string | null
+          scopes: string[]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          key_hash: string
+          key_prefix: string
+          label?: string
+          last_used_at?: string | null
+          org_id?: string | null
+          scopes?: string[]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          key_hash?: string
+          key_prefix?: string
+          label?: string
+          last_used_at?: string | null
+          org_id?: string | null
+          scopes?: string[]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "api_keys_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       appointment_exams: {
         Row: {
           appointment_id: string
@@ -325,6 +375,94 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      consent_records: {
+        Row: {
+          consent_type: string
+          created_at: string
+          description: string
+          granted_at: string
+          id: string
+          ip_address: string | null
+          is_active: boolean
+          patient_id: string
+          revoked_at: string | null
+          user_id: string
+        }
+        Insert: {
+          consent_type?: string
+          created_at?: string
+          description?: string
+          granted_at?: string
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean
+          patient_id: string
+          revoked_at?: string | null
+          user_id: string
+        }
+        Update: {
+          consent_type?: string
+          created_at?: string
+          description?: string
+          granted_at?: string
+          id?: string
+          ip_address?: string | null
+          is_active?: boolean
+          patient_id?: string
+          revoked_at?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "consent_records_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      data_export_requests: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          file_url: string | null
+          id: string
+          patient_id: string
+          request_type: string
+          status: string
+          user_id: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          file_url?: string | null
+          id?: string
+          patient_id: string
+          request_type?: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          file_url?: string | null
+          id?: string
+          patient_id?: string
+          request_type?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "data_export_requests_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       exam_files: {
         Row: {
@@ -868,6 +1006,62 @@ export type Database = {
         }
         Relationships: []
       }
+      population_analytics: {
+        Row: {
+          active_patients: number
+          age_distribution: Json
+          alert_summary: Json
+          avg_health_score: number | null
+          created_at: string
+          gender_distribution: Json
+          id: string
+          org_id: string
+          parameter_distribution: Json
+          period_end: string
+          period_start: string
+          top_conditions: Json
+          total_patients: number
+        }
+        Insert: {
+          active_patients?: number
+          age_distribution?: Json
+          alert_summary?: Json
+          avg_health_score?: number | null
+          created_at?: string
+          gender_distribution?: Json
+          id?: string
+          org_id: string
+          parameter_distribution?: Json
+          period_end: string
+          period_start: string
+          top_conditions?: Json
+          total_patients?: number
+        }
+        Update: {
+          active_patients?: number
+          age_distribution?: Json
+          alert_summary?: Json
+          avg_health_score?: number | null
+          created_at?: string
+          gender_distribution?: Json
+          id?: string
+          org_id?: string
+          parameter_distribution?: Json
+          period_end?: string
+          period_start?: string
+          top_conditions?: Json
+          total_patients?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "population_analytics_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prescription_items: {
         Row: {
           created_at: string
@@ -1283,6 +1477,91 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      webhook_logs: {
+        Row: {
+          created_at: string
+          event: string
+          id: string
+          payload: Json
+          response_body: string | null
+          response_status: number | null
+          webhook_id: string
+        }
+        Insert: {
+          created_at?: string
+          event: string
+          id?: string
+          payload?: Json
+          response_body?: string | null
+          response_status?: number | null
+          webhook_id: string
+        }
+        Update: {
+          created_at?: string
+          event?: string
+          id?: string
+          payload?: Json
+          response_body?: string | null
+          response_status?: number | null
+          webhook_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webhook_logs_webhook_id_fkey"
+            columns: ["webhook_id"]
+            isOneToOne: false
+            referencedRelation: "webhooks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      webhooks: {
+        Row: {
+          created_at: string
+          events: string[]
+          failure_count: number
+          id: string
+          is_active: boolean
+          last_triggered_at: string | null
+          org_id: string | null
+          secret: string
+          url: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          events?: string[]
+          failure_count?: number
+          id?: string
+          is_active?: boolean
+          last_triggered_at?: string | null
+          org_id?: string | null
+          secret?: string
+          url: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          events?: string[]
+          failure_count?: number
+          id?: string
+          is_active?: boolean
+          last_triggered_at?: string | null
+          org_id?: string | null
+          secret?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "webhooks_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
