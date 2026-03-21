@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import HealthChatBubble from "@/components/health/HealthChatBubble";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
@@ -23,10 +23,10 @@ import {
   PanelLeft,
   UserCog,
   Activity,
-  Bell,
   BookOpen,
   Link2,
   Globe,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -68,9 +68,8 @@ const adminNav = [
 
 export default function HealthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
-  const navigate = useNavigate();
   const { signOut, isAdmin } = useAuth();
-  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId } = usePatient();
+  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, isOrgUser, userOrg, userProfile } = usePatient();
   const [collapsed, setCollapsed] = useState(false);
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
@@ -95,6 +94,10 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
     </Link>
   );
 
+  const roleLabel = isOrgUser
+    ? userOrg?.role === "owner" ? "Proprietário" : userOrg?.role === "admin" ? "Administrador" : userOrg?.role === "professional" ? "Profissional" : "Membro"
+    : "Conta pessoal";
+
   return (
     <div className="flex min-h-screen bg-background">
       {/* Sidebar */}
@@ -102,21 +105,44 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
         "bg-sidebar-background text-sidebar-foreground flex flex-col shrink-0 border-r border-sidebar-border transition-all duration-200",
         collapsed ? "w-16" : "w-64"
       )}>
-        {/* Header */}
+        {/* Header — Contextual B2B/B2C */}
         <div className={cn("p-4 border-b border-sidebar-border flex items-center", collapsed ? "justify-center" : "justify-between")}>
           {!collapsed ? (
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-                <HeartPulse className="h-4 w-4 text-primary" />
-              </div>
-              <div>
-                <h1 className="text-sm font-bold tracking-tight text-sidebar-primary">HealthCenter</h1>
-                <p className="text-[10px] text-sidebar-foreground/50">Central de Saúde</p>
-              </div>
+            <div className="flex items-center gap-2 min-w-0">
+              {isOrgUser && userOrg ? (
+                <>
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 shrink-0">
+                    {userOrg.logo_url ? (
+                      <img src={userOrg.logo_url} alt="" className="h-6 w-6 rounded" />
+                    ) : (
+                      <Building2 className="h-4 w-4 text-primary" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <h1 className="text-sm font-bold tracking-tight text-sidebar-primary truncate">{userOrg.name}</h1>
+                    <p className="text-[10px] text-sidebar-foreground/50">{roleLabel}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <Avatar className="h-8 w-8 shrink-0">
+                    {userProfile?.avatar_url && <AvatarImage src={userProfile.avatar_url} />}
+                    <AvatarFallback className="text-[10px]">
+                      {getInitials(userProfile?.display_name || "U")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="min-w-0">
+                    <h1 className="text-sm font-bold tracking-tight text-sidebar-primary truncate">
+                      {userProfile?.display_name || "HealthCenter"}
+                    </h1>
+                    <p className="text-[10px] text-sidebar-foreground/50">{roleLabel}</p>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-              <HeartPulse className="h-4 w-4 text-primary" />
+              {isOrgUser ? <Building2 className="h-4 w-4 text-primary" /> : <HeartPulse className="h-4 w-4 text-primary" />}
             </div>
           )}
           <Button
@@ -129,23 +155,15 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
           </Button>
         </div>
 
-        {/* Patient selector */}
+        {/* Patient selector — fixed avatar duplication */}
         {patients.length > 0 && !collapsed && (
           <div className="p-3 border-b border-sidebar-border">
             <label className="text-[10px] uppercase tracking-wider text-sidebar-foreground/50 mb-1.5 block font-medium">
-              Paciente ativo
+              {isOrgUser ? "Paciente" : "Meus dependentes"}
             </label>
             <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
               <SelectTrigger className="w-full bg-sidebar-accent/30 border-sidebar-border text-sidebar-foreground text-sm h-9">
-                <div className="flex items-center gap-2 truncate">
-                  {selectedPatient && (
-                    <Avatar className="h-5 w-5">
-                      {selectedPatient.avatar_url && <AvatarImage src={selectedPatient.avatar_url} />}
-                      <AvatarFallback className="text-[8px]">{getInitials(selectedPatient.full_name)}</AvatarFallback>
-                    </Avatar>
-                  )}
-                  <SelectValue placeholder="Selecione" />
-                </div>
+                <SelectValue placeholder="Selecione" />
               </SelectTrigger>
               <SelectContent>
                 {patients.map(p => (
@@ -166,39 +184,44 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
 
         {/* Nav sections */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
-          {/* Health modules */}
           {!collapsed && (
             <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
               Saúde
             </p>
           )}
-          {healthNav.map((item) => (
-            <NavItem key={item.to} {...item} />
-          ))}
+          {healthNav.map((item) => <NavItem key={item.to} {...item} />)}
 
           <Separator className="my-3 bg-sidebar-border" />
 
-          {/* Platform modules */}
           {!collapsed && (
             <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
               Plataforma
             </p>
           )}
-          {platformNav.map((item) => (
-            <NavItem key={item.to} {...item} />
-          ))}
+          {platformNav.map((item) => <NavItem key={item.to} {...item} />)}
 
           <Separator className="my-3 bg-sidebar-border" />
 
-          {/* Integrations */}
           {!collapsed && (
             <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
               Integrações
             </p>
           )}
-          {integrationsNav.map((item) => (
-            <NavItem key={item.to} {...item} />
-          ))}
+          {integrationsNav.map((item) => <NavItem key={item.to} {...item} />)}
+
+          {/* Org management — B2B only */}
+          {isOrgUser && (userOrg?.role === "owner" || userOrg?.role === "admin") && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Organização
+                </p>
+              )}
+              <NavItem to="/health/org-admin" icon={Users} label="Gestão de Equipe" />
+              <NavItem to="/health/analytics" icon={BarChart3} label="Analytics" />
+            </>
+          )}
 
           {/* Admin-only */}
           {isAdmin && (
@@ -209,9 +232,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
                   Administração
                 </p>
               )}
-              {adminNav.map((item) => (
-                <NavItem key={item.to} {...item} />
-              ))}
+              {adminNav.map((item) => <NavItem key={item.to} {...item} />)}
             </>
           )}
         </nav>
