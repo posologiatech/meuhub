@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, LogIn, LayoutDashboard, LogOut, HeartPulse } from "lucide-react";
+import { Menu, X, LogOut, HeartPulse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -35,14 +35,6 @@ export function Header() {
 
           {user ? (
             <div className="flex items-center gap-2">
-              {isAdmin && (
-                <Button variant="outline" size="sm" className="border-border/50" asChild>
-                  <Link to="/admin">
-                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                    {t("nav.panel")}
-                  </Link>
-                </Button>
-              )}
               <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
                 <Link to="/health">
                   <HeartPulse className="mr-1.5 h-4 w-4" />
@@ -84,14 +76,6 @@ export function Header() {
             </Link>
             {user ? (
               <>
-                {isAdmin && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to="/admin" onClick={() => setMobileOpen(false)}>
-                      <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                      {t("nav.panel")}
-                    </Link>
-                  </Button>
-                )}
                 <Button size="sm" className="bg-primary text-primary-foreground" asChild>
                   <Link to="/health" onClick={() => setMobileOpen(false)}>
                     <HeartPulse className="mr-1.5 h-4 w-4" />
