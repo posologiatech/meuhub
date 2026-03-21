@@ -374,6 +374,56 @@ export type Database = {
           },
         ]
       }
+      health_alerts: {
+        Row: {
+          alert_type: string
+          created_at: string
+          description: string
+          id: string
+          is_dismissed: boolean
+          is_read: boolean
+          patient_id: string
+          related_data: Json | null
+          severity: string
+          title: string
+          user_id: string
+        }
+        Insert: {
+          alert_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_dismissed?: boolean
+          is_read?: boolean
+          patient_id: string
+          related_data?: Json | null
+          severity?: string
+          title: string
+          user_id: string
+        }
+        Update: {
+          alert_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_dismissed?: boolean
+          is_read?: boolean
+          patient_id?: string
+          related_data?: Json | null
+          severity?: string
+          title?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "health_alerts_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       health_professionals: {
         Row: {
           clinic_address: string | null
@@ -907,6 +957,79 @@ export type Database = {
           },
         ]
       }
+      professional_notes: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          patient_id: string
+          professional_user_id: string
+          updated_at: string
+        }
+        Insert: {
+          content?: string
+          created_at?: string
+          id?: string
+          patient_id: string
+          professional_user_id: string
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          patient_id?: string
+          professional_user_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "professional_notes_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      professional_patient_access: {
+        Row: {
+          created_at: string
+          granted_by: string
+          id: string
+          is_active: boolean
+          patient_id: string
+          professional_user_id: string
+          scope: string[]
+        }
+        Insert: {
+          created_at?: string
+          granted_by: string
+          id?: string
+          is_active?: boolean
+          patient_id: string
+          professional_user_id: string
+          scope?: string[]
+        }
+        Update: {
+          created_at?: string
+          granted_by?: string
+          id?: string
+          is_active?: boolean
+          patient_id?: string
+          professional_user_id?: string
+          scope?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "professional_patient_access_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           avatar_url: string | null
@@ -1183,6 +1306,10 @@ export type Database = {
       }
       is_org_member: {
         Args: { _org_id: string; _user_id: string }
+        Returns: boolean
+      }
+      professional_has_access: {
+        Args: { _patient_id: string; _prof_user_id: string }
         Returns: boolean
       }
     }
