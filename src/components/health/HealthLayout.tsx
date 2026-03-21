@@ -184,7 +184,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
             <>
               <Separator className="my-3 bg-sidebar-border" />
               {!collapsed && (
-                <p className="text-[10px] uppercase tracking-wider text-red-400/70 font-semibold px-3 pt-1 pb-1">
+                <p className="text-[10px] uppercase tracking-wider text-destructive/70 font-semibold px-3 pt-1 pb-1">
                   Administração
                 </p>
               )}
