@@ -41,3 +41,6 @@ verify_jwt = false
 
 [functions.health-chat]
 verify_jwt = false
+
+[functions.health-alerts]
+verify_jwt = false
