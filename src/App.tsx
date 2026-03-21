@@ -22,6 +22,7 @@ import Pricing from "./pages/Pricing";
 import LgpdDashboard from "./pages/LgpdDashboard";
 import ApiDocs from "./pages/ApiDocs";
 import PopulationAnalytics from "./pages/PopulationAnalytics";
+import Docs from "./pages/Docs";
 const queryClient = new QueryClient();
 
 function ThemeApplier() {
@@ -57,6 +58,7 @@ const App = () => (
             <Route path="/lgpd" element={<LgpdDashboard />} />
             <Route path="/api-docs" element={<ApiDocs />} />
             <Route path="/analytics" element={<PopulationAnalytics />} />
+            <Route path="/docs" element={<Docs />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
