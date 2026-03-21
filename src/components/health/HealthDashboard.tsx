@@ -183,6 +183,11 @@ export default function HealthDashboard() {
         </Card>
       )}
 
+      {/* Health Score */}
+      <div className="mb-6">
+        <HealthScore />
+      </div>
+
       {/* Main grid: Avatar + Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
         {/* Avatar */}
