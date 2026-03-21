@@ -71,30 +71,18 @@ const priorityColors: Record<string, string> = {
 
 export default function HealthDashboard() {
   const { user } = useAuth();
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>("");
+  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, loading: patientsLoading } = usePatient();
   const [summary, setSummary] = useState<HealthSummaryData | null>(null);
   const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
 
-  const selectedPatient = patients.find(p => p.id === selectedPatientId) || null;
-
   const fetchBase = useCallback(async () => {
-    if (!user) return;
-    const [patRes, apptRes] = await Promise.all([
-      supabase.from("patients").select("id, full_name, avatar_url").eq("user_id", user.id).order("created_at"),
-      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }).limit(5),
-    ]);
-    const pats = (patRes.data as any[]) || [];
-    setPatients(pats);
-    if (pats.length > 0 && !selectedPatientId) {
-      setSelectedPatientId(pats[0].id);
-    }
+    if (!user || !selectedPatientId) return;
+    const apptRes = await supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }).limit(5);
     setRecentAppointments((apptRes.data as any[]) || []);
     setLoading(false);
-    return pats;
-  }, [user]);
+  }, [user, selectedPatientId]);
 
   const fetchSummary = useCallback(async (patientId: string) => {
     setAnalyzing(true);
