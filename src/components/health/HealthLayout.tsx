@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import HealthChatBubble from "@/components/health/HealthChatBubble";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import {
   LayoutDashboard,
   User,
@@ -14,23 +15,27 @@ import {
   LogOut,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
-// Sorted alphabetically (except Dashboard first)
 const navItems = [
   { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
+  { to: "/health/patient", icon: User, label: "Paciente" },
+  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
   { to: "/health/appointments", icon: CalendarDays, label: "Consultas" },
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
-  { to: "/health/patient", icon: User, label: "Paciente" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { signOut } = useAuth();
+  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId } = usePatient();
+
+  const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -44,6 +49,41 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
             Central de Saúde
           </p>
         </div>
+
+        {/* Patient selector */}
+        {patients.length > 0 && (
+          <div className="p-3 border-b border-sidebar-border">
+            <label className="text-[10px] uppercase tracking-wider text-sidebar-foreground/50 mb-1.5 block font-medium">
+              Paciente ativo
+            </label>
+            <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
+              <SelectTrigger className="w-full bg-sidebar-accent/30 border-sidebar-border text-sidebar-foreground text-sm h-9">
+                <div className="flex items-center gap-2 truncate">
+                  {selectedPatient && (
+                    <Avatar className="h-5 w-5">
+                      {selectedPatient.avatar_url && <AvatarImage src={selectedPatient.avatar_url} />}
+                      <AvatarFallback className="text-[8px]">{getInitials(selectedPatient.full_name)}</AvatarFallback>
+                    </Avatar>
+                  )}
+                  <SelectValue placeholder="Selecione" />
+                </div>
+              </SelectTrigger>
+              <SelectContent>
+                {patients.map(p => (
+                  <SelectItem key={p.id} value={p.id}>
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-5 w-5">
+                        {p.avatar_url && <AvatarImage src={p.avatar_url} />}
+                        <AvatarFallback className="text-[8px]">{getInitials(p.full_name)}</AvatarFallback>
+                      </Avatar>
+                      {p.full_name}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
 
         <nav className="flex-1 p-3 space-y-1">
           {navItems.map((item) => {
