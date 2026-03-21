@@ -183,7 +183,7 @@ export default function Prescriptions() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Prescrições</h1>
           <p className="text-muted-foreground text-sm">Upload, extração e análise farmacêutica</p>
         </div>
-        <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId }); setDialogOpen(true); }} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Nova Prescrição
         </Button>
       </div>
@@ -492,13 +492,6 @@ export default function Prescriptions() {
         <DialogContent>
           <DialogHeader><DialogTitle>Nova Prescrição</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={newPrescription.patient_id} onValueChange={(v) => setNewPrescription((e) => ({ ...e, patient_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
             <div>
               <Label>Profissional Prescritor</Label>
               <Select value={newPrescription.professional_id} onValueChange={(v) => setNewPrescription((e) => ({ ...e, professional_id: v }))}>
