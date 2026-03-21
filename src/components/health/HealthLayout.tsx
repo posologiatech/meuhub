@@ -198,6 +198,52 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
           )}
           {healthNav.map((item) => <NavItem key={item.to} {...item} />)}
 
+          {/* Gestão Clínica — Clinic+ */}
+          {limits.hasClinicFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Gestão Clínica
+                </p>
+              )}
+              <NavItem to="/health/clinic-agenda" icon={CalendarIcon} label="Agenda" />
+              <NavItem to="/health/clinic-queue" icon={ClipboardList} label="Fila de Atendimento" />
+              <NavItem to="/health/digital-prescription" icon={Pill} label="Receituário Digital" />
+            </>
+          )}
+
+          {/* Gestão Hospitalar — Enterprise */}
+          {limits.hasHospitalFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Hospitalar
+                </p>
+              )}
+              <NavItem to="/health/bed-management" icon={Bed} label="Leitos e Internações" />
+              <NavItem to="/health/multi-unit" icon={Building} label="Multi-unidade" />
+              <NavItem to="/health/hospital-dashboard" icon={BarChart3} label="Indicadores" />
+            </>
+          )}
+
+          {/* Operadoras — Enterprise */}
+          {limits.hasInsurerFeatures && (
+            <>
+              <Separator className="my-3 bg-sidebar-border" />
+              {!collapsed && (
+                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+                  Operadoras
+                </p>
+              )}
+              <NavItem to="/health/beneficiaries" icon={Users} label="Beneficiários" />
+              <NavItem to="/health/tiss-auth" icon={FileText} label="Autorização TISS" />
+              <NavItem to="/health/audit" icon={Shield} label="Auditoria" />
+              <NavItem to="/health/provider-network" icon={Network} label="Rede Credenciada" />
+            </>
+          )}
+
           <Separator className="my-3 bg-sidebar-border" />
 
           {!collapsed && (
