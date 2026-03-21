@@ -137,6 +137,7 @@ export default function PatientForm() {
       toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Dados salvos com sucesso!" });
+      refreshPatients();
     }
   };
 
@@ -169,6 +170,7 @@ export default function PatientForm() {
     setNewPatientDialogOpen(false);
     setNewPatientName("");
     await fetchPatients();
+    await refreshPatients();
     setPatients(prev => {
       const idx = prev.findIndex(p => p.id === newPat.id);
       if (idx >= 0) setSelectedIndex(idx);
@@ -188,6 +190,7 @@ export default function PatientForm() {
     toast({ title: "Paciente removido" });
     setSelectedIndex(0);
     fetchPatients();
+    refreshPatients();
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
