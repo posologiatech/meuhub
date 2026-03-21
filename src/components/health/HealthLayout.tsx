@@ -28,6 +28,18 @@ import {
   Link2,
   Globe,
   Users,
+  CalendarDays as CalendarIcon,
+  ClipboardList,
+  Bed,
+  Building,
+  Network,
+} from "lucide-react";
+  UserCog,
+  Activity,
+  BookOpen,
+  Link2,
+  Globe,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -71,6 +83,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { signOut, isAdmin } = useAuth();
   const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, isOrgUser, userOrg, userProfile } = usePatient();
+  const { limits } = useSubscription();
   const [collapsed, setCollapsed] = useState(false);
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
