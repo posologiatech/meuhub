@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
 import HealthScore from "./HealthScore";
+import ShareDialog from "./ShareDialog";
 import { cn } from "@/lib/utils";
 
 interface Recommendation {
@@ -157,6 +158,7 @@ export default function HealthDashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <ShareDialog />
           <Button
             variant="outline"
             onClick={() => fetchSummary(selectedPatientId)}
