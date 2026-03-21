@@ -111,10 +111,8 @@ async function callLovableFallback(apiKey: string, messages: any[]): Promise<AIR
   };
 }
 
-// Estimate cost per token based on provider
 function estimateCost(provider: ProviderConfig | null, tokensInput: number, tokensOutput: number): number {
   if (!provider) {
-    // Lovable fallback - approximate cost
     return (tokensInput * 0.0001 + tokensOutput * 0.0004) / 1000;
   }
   return (tokensInput * provider.costPer1kInput + tokensOutput * provider.costPer1kOutput) / 1000;
@@ -124,7 +122,6 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
   try {
-    // --- Authentication: require valid JWT and admin role ---
     const authHeader = req.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -150,20 +147,24 @@ serve(async (req) => {
 
     const userId = claimsData.claims.sub;
 
-    const { data: hasAdminRole } = await supabaseAuth.rpc("has_role", {
-      _user_id: userId,
-      _role: "admin",
-    });
-
-    if (!hasAdminRole) {
-      return new Response(JSON.stringify({ error: "Admin access required" }), {
-        status: 403,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-    // --- End authentication ---
-
     const { prompt, currentText, type } = await req.json();
+
+    // "translate" type doesn't require admin — any authenticated user can use it
+    const requiresAdmin = type !== "translate";
+
+    if (requiresAdmin) {
+      const { data: hasAdminRole } = await supabaseAuth.rpc("has_role", {
+        _user_id: userId,
+        _role: "admin",
+      });
+
+      if (!hasAdminRole) {
+        return new Response(JSON.stringify({ error: "Admin access required" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
 
     let systemPrompt = "";
     if (type === "rewrite") {
@@ -186,6 +187,10 @@ O texto deve ser em português do Brasil.`;
 O usuário vai descrever o estilo desejado. Responda APENAS com um JSON válido no formato:
 {\\"primary\\":\\"HSL_VALUE\\",\\"accent\\":\\"HSL_VALUE\\",\\"background\\":\\"HSL_VALUE\\",\\"foreground\\":\\"HSL_VALUE\\"}
 Onde HSL_VALUE é no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explicações, apenas o JSON.`;
+    } else if (type === "translate") {
+      systemPrompt = `Você é um tradutor médico-farmacêutico profissional. Traduza o texto a seguir do inglês para o português do Brasil.
+Mantenha a terminologia técnica médica precisa. Responda APENAS com a tradução, sem explicações ou formatação extra.
+Se o texto já estiver em português, retorne-o como está.`;
     }
 
     const messages = [{ role: "system", content: systemPrompt }];
@@ -231,7 +236,6 @@ Onde HSL_VALUE é no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica�
           result = await callOpenAICompat(provider.url, config.key, provider.model, messages);
         }
 
-        // Log AI usage
         const cost = estimateCost(provider, result.tokensInput, result.tokensOutput);
         await supabaseAdmin.from("ai_usage_log").insert({
           user_id: userId,
@@ -260,7 +264,6 @@ Onde HSL_VALUE é no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica�
     try {
       const result = await callLovableFallback(LOVABLE_API_KEY, messages);
       
-      // Log AI usage for Lovable fallback
       const cost = estimateCost(null, result.tokensInput, result.tokensOutput);
       await supabaseAdmin.from("ai_usage_log").insert({
         user_id: userId,
