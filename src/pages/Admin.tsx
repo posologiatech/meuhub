@@ -185,7 +185,7 @@ export default function Admin() {
           </div>
         )}
         {activeTab === "settings" && <div className="space-y-8"><ApiKeysSection /></div>}
-      </main>
+      </div>
 
 
       <ServiceFormDialog open={formOpen} onOpenChange={setFormOpen} service={editingService} categories={categories} onSave={handleSave} />
