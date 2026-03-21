@@ -41,6 +41,7 @@ const emptyPatient: PatientData = {
 
 export default function PatientForm() {
   const { user } = useAuth();
+  const { refreshPatients } = usePatient();
   const [patients, setPatients] = useState<PatientData[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(true);
