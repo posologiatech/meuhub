@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { useSubscription } from "@/hooks/useSubscription";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,7 @@ const empty: Professional = {
 
 export default function ProfessionalsList() {
   const { user } = useAuth();
+  const { limits, plan } = useSubscription();
   const [list, setList] = useState<Professional[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -72,6 +74,18 @@ export default function ProfessionalsList() {
     const trimmedName = editing.full_name.trim();
     if (!trimmedName) {
       toast({ title: "Nome é obrigatório", variant: "destructive" });
+      return;
+    }
+
+    // Plan limit check for new professionals
+    if (!editing.id && list.length >= limits.maxProfessionals) {
+      toast({
+        title: "Limite do plano atingido",
+        description: limits.maxProfessionals === 0
+          ? "O plano Pessoal não permite cadastro de profissionais. Faça upgrade para o plano Clínica."
+          : `Seu plano permite até ${limits.maxProfessionals} profissional(is). Faça upgrade para adicionar mais.`,
+        variant: "destructive",
+      });
       return;
     }
 

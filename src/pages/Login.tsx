@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, Mail, Lock, HeartPulse, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/hooks/useTranslation";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
 export default function Login() {
@@ -14,7 +15,48 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const { signIn, signInWithGoogle, user, isAdmin, adminChecked } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { t } = useTranslation();
+
+  // Handle invite token acceptance
+  useEffect(() => {
+    const inviteToken = searchParams.get("invite");
+    if (inviteToken && user) {
+      acceptInvite(inviteToken);
+    }
+  }, [user, searchParams]);
+
+  const acceptInvite = async (token: string) => {
+    try {
+      const { data: invite, error } = await supabase
+        .from("trial_invites")
+        .select("*")
+        .eq("token", token)
+        .eq("is_active", true)
+        .is("accepted_at", null)
+        .maybeSingle();
+
+      if (error || !invite) {
+        toast.error("Convite inválido ou expirado.");
+        return;
+      }
+
+      if (new Date(invite.expires_at) < new Date()) {
+        toast.error("Este convite expirou.");
+        return;
+      }
+
+      // Accept the invite
+      await supabase
+        .from("trial_invites")
+        .update({ accepted_at: new Date().toISOString() })
+        .eq("id", invite.id);
+
+      toast.success(`Trial ${invite.plan_level === "clinic" ? "Clínica" : "Enterprise"} ativado por ${invite.trial_days} dias!`);
+    } catch {
+      toast.error("Erro ao aceitar convite.");
+    }
+  };
 
   useEffect(() => {
     if (user && adminChecked) {
