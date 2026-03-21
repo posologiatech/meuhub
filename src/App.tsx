@@ -58,6 +58,7 @@ const App = () => (
             <Route path="/lgpd" element={<LgpdDashboard />} />
             <Route path="/api-docs" element={<ApiDocs />} />
             <Route path="/analytics" element={<PopulationAnalytics />} />
+            <Route path="/docs" element={<Docs />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
