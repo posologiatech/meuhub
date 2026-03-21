@@ -1460,6 +1460,45 @@ export type Database = {
         }
         Relationships: []
       }
+      trial_invites: {
+        Row: {
+          accepted_at: string | null
+          created_at: string
+          email: string
+          expires_at: string
+          id: string
+          invited_by: string
+          is_active: boolean
+          plan_level: string
+          token: string
+          trial_days: number
+        }
+        Insert: {
+          accepted_at?: string | null
+          created_at?: string
+          email: string
+          expires_at?: string
+          id?: string
+          invited_by: string
+          is_active?: boolean
+          plan_level: string
+          token?: string
+          trial_days?: number
+        }
+        Update: {
+          accepted_at?: string | null
+          created_at?: string
+          email?: string
+          expires_at?: string
+          id?: string
+          invited_by?: string
+          is_active?: boolean
+          plan_level?: string
+          token?: string
+          trial_days?: number
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
