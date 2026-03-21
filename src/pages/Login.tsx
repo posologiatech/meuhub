@@ -1,27 +1,14 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Mail, Lock, Cross, ExternalLink } from "lucide-react";
+import { ArrowRight, Mail, Lock, HeartPulse, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/hooks/useTranslation";
-import { usePreferences } from "@/contexts/PreferencesContext";
 import { toast } from "sonner";
-import loginHeader from "@/assets/login-header.jpg";
-import { CyberneticLogin } from "@/components/layouts/cybernetic/CyberneticLogin";
-import { ClinicalLogin } from "@/components/layouts/clinical/ClinicalLogin";
 
 export default function Login() {
-  const { layout } = usePreferences();
-
-  if (layout === "cybernetic") return <CyberneticLogin />;
-  if (layout === "clinical") return <ClinicalLogin />;
-
-  return <OriginalLogin />;
-}
-
-function OriginalLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -55,23 +42,47 @@ function OriginalLogin() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <div className="flex items-center justify-center gap-2 border-b border-border/30 bg-card/30 px-4 py-3">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border/50 text-primary">
-          <Cross className="h-4 w-4" />
+    <div className="flex min-h-screen bg-background">
+      {/* Left panel — branding */}
+      <div className="hidden lg:flex lg:w-1/2 relative bg-primary/5 flex-col items-center justify-center p-12">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-background to-primary/5" />
+        <div className="relative z-10 text-center max-w-md">
+          <div className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 border border-primary/20">
+            <HeartPulse className="h-10 w-10 text-primary" />
+          </div>
+          <h2 className="text-3xl font-bold text-foreground mb-4">HealthCenter</h2>
+          <p className="text-muted-foreground leading-relaxed">
+            Plataforma inteligente de gestão de saúde com IA clínica.
+            Gerencie exames, prescrições, consultas e acompanhe seu Health Score.
+          </p>
+          <div className="mt-10 grid grid-cols-3 gap-4 text-center">
+            {[
+              { label: "Health Score", value: "IA" },
+              { label: "Exames", value: "PDF→Dados" },
+              { label: "Alertas", value: "24/7" },
+            ].map((item) => (
+              <div key={item.label} className="rounded-xl bg-card/60 border border-border/30 p-4">
+                <div className="text-lg font-bold text-primary">{item.value}</div>
+                <div className="text-xs text-muted-foreground mt-1">{item.label}</div>
+              </div>
+            ))}
+          </div>
         </div>
-        <span className="text-sm font-semibold text-foreground tracking-tight">Posologia</span>
       </div>
 
-      <div className="relative h-48 sm:h-56 w-full overflow-hidden">
-        <img src={loginHeader} alt="Medical heartbeat monitor" className="h-full w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/20 to-background" />
-      </div>
+      {/* Right panel — login form */}
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-12">
+        <div className="w-full max-w-sm">
+          {/* Mobile logo */}
+          <div className="lg:hidden flex items-center justify-center gap-2 mb-10">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 border border-primary/20">
+              <HeartPulse className="h-5 w-5 text-primary" />
+            </div>
+            <span className="text-xl font-bold text-foreground">HealthCenter</span>
+          </div>
 
-      <div className="flex flex-1 flex-col items-center px-6 pb-8">
-        <div className="w-full max-w-sm -mt-8 relative">
-          <div className="mb-8 text-center">
-            <h1 className="text-3xl font-bold text-foreground mb-2">{t("login.title")}</h1>
+          <div className="mb-8">
+            <h1 className="text-2xl font-bold text-foreground mb-1">{t("login.title")}</h1>
             <p className="text-sm text-muted-foreground">{t("login.subtitle")}</p>
           </div>
 
@@ -98,12 +109,12 @@ function OriginalLogin() {
             </div>
 
             <Button type="submit" disabled={loading} className="w-full h-12 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-semibold shadow-lg shadow-primary/25">
-              {loading ? t("login.loading") : t("login.submit")}
+              {loading ? t("login.loading") : "Entrar no HealthCenter"}
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           </form>
 
-          <div className="mt-6">
+          <div className="mt-5">
             <Button type="button" variant="outline" className="w-full h-11 rounded-xl border-border/50 text-sm" onClick={handleGoogle}>
               <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
                 <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4" />
@@ -116,19 +127,19 @@ function OriginalLogin() {
           </div>
 
           <div className="mt-8 text-center">
-            <p className="text-sm text-muted-foreground">{t("login.new")}</p>
+            <p className="text-sm text-muted-foreground">Novo no HealthCenter?</p>
             <button type="button" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline" onClick={() => navigate("/")}>
-              {t("login.discover")}
-              <ExternalLink className="h-3.5 w-3.5" />
+              Conheça a plataforma
+              <Activity className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
-      </div>
 
-      <div className="border-t border-border/20 py-4 text-center">
-        <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50">
-          {t("login.footer")} © {new Date().getFullYear()}
-        </p>
+        <div className="mt-12 text-center">
+          <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground/50">
+            HealthCenter © {new Date().getFullYear()}
+          </p>
+        </div>
       </div>
     </div>
   );
