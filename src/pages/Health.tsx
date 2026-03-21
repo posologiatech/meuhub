@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { PatientProvider } from "@/contexts/PatientContext";
 import HealthLayout from "@/components/health/HealthLayout";
 import HealthDashboard from "@/components/health/HealthDashboard";
 import PatientForm from "@/components/health/PatientForm";
@@ -29,17 +30,19 @@ export default function Health() {
   if (!user) return null;
 
   return (
-    <HealthLayout>
-      <Routes>
-        <Route index element={<HealthDashboard />} />
-        <Route path="patient" element={<PatientForm />} />
-        <Route path="professionals" element={<ProfessionalsList />} />
-        <Route path="appointments" element={<AppointmentsList />} />
-        <Route path="exams" element={<LabExams />} />
-        <Route path="imaging" element={<ImagingExams />} />
-        <Route path="prescriptions" element={<Prescriptions />} />
-        <Route path="*" element={<Navigate to="/health" replace />} />
-      </Routes>
-    </HealthLayout>
+    <PatientProvider>
+      <HealthLayout>
+        <Routes>
+          <Route index element={<HealthDashboard />} />
+          <Route path="patient" element={<PatientForm />} />
+          <Route path="professionals" element={<ProfessionalsList />} />
+          <Route path="appointments" element={<AppointmentsList />} />
+          <Route path="exams" element={<LabExams />} />
+          <Route path="imaging" element={<ImagingExams />} />
+          <Route path="prescriptions" element={<Prescriptions />} />
+          <Route path="*" element={<Navigate to="/health" replace />} />
+        </Routes>
+      </HealthLayout>
+    </PatientProvider>
   );
 }
