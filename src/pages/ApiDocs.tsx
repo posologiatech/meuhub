@@ -70,9 +70,7 @@ export default function ApiDocs() {
   const [newWebhookEvents, setNewWebhookEvents] = useState<string[]>(["patient.created"]);
   const [creating, setCreating] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !user) navigate("/login", { replace: true });
-  }, [authLoading, user]);
+  // Auth handled by HealthLayout
 
   useEffect(() => {
     if (user) fetchAll();
@@ -163,16 +161,12 @@ export default function ApiDocs() {
   const projectId = import.meta.env.VITE_SUPABASE_PROJECT_ID || "slmnpcabhjsqithkmkxn";
 
   if (authLoading || loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+    return <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/health")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
+    <div className="space-y-6">
+      <div className="flex items-center gap-3">
           <Code2 className="h-7 w-7 text-primary" />
           <div>
             <h1 className="text-2xl font-bold text-foreground">API & Webhooks</h1>
@@ -417,7 +411,6 @@ export default function ApiDocs() {
             </Card>
           </TabsContent>
         </Tabs>
-      </div>
     </div>
   );
 }
