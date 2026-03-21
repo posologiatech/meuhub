@@ -1,11 +1,13 @@
 import { Header } from "@/components/Header";
 import { HeroSection } from "@/components/HeroSection";
+import { FeaturesSection } from "@/components/FeaturesSection";
+import { IntegrationsSection } from "@/components/IntegrationsSection";
+import { HowItWorksSection } from "@/components/HowItWorksSection";
+import { BlogPreviewSection } from "@/components/BlogPreviewSection";
 import { Footer } from "@/components/Footer";
 import { usePreferences } from "@/contexts/PreferencesContext";
 import { CyberneticHome } from "@/components/layouts/cybernetic/CyberneticHome";
 import { ClinicalHome } from "@/components/layouts/clinical/ClinicalHome";
-import { FeaturesSection } from "@/components/FeaturesSection";
-import { HowItWorksSection } from "@/components/HowItWorksSection";
 
 const Index = () => {
   const { layout } = usePreferences();
@@ -19,7 +21,9 @@ const Index = () => {
       <main>
         <HeroSection />
         <FeaturesSection />
+        <IntegrationsSection />
         <HowItWorksSection />
+        <BlogPreviewSection />
       </main>
       <Footer />
     </div>
