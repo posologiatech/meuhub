@@ -110,7 +110,7 @@ export default function HealthDashboard() {
     }
   }, [selectedPatientId, fetchSummary]);
 
-  if (loading) {
+  if (loading || patientsLoading) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -156,18 +156,6 @@ export default function HealthDashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {patients.length > 1 && (
-            <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Selecione paciente" />
-              </SelectTrigger>
-              <SelectContent>
-                {patients.map(p => (
-                  <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           <Button
             variant="outline"
             onClick={() => fetchSummary(selectedPatientId)}
