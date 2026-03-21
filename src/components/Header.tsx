@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, LogIn, LayoutDashboard, LogOut } from "lucide-react";
+import { Menu, X, LogIn, LayoutDashboard, LogOut, HeartPulse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -16,32 +16,37 @@ export function Header() {
       <div className="container mx-auto flex h-16 items-center justify-between px-4 lg:px-8">
         <Link to="/" className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs">
-            SA
+            HC
           </div>
           <span className="text-sm font-semibold tracking-tight text-foreground">
-            Posologia
+            HealthCenter
           </span>
         </Link>
 
         <nav className="hidden items-center gap-4 md:flex">
-          <a href="#servicos" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            {t("nav.services")}
-          </a>
-          <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            {t("nav.about")}
-          </a>
-          <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-            Blog
+          <Link to="/docs" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            {t("nav.docs")}
+          </Link>
+          <Link to="/pricing" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+            {t("nav.pricing")}
           </Link>
 
           <PreferencesControls />
 
-          {user && isAdmin ? (
+          {user ? (
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" className="border-border/50" asChild>
-                <Link to="/admin">
-                  <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                  {t("nav.panel")}
+              {isAdmin && (
+                <Button variant="outline" size="sm" className="border-border/50" asChild>
+                  <Link to="/admin">
+                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                    {t("nav.panel")}
+                  </Link>
+                </Button>
+              )}
+              <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90" asChild>
+                <Link to="/health">
+                  <HeartPulse className="mr-1.5 h-4 w-4" />
+                  HealthCenter
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" onClick={signOut}>
@@ -71,21 +76,26 @@ export function Header() {
       {mobileOpen && (
         <div className="border-t border-border/30 bg-background/95 backdrop-blur-xl p-4 md:hidden">
           <nav className="flex flex-col gap-3">
-            <a href="#servicos" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
-              {t("nav.services")}
-            </a>
-            <a href="#sobre" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
-              {t("nav.about")}
-            </a>
-            <Link to="/blog" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
-              Blog
+            <Link to="/docs" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
+              {t("nav.docs")}
             </Link>
-            {user && isAdmin ? (
+            <Link to="/pricing" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setMobileOpen(false)}>
+              {t("nav.pricing")}
+            </Link>
+            {user ? (
               <>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/admin" onClick={() => setMobileOpen(false)}>
-                    <LayoutDashboard className="mr-1.5 h-4 w-4" />
-                    {t("nav.panel")}
+                {isAdmin && (
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to="/admin" onClick={() => setMobileOpen(false)}>
+                      <LayoutDashboard className="mr-1.5 h-4 w-4" />
+                      {t("nav.panel")}
+                    </Link>
+                  </Button>
+                )}
+                <Button size="sm" className="bg-primary text-primary-foreground" asChild>
+                  <Link to="/health" onClick={() => setMobileOpen(false)}>
+                    <HeartPulse className="mr-1.5 h-4 w-4" />
+                    HealthCenter
                   </Link>
                 </Button>
                 <Button variant="ghost" size="sm" onClick={signOut}>
