@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,6 @@ interface Appointment {
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
-interface Patient { id: string; full_name: string; }
 
 const emptyAppointment = {
   id: "", patient_id: "", professional_id: "", date_time: "",
@@ -39,9 +39,9 @@ const emptyAppointment = {
 
 export default function AppointmentsList() {
   const { user } = useAuth();
+  const { selectedPatientId } = usePatient();
   const [list, setList] = useState<Appointment[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
-  const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(emptyAppointment);
@@ -55,23 +55,20 @@ export default function AppointmentsList() {
   const [filterSearch, setFilterSearch] = useState("");
 
   const fetchAll = async () => {
-    if (!user) return;
-    const [appts, profs, pats] = await Promise.all([
-      supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).order("date_time", { ascending: false }),
+    if (!user || !selectedPatientId) return;
+    const [appts, profs] = await Promise.all([
+      supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
-    setPatients((pats.data as Patient[]) ?? []);
     setLoading(false);
   };
 
-  useEffect(() => { fetchAll(); }, [user]);
+  useEffect(() => { fetchAll(); }, [user, selectedPatientId]);
 
   const openNew = () => {
-    const defaultPatient = patients.length > 0 ? patients[0].id : "";
-    setEditing({ ...emptyAppointment, patient_id: defaultPatient, date_time: new Date().toISOString().slice(0, 16) });
+    setEditing({ ...emptyAppointment, patient_id: selectedPatientId, date_time: new Date().toISOString().slice(0, 16) });
     setDialogOpen(true);
   };
 
