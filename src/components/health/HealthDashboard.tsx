@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -70,30 +71,18 @@ const priorityColors: Record<string, string> = {
 
 export default function HealthDashboard() {
   const { user } = useAuth();
-  const [patients, setPatients] = useState<Patient[]>([]);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>("");
+  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, loading: patientsLoading } = usePatient();
   const [summary, setSummary] = useState<HealthSummaryData | null>(null);
   const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
 
-  const selectedPatient = patients.find(p => p.id === selectedPatientId) || null;
-
   const fetchBase = useCallback(async () => {
-    if (!user) return;
-    const [patRes, apptRes] = await Promise.all([
-      supabase.from("patients").select("id, full_name, avatar_url").eq("user_id", user.id).order("created_at"),
-      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }).limit(5),
-    ]);
-    const pats = (patRes.data as any[]) || [];
-    setPatients(pats);
-    if (pats.length > 0 && !selectedPatientId) {
-      setSelectedPatientId(pats[0].id);
-    }
+    if (!user || !selectedPatientId) return;
+    const apptRes = await supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }).limit(5);
     setRecentAppointments((apptRes.data as any[]) || []);
     setLoading(false);
-    return pats;
-  }, [user]);
+  }, [user, selectedPatientId]);
 
   const fetchSummary = useCallback(async (patientId: string) => {
     setAnalyzing(true);
@@ -121,7 +110,7 @@ export default function HealthDashboard() {
     }
   }, [selectedPatientId, fetchSummary]);
 
-  if (loading) {
+  if (loading || patientsLoading) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -167,18 +156,6 @@ export default function HealthDashboard() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {patients.length > 1 && (
-            <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Selecione paciente" />
-              </SelectTrigger>
-              <SelectContent>
-                {patients.map(p => (
-                  <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
           <Button
             variant="outline"
             onClick={() => fetchSummary(selectedPatientId)}

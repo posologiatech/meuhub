@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,6 @@ interface Appointment {
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
-interface Patient { id: string; full_name: string; }
 
 const emptyAppointment = {
   id: "", patient_id: "", professional_id: "", date_time: "",
@@ -39,9 +39,9 @@ const emptyAppointment = {
 
 export default function AppointmentsList() {
   const { user } = useAuth();
+  const { selectedPatientId } = usePatient();
   const [list, setList] = useState<Appointment[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
-  const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(emptyAppointment);
@@ -55,23 +55,20 @@ export default function AppointmentsList() {
   const [filterSearch, setFilterSearch] = useState("");
 
   const fetchAll = async () => {
-    if (!user) return;
-    const [appts, profs, pats] = await Promise.all([
-      supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).order("date_time", { ascending: false }),
+    if (!user || !selectedPatientId) return;
+    const [appts, profs] = await Promise.all([
+      supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
-    setPatients((pats.data as Patient[]) ?? []);
     setLoading(false);
   };
 
-  useEffect(() => { fetchAll(); }, [user]);
+  useEffect(() => { fetchAll(); }, [user, selectedPatientId]);
 
   const openNew = () => {
-    const defaultPatient = patients.length > 0 ? patients[0].id : "";
-    setEditing({ ...emptyAppointment, patient_id: defaultPatient, date_time: new Date().toISOString().slice(0, 16) });
+    setEditing({ ...emptyAppointment, patient_id: selectedPatientId, date_time: new Date().toISOString().slice(0, 16) });
     setDialogOpen(true);
   };
 
@@ -182,7 +179,7 @@ export default function AppointmentsList() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Consultas</h1>
           <p className="text-muted-foreground text-sm">Agenda de consultas médicas</p>
         </div>
-        <Button onClick={openNew} disabled={patients.length === 0}>
+        <Button onClick={openNew} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Nova Consulta
         </Button>
       </div>
@@ -247,13 +244,13 @@ export default function AppointmentsList() {
         </Card>
       )}
 
-      {patients.length === 0 && (
+      {!selectedPatientId && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">
           <p>Cadastre um paciente primeiro em "Paciente" para agendar consultas.</p>
         </CardContent></Card>
       )}
 
-      {list.length === 0 && patients.length > 0 ? (
+      {list.length === 0 && selectedPatientId ? (
         <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <CalendarDays className="h-10 w-10 mb-3 opacity-40" />
           <p className="font-medium">Nenhuma consulta agendada</p>
@@ -327,13 +324,6 @@ export default function AppointmentsList() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing.id ? "Editar Consulta" : "Nova Consulta"}</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={editing.patient_id} onValueChange={(v) => set("patient_id", v)}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
             <div>
               <Label>Profissional</Label>
               <Select value={editing.professional_id} onValueChange={(v) => set("professional_id", v)}>

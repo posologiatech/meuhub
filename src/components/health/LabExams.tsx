@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,10 +62,10 @@ interface AppointmentForLinking {
 
 export default function LabExams() {
   const { user, session } = useAuth();
+  const { selectedPatientId } = usePatient();
   const [exams, setExams] = useState<LabExam[]>([]);
   const [results, setResults] = useState<LabResult[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
-  const [patients, setPatients] = useState<Patient[]>([]);
   const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
   const [appointments, setAppointments] = useState<AppointmentForLinking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -85,23 +86,21 @@ export default function LabExams() {
   const [saving, setSaving] = useState(false);
 
   const fetchAll = useCallback(async () => {
-    if (!user) return;
-    const [exRes, resRes, profRes, patRes, appExRes, apptRes] = await Promise.all([
-      supabase.from("lab_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
+    if (!user || !selectedPatientId) return;
+    const [exRes, resRes, profRes, appExRes, apptRes] = await Promise.all([
+      supabase.from("lab_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("exam_date", { ascending: false }),
       supabase.from("lab_results").select("*").order("created_at"),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
       supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "lab").eq("status", "pending"),
-      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }),
+      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setResults((resRes.data as LabResult[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
-    setPatients((patRes.data as Patient[]) ?? []);
     setPendingAppExams((appExRes.data as any[]) ?? []);
     setAppointments((apptRes.data as any[]) ?? []);
     setLoading(false);
-  }, [user]);
+  }, [user, selectedPatientId]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
@@ -328,12 +327,12 @@ export default function LabExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Sangue</h1>
           <p className="text-muted-foreground text-sm">Upload e análise automática via IA</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "", linked_appointment_id: "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId, linked_appointment_id: "" }); setDialogOpen(true); }} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Novo Exame
         </Button>
       </div>
 
-      {patients.length === 0 && (
+      {!selectedPatientId && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">Cadastre um paciente primeiro.</CardContent></Card>
       )}
 
@@ -676,13 +675,6 @@ export default function LabExams() {
           <DialogHeader><DialogTitle>Novo Exame de Sangue</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
             <div>
-              <Label>Paciente *</Label>
-              <Select value={newExam.patient_id} onValueChange={(v) => setNewExam((e) => ({ ...e, patient_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div>
               <Label>Profissional Solicitante</Label>
               <Select value={newExam.professional_id} onValueChange={(v) => setNewExam((e) => ({ ...e, professional_id: v, linked_appointment_id: "" }))}>
                 <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
@@ -738,13 +730,6 @@ export default function LabExams() {
         <DialogContent>
           <DialogHeader><DialogTitle>Editar Exame de Sangue</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={editData.patient_id} onValueChange={(v) => setEditData((e) => ({ ...e, patient_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
             <div>
               <Label>Profissional Solicitante</Label>
               <Select value={editData.professional_id} onValueChange={(v) => setEditData((e) => ({ ...e, professional_id: v }))}>

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,7 @@ const emptyPatient: PatientData = {
 
 export default function PatientForm() {
   const { user } = useAuth();
+  const { refreshPatients } = usePatient();
   const [patients, setPatients] = useState<PatientData[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -135,6 +137,7 @@ export default function PatientForm() {
       toast({ title: "Erro ao salvar", description: error.message, variant: "destructive" });
     } else {
       toast({ title: "Dados salvos com sucesso!" });
+      refreshPatients();
     }
   };
 
@@ -167,6 +170,7 @@ export default function PatientForm() {
     setNewPatientDialogOpen(false);
     setNewPatientName("");
     await fetchPatients();
+    await refreshPatients();
     setPatients(prev => {
       const idx = prev.findIndex(p => p.id === newPat.id);
       if (idx >= 0) setSelectedIndex(idx);
@@ -186,6 +190,7 @@ export default function PatientForm() {
     toast({ title: "Paciente removido" });
     setSelectedIndex(0);
     fetchPatients();
+    refreshPatients();
   };
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -211,6 +216,7 @@ export default function PatientForm() {
     setField("avatar_url", avatarUrl);
     setUploadingPhoto(false);
     toast({ title: "Foto atualizada!" });
+    refreshPatients();
   };
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();

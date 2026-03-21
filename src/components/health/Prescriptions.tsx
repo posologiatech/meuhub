@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,10 +45,10 @@ interface Patient { id: string; full_name: string; }
 
 export default function Prescriptions() {
   const { user } = useAuth();
+  const { selectedPatientId } = usePatient();
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [items, setItems] = useState<PrescriptionItem[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
-  const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -61,19 +62,17 @@ export default function Prescriptions() {
   const [filterSearch, setFilterSearch] = useState("");
 
   const fetchAll = useCallback(async () => {
-    if (!user) return;
-    const [presRes, itemRes, profRes, patRes] = await Promise.all([
-      supabase.from("prescriptions").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).order("prescription_date", { ascending: false }),
+    if (!user || !selectedPatientId) return;
+    const [presRes, itemRes, profRes] = await Promise.all([
+      supabase.from("prescriptions").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("prescription_date", { ascending: false }),
       supabase.from("prescription_items").select("*").order("created_at"),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
     ]);
     setPrescriptions((presRes.data as any[]) ?? []);
     setItems((itemRes.data as PrescriptionItem[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
-    setPatients((patRes.data as Patient[]) ?? []);
     setLoading(false);
-  }, [user]);
+  }, [user, selectedPatientId]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
@@ -184,7 +183,7 @@ export default function Prescriptions() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Prescrições</h1>
           <p className="text-muted-foreground text-sm">Upload, extração e análise farmacêutica</p>
         </div>
-        <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: patients[0]?.id || "" }); setDialogOpen(true); }} disabled={patients.length === 0}>
+        <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId }); setDialogOpen(true); }} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Nova Prescrição
         </Button>
       </div>
@@ -493,13 +492,6 @@ export default function Prescriptions() {
         <DialogContent>
           <DialogHeader><DialogTitle>Nova Prescrição</DialogTitle></DialogHeader>
           <div className="grid gap-4 py-2">
-            <div>
-              <Label>Paciente *</Label>
-              <Select value={newPrescription.patient_id} onValueChange={(v) => setNewPrescription((e) => ({ ...e, patient_id: v }))}>
-                <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
-                <SelectContent>{[...patients].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
             <div>
               <Label>Profissional Prescritor</Label>
               <Select value={newPrescription.professional_id} onValueChange={(v) => setNewPrescription((e) => ({ ...e, professional_id: v }))}>
