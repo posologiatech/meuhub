@@ -9,22 +9,24 @@ const translations = {
   "nav.logout": { pt: "Sair", en: "Logout", es: "Salir" },
 
   // Hero
-  "hero.badge": { pt: "O futuro da IA médica", en: "The future of medical AI", es: "El futuro de la IA médica" },
-  "hero.title.prefix": { pt: "Unificando", en: "Unifying", es: "Unificando" },
-  "hero.title.highlight": { pt: "IA Médica", en: "Medical AI", es: "IA Médica" },
-  "hero.title.suffix": { pt: "& Educação", en: "& Education", es: "& Educación" },
+  "hero.badge": { pt: "Plataforma de Saúde Inteligente", en: "Intelligent Health Platform", es: "Plataforma de Salud Inteligente" },
+  "hero.title.prefix": { pt: "Gestão Inteligente de", en: "Intelligent Management of", es: "Gestión Inteligente de" },
+  "hero.title.highlight": { pt: "Saúde", en: "Health", es: "Salud" },
+  "hero.title.suffix": { pt: "com IA Clínica", en: "with Clinical AI", es: "con IA Clínica" },
   "hero.subtitle": {
-    pt: "Experimente a nova geração de inteligência em saúde.",
-    en: "Experience the next generation of health intelligence.",
-    es: "Experimente la nueva generación de inteligencia en salud.",
+    pt: "Transforme dados clínicos em inteligência acionável. Health Score, alertas preventivos e relatórios com IA.",
+    en: "Transform clinical data into actionable intelligence. Health Score, preventive alerts and AI-powered reports.",
+    es: "Transforme datos clínicos en inteligencia accionable. Health Score, alertas preventivos e informes con IA.",
   },
   "hero.description": {
-    pt: "ScholarAI, Agentes Posológicos e Prova Fácil integrados em um ecossistema poderoso para profissionais modernos.",
-    en: "ScholarAI, Posological Agents and Prova Fácil integrated into a powerful ecosystem for modern professionals.",
-    es: "ScholarAI, Agentes Posológicos y Prova Fácil integrados en un ecosistema poderoso para profesionales modernos.",
+    pt: "Upload de exames, análise automática com IA, monitoramento contínuo e compartilhamento seguro com profissionais de saúde.",
+    en: "Exam upload, automatic AI analysis, continuous monitoring and secure sharing with healthcare professionals.",
+    es: "Carga de exámenes, análisis automático con IA, monitoreo continuo y compartimiento seguro con profesionales de salud.",
   },
-  "hero.cta.explore": { pt: "Explorar Serviços", en: "Explore Services", es: "Explorar Servicios" },
-  "hero.cta.learn": { pt: "Saiba Mais", en: "Learn More", es: "Más Info" },
+  "hero.cta.explore": { pt: "Começar Agora", en: "Get Started", es: "Comenzar Ahora" },
+  "hero.cta.learn": { pt: "Ver Documentação", en: "View Docs", es: "Ver Documentación" },
+  "hero.stat.score": { pt: "Health Score com IA", en: "AI Health Score", es: "Health Score con IA" },
+  "hero.stat.lgpd": { pt: "Conformidade LGPD", en: "LGPD Compliant", es: "Conformidad LGPD" },
 
   // Services section
   "services.title": { pt: "Nosso Ecossistema", en: "Our Ecosystem", es: "Nuestro Ecosistema" },
