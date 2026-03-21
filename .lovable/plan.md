@@ -1,94 +1,97 @@
 
 
-# Plano: Melhorias nas Integrações + Fluxo B2B/B2C Unificado
+# Plano: Segmentação de Planos por Tipo de Empresa + Funcionalidades Específicas
 
-## Parte 1 — OpenFDA em Português
+## Como funciona o cadastro de profissionais hoje
 
-**Arquivo**: `src/pages/HealthIntegration.tsx` (função `OpenFDAIntegration`)
+Os "profissionais" são registros de contato (nome, CRM, especialidade, telefone, clínica) cadastrados pelo próprio usuário na tabela `health_professionals`. Eles não são usuários do sistema — são referências para vincular exames, prescrições e consultas a um médico. O limite "3 profissionais" no plano Clínica restringe quantos desses registros o usuário pode criar.
 
-- Criar dicionário de tradução local para termos comuns de medicamentos PT→EN (ibuprofeno→ibuprofen, paracetamol→acetaminophen, etc.)
-- Ao pesquisar, traduzir o termo antes de enviar à API da FDA
-- Nos resultados, traduzir labels fixos e usar a edge function `ai-assistant` (Lovable AI) para traduzir os campos `indications_and_usage` e `warnings` para português automaticamente
-- Fallback: se a tradução falhar, exibir o original em inglês
-- Placeholder do input em português: "Pesquise em português (ex: ibuprofeno, metformina)..."
+Isso é diferente do **Portal do Profissional**, onde um médico real (com conta no sistema) recebe acesso a dados de pacientes via `professional_patient_access`.
 
-## Parte 2 — ANVISA com Bulas Expandíveis (sem link externo)
+## Reestruturação dos Planos
 
-**Arquivo**: `src/pages/HealthIntegration.tsx` (função `ANVISAIntegration`)
-
-- Expandir o dataset local com informações de bula resumida para cada classe: indicações, contraindicações, posologia padrão, efeitos colaterais
-- Cada card será um `Collapsible` que ao clicar expande mostrando os detalhes da bula
-- Adicionar campo de busca que filtra tanto por classe quanto por medicamento individual
-- Remover o card com link externo para o portal ANVISA
-- Adicionar mais classes terapêuticas (20+ categorias)
-
-## Parte 3 — TISS/ANS Totalmente Interno
-
-**Arquivo**: `src/pages/HealthIntegration.tsx` (função `TISSIntegration`)
-
-- Expandir a tabela TISS com mais procedimentos (50+ entries cobrindo as categorias mais usadas)
-- Adicionar filtros por tipo (Consulta, Exame, Imagem, Procedimento)
-- Ao clicar num procedimento, expandir com detalhes: descrição completa, porte, valor de referência
-- Remover o card com link externo para o portal ANS
-- Toda a consulta acontece dentro do sistema
-
-## Parte 4 — Corrigir Avatar Duplicado
-
-**Arquivo**: `src/components/health/HealthLayout.tsx`
-
-O problema está no `SelectTrigger` (linha 139-148): ele mostra o avatar do paciente selecionado E o `SelectValue` que renderiza o item selecionado (que também tem avatar). Solução:
-- Remover o avatar dentro do `SelectTrigger` e usar apenas `SelectValue` com render customizado, ou
-- Usar `SelectValue` sem conteúdo e renderizar apenas o avatar + nome manualmente dentro do trigger
-
-## Parte 5 — Fluxo B2B vs B2C sem Conflitos
-
-O problema central: ao logar, o sistema mostra "Paciente ativo" na sidebar, o que faz sentido para B2C (usuário final gerenciando sua saúde) mas é confuso para B2B (clínica/hospital onde o "usuário" é um profissional).
-
-**Solução: Detectar contexto por org_members**
+Atualmente há 3 planos genéricos. A proposta é manter os 3 tiers de preço mas reorganizar as features em seções por segmento, tornando claro o valor para cada tipo de empresa:
 
 ```text
-┌──────────────────────────────────────────────────┐
-│  Login                                           │
-├──────────────────────────────────────────────────┤
-│                                                  │
-│  Usuário pertence a uma organização (B2B)?       │
-│  ┌─── SIM ──────────────────────────────────┐    │
-│  │ Dashboard mostra: Org overview            │    │
-│  │ Sidebar: "Sua Organização" no topo        │    │
-│  │ Pacientes = pacientes da organização      │    │
-│  │ Menu extra: Gestão de Equipe              │    │
-│  └──────────────────────────────────────────┘    │
-│  ┌─── NÃO ──────────────────────────────────┐    │
-│  │ Dashboard mostra: Seus dados pessoais     │    │
-│  │ Sidebar: "Meu Perfil" no topo (nome user) │    │
-│  │ Pacientes = seus dependentes/você mesmo   │    │
-│  │ Sem menu de gestão de equipe              │    │
-│  └──────────────────────────────────────────┘    │
-│                                                  │
-└──────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│  PESSOAL (Grátis)     │  CLÍNICA (R$199)    │  ENTERPRISE (R$999) │
+│  Pessoas físicas      │  Clínicas/Consult.  │  Hospitais/Operad.  │
+├───────────────────────┼─────────────────────┼─────────────────────┤
+│  Funcionalidades      │  + Gestão Clínica   │  + Gestão Hospitalar│
+│  básicas de saúde     │  + Equipe médica    │  + Analytics Pop.   │
+│  pessoal              │  + Relatórios       │  + API/Webhooks     │
+│                       │                     │  + LGPD/Compliance  │
+│                       │                     │  + Multi-unidade    │
+└───────────────────────┴─────────────────────┴─────────────────────┘
 ```
 
-**Implementação**:
+## Funcionalidades por segmento a desenvolver
 
-1. **`src/contexts/PatientContext.tsx`**: Adicionar query à tabela `org_members` para detectar se o usuário pertence a alguma organização. Expor `userOrg` e `isOrgUser` no contexto.
+### Seção "Clínicas e Consultórios" (Plano Clínica)
+- **Agenda integrada**: Gestão de horários por profissional, com status de consulta (agendada, confirmada, realizada, cancelada)
+- **Prontuário simplificado**: Histórico do paciente visível ao profissional com timeline de consultas, exames e prescrições
+- **Fila de atendimento**: Painel de pacientes do dia com status (aguardando, em atendimento, finalizado)
+- **Receituário digital**: Geração de receitas com modelo padronizado da clínica, incluindo logo e dados do profissional
+- **Relatórios de produtividade**: Consultas por profissional, taxa de retorno, tempo médio de atendimento
 
-2. **`src/components/health/HealthLayout.tsx`**:
-   - Topo da sidebar: Se B2C, mostrar nome do usuário com avatar do perfil (não do paciente). Label "Meus Dependentes" para o seletor de paciente.
-   - Se B2B, mostrar nome da organização com logo. Label "Paciente" para o seletor.
-   - Seção "Saúde" sempre visível para ambos.
-   - Seção "Organização" visível apenas para B2B (org owner/admin): gestão de membros, analytics.
+### Seção "Hospitais" (Plano Enterprise)
+- **Multi-unidade**: Gestão de múltiplas unidades/filiais dentro da mesma organização
+- **Leitos e internações**: Controle de ocupação, admissão e alta
+- **Centro cirúrgico**: Agendamento de procedimentos, equipe cirúrgica, materiais
+- **Farmácia hospitalar**: Controle de dispensação vinculado a prescrições
+- **Painel de indicadores**: Taxa de ocupação, tempo médio de internação, readmissões
 
-3. **Header da sidebar reformulado**:
-   - B2C: Avatar do usuário + nome + "Conta pessoal"
-   - B2B: Logo da org + nome da org + role do usuário
-   - Abaixo: seletor de paciente (com label contextual)
+### Seção "Operadoras" (Plano Enterprise)
+- **Gestão de beneficiários**: Importação e gestão de carteira de vidas
+- **Autorização TISS**: Fluxo de autorização de procedimentos com guias TISS integradas
+- **Auditoria de contas**: Revisão de cobranças, glosas e recursos
+- **Analytics populacional**: Perfil epidemiológico da carteira, custos por grupo de risco
+- **Rede credenciada**: Gestão de prestadores, contratos e tabelas de remuneração
 
-## Arquivos Modificados
+## Implementação técnica
+
+### Fase 1 — Reestruturação da página de Planos
+**Arquivo**: `src/pages/Pricing.tsx`
+- Reorganizar os cards de planos com sub-seções visuais por segmento
+- Cada plano terá categorias colapsáveis: "Saúde Pessoal", "Gestão Clínica", "Gestão Hospitalar", "Operadoras"
+- Badges indicando "Disponível", "Em breve" para features futuras
+
+### Fase 2 — Funcionalidades para Clínicas (prioridade)
+**Arquivos novos**:
+- `src/components/health/ClinicQueue.tsx` — Fila de atendimento do dia
+- `src/components/health/ClinicAgenda.tsx` — Agenda por profissional com calendário
+- `src/components/health/DigitalPrescription.tsx` — Geração de receituário digital com template
+
+**Sidebar**: Adicionar seção "Gestão Clínica" no menu lateral (visível apenas para plano Clínica+)
+
+### Fase 3 — Funcionalidades para Hospitais
+**Arquivos novos**:
+- `src/components/health/BedManagement.tsx` — Gestão de leitos
+- `src/components/health/MultiUnit.tsx` — Seletor de unidades
+- `src/components/health/HospitalDashboard.tsx` — Indicadores hospitalares
+
+**Database**: Novas tabelas `hospital_units`, `beds`, `admissions`
+
+### Fase 4 — Funcionalidades para Operadoras
+**Arquivos novos**:
+- `src/components/health/BeneficiaryManagement.tsx` — Gestão de carteira
+- `src/components/health/TISSAuthorization.tsx` — Fluxo de autorização
+- `src/components/health/AuditPanel.tsx` — Auditoria de contas médicas
+
+**Database**: Novas tabelas `beneficiaries`, `tiss_authorizations`, `audit_records`, `provider_network`
+
+## Ordem de execução sugerida
+
+1. **Agora**: Reestruturar Pricing.tsx com as seções por segmento (visual)
+2. **Próximo**: Implementar funcionalidades de clínica (agenda, fila, receituário)
+3. **Depois**: Funcionalidades hospitalares (leitos, multi-unidade)
+4. **Futuro**: Funcionalidades de operadoras (TISS autorização, auditoria)
+
+## Arquivos impactados na Fase 1
 
 | Arquivo | Ação |
 |---|---|
-| `src/pages/HealthIntegration.tsx` | Reescrever OpenFDA (tradução PT), ANVISA (bulas expandíveis), TISS (sem link externo, mais dados) |
-| `src/components/health/HealthLayout.tsx` | Corrigir avatar duplicado, sidebar contextual B2B/B2C |
-| `src/contexts/PatientContext.tsx` | Adicionar detecção de organização (isOrgUser, userOrg) |
-| `supabase/functions/ai-assistant/index.ts` | Adicionar modo "translate" para traduzir resultados OpenFDA |
+| `src/pages/Pricing.tsx` | Reescrever com seções por segmento |
+| `src/components/health/HealthLayout.tsx` | Adicionar seções condicionais na sidebar |
+| `src/hooks/useSubscription.ts` | Adicionar flags para features de cada segmento |
 
