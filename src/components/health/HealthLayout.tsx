@@ -13,6 +13,7 @@ import {
   Pill,
   ArrowLeft,
   LogOut,
+  Building2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -27,6 +28,7 @@ const navItems = [
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/org", icon: Building2, label: "Organização" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {

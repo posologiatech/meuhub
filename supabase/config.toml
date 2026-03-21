@@ -15,6 +15,12 @@ verify_jwt = false
 [functions.calculate-health-score]
 verify_jwt = false
 
+[functions.generate-health-report]
+verify_jwt = false
+
+[functions.shared-patient-data]
+verify_jwt = false
+
 [functions.generate-blog-post]
 verify_jwt = false
 
