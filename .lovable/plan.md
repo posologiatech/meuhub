@@ -1,73 +1,119 @@
 
 
-# Plano: Integração de Coleta de Métricas no Ecossistema
+# Plano B2B — HealthCenter Enterprise
 
-## Diagnóstico
+## Visão Estratégica
 
-Nenhum dos 7 serviços tem `metrics_endpoint` configurado. O botão "Atualizar Métricas" funciona, mas pula todos os serviços porque não há de onde buscar dados. Os 3 registros existentes (Prova Fácil, ScholarAI, PBL Virtual) foram inseridos manualmente há 8 dias.
+Transformar o HealthCenter de uma ferramenta pessoal em uma plataforma SaaS multi-tenant para clínicas, hospitais, operadoras de saúde e empresas de medicina ocupacional.
 
-## Solução: Edge Function Padronizada para Cada Projeto Externo
+## Funcionalidades de Alto Impacto (ordenadas por valor de mercado)
 
-Cada projeto do ecossistema (ScholarAI, Prova Fácil, etc.) é um projeto Supabase separado. Para coletar dados reais, cada um precisa expor um endpoint de métricas.
+### Tier 1 — Diferenciais Competitivos Únicos (IA como motor)
 
-### Passo 1 — Criar template de Edge Function `hub-metrics`
+**1. Relatório Inteligente para o Médico (PDF/compartilhável)**
+- Gerar um resumo consolidado do paciente com IA que o paciente compartilha com seu médico antes da consulta
+- Inclui: histórico de exames alterados, tendências, medicamentos em uso, alergias, interações
+- Formato profissional com QR code de acesso temporário
+- *Valor B2B*: Reduz tempo de consulta em 30-40%, argumento forte para clínicas
 
-Criar um arquivo-modelo que pode ser copiado para cada projeto externo. A função:
-- Consulta `auth.users` para contar usuários totais
-- Consulta sessões recentes para usuários ativos
-- Retorna JSON padronizado no formato que o Hub espera
-- Protegida por uma chave compartilhada (API key simples)
+**2. Alertas Inteligentes e Monitoramento Contínuo**
+- Notificações automáticas quando um parâmetro laboratorial sai da faixa ou piora na tendência
+- Lembretes de exames periódicos baseados no perfil (ex: mamografia anual, hemoglobina glicada trimestral para diabéticos)
+- Alerta de vencimento de prescrições e necessidade de retorno
+- *Valor B2B*: Reduz abandono de tratamento, aumenta retenção de pacientes
+
+**3. Score de Saúde (Health Score)**
+- Índice numérico (0-100) calculado por IA baseado em todos os dados do paciente
+- Evolução temporal do score em gráfico
+- Breakdown por categorias: cardiovascular, metabólico, renal, hepático, etc.
+- *Valor B2B*: Gamificação da saúde, engajamento do usuário, KPI para empresas de saúde ocupacional
+
+### Tier 2 — Funcionalidades Multi-tenant e Colaborativas
+
+**4. Organizações e Times (Multi-tenant)**
+- Modelo: Organização → Times → Usuários (admin, profissional, paciente)
+- Cada organização tem sua base isolada de dados
+- Painel admin da organização com métricas agregadas
+- Branding customizável (logo, cores) por organização — white-label
+- *Implementação*: Nova tabela `organizations`, `org_members`, `org_roles`; RLS por org_id
+
+**5. Portal do Profissional de Saúde**
+- Médicos/profissionais com login próprio podem ver pacientes que os autorizaram
+- Visualização read-only dos dados do paciente com consentimento explícito
+- Anotações privadas do profissional sobre o paciente
+- *Implementação*: Tabela `patient_shares`, sistema de convites, role "professional"
+
+**6. Compartilhamento Seguro de Dados (Link Temporário)**
+- Paciente gera link com validade (24h, 7 dias) para compartilhar dados com qualquer médico
+- Controle granular: compartilhar só exames de sangue, só prescrições, ou tudo
+- Log de acessos para auditoria
+- *Implementação*: Tabela `share_links` com token, expiração e escopo
+
+### Tier 3 — Compliance e Escala
+
+**7. LGPD/HIPAA Compliance Dashboard**
+- Registro de consentimentos do paciente
+- Log de todos os acessos a dados sensíveis (audit trail)
+- Exportação completa de dados do paciente (portabilidade)
+- Anonimização e exclusão sob demanda
+- *Valor B2B*: Requisito obrigatório para vender para hospitais e operadoras
+
+**8. API e Integrações**
+- API REST documentada para integração com prontuários eletrônicos (PEP)
+- Webhooks para sistemas externos
+- Integração com padrões HL7/FHIR (interoperabilidade)
+- *Valor B2B*: Permite integração com sistemas hospitalares existentes
+
+**9. Relatórios Populacionais (Analytics B2B)**
+- Dashboard para gestores com dados agregados e anonimizados
+- Prevalência de condições, distribuição de parâmetros alterados
+- Custos de saúde por departamento/equipe (medicina ocupacional)
+- Exportação para BI
+
+## Modelo de Assinatura Sugerido
 
 ```text
-GET /hub-metrics?key=SHARED_SECRET
-
-Response:
-{
-  "total_users": 42,
-  "active_users": 15,
-  "subscribers": 3,
-  "ai_requests": 120,
-  "ai_tokens_used": 45000,
-  "ai_cost_usd": 1.23,
-  "revenue_usd": 0,
-  "mrr_usd": 0
-}
+┌─────────────┬──────────────┬──────────────┬──────────────┐
+│   Pessoal   │   Clínica    │  Enterprise  │  White-Label │
+├─────────────┼──────────────┼──────────────┼──────────────┤
+│ Grátis      │ R$199/mês    │ R$999/mês    │ Sob consulta │
+│ 1 paciente  │ 50 pacientes │ Ilimitado    │ Ilimitado    │
+│ IA básica   │ IA completa  │ IA + API     │ Tudo + marca │
+│ —           │ 3 profis.    │ Ilimitado    │ Ilimitado    │
+│ —           │ Compartilham.│ LGPD/Audit   │ Domínio próp.│
+│ —           │ Relatórios   │ Analytics    │ Customização │
+└─────────────┴──────────────┴──────────────┴──────────────┘
 ```
 
-### Passo 2 — Atualizar `collect-metrics` no Hub
+## Prioridade de Implementação (Roadmap)
 
-- Enviar a chave compartilhada (secret `HUB_METRICS_KEY`) como header ao chamar cada endpoint
-- Melhorar logs e feedback de erros
+**Fase 1 — MVP B2B (implementável agora)**
+1. Health Score (alto impacto visual, diferencial de mercado)
+2. Relatório PDF compartilhável para médicos
+3. Compartilhamento por link temporário
+4. Sistema de organizações multi-tenant
 
-### Passo 3 — Configurar `metrics_endpoint` de cada serviço
+**Fase 2 — Tração**
+5. Portal do profissional
+6. Alertas inteligentes
+7. Planos e Stripe integration
 
-Atualizar a tabela `services` com os endpoints corretos:
-- `https://<project-ref>.supabase.co/functions/v1/hub-metrics?key=SECRET`
+**Fase 3 — Enterprise**
+8. LGPD compliance dashboard
+9. API/Webhooks
+10. Analytics populacional
 
-### Passo 4 — Página de instruções no Admin
+## Arquivos a Criar/Modificar
 
-Adicionar uma seção "Integração" no painel admin com:
-- O código da edge function template para copiar
-- Instruções passo-a-passo para implantar em cada projeto
-- Status de conexão de cada serviço (conectado/sem endpoint/erro)
+- Migration: `organizations`, `org_members`, `share_links`, `access_logs`
+- `src/components/health/HealthScore.tsx` — componente do score
+- `src/components/health/ShareDialog.tsx` — compartilhamento
+- `supabase/functions/generate-health-report/index.ts` — PDF com IA
+- `supabase/functions/health-alerts/index.ts` — motor de alertas
+- `src/pages/OrgAdmin.tsx` — painel da organização
+- `src/pages/SharedView.tsx` — visualização pública temporária
 
-## O que posso fazer AGORA neste projeto
+## O que torna isso imbatível
 
-1. **Criar o template** da edge function `hub-metrics` em `supabase/functions/hub-metrics/index.ts` — serve como modelo e também funciona para ESTE projeto (o Hub pode reportar suas próprias métricas)
-2. **Adicionar secret** `HUB_METRICS_KEY` para autenticação entre projetos
-3. **Atualizar `collect-metrics`** para enviar a chave de autenticação
-4. **Criar seção de instruções** no admin para facilitar a implantação nos outros projetos
-5. **Configurar os `metrics_endpoint`** dos serviços no banco (ficarão prontos assim que os projetos externos tiverem a function implantada)
-
-## Limitação
-
-Não posso editar os outros projetos Lovable a partir daqui. Após esta implementação, será necessário acessar cada projeto externo e implantar a edge function `hub-metrics` neles. Posso fornecer o código completo e as instruções.
-
-## Arquivos a criar/modificar
-
-- `supabase/functions/hub-metrics/index.ts` — template + self-reporting
-- `supabase/functions/collect-metrics/index.ts` — enviar auth header
-- `src/components/admin/IntegrationGuide.tsx` — instruções no admin
-- `src/pages/Admin.tsx` — nova aba "Integração"
-- Migration: popular `metrics_endpoint` nos serviços existentes
+O diferencial não é ter prontuário eletrônico (existem dezenas). O diferencial é a **IA integrada que transforma dados brutos em inteligência acionável**: score de saúde, tendências, alertas preventivos, relatórios inteligentes. Nenhuma plataforma brasileira combina upload de PDF + extração por IA + análise cruzada + recomendações personalizadas num pacote acessível para clínicas pequenas e médias.
 
