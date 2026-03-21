@@ -10,6 +10,14 @@ import AppointmentsList from "@/components/health/AppointmentsList";
 import LabExams from "@/components/health/LabExams";
 import ImagingExams from "@/components/health/ImagingExams";
 import Prescriptions from "@/components/health/Prescriptions";
+import ProfessionalPortal from "@/pages/ProfessionalPortal";
+import Pricing from "@/pages/Pricing";
+import Docs from "@/pages/Docs";
+import Admin from "@/pages/Admin";
+import LgpdDashboard from "@/pages/LgpdDashboard";
+import ApiDocs from "@/pages/ApiDocs";
+import PopulationAnalytics from "@/pages/PopulationAnalytics";
+import HealthIntegration from "@/pages/HealthIntegration";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -40,6 +48,14 @@ export default function Health() {
           <Route path="exams" element={<LabExams />} />
           <Route path="imaging" element={<ImagingExams />} />
           <Route path="prescriptions" element={<Prescriptions />} />
+          <Route path="professional" element={<ProfessionalPortal />} />
+          <Route path="pricing" element={<Pricing />} />
+          <Route path="docs" element={<Docs />} />
+          <Route path="admin" element={<Admin />} />
+          <Route path="lgpd" element={<LgpdDashboard />} />
+          <Route path="api-docs" element={<ApiDocs />} />
+          <Route path="analytics" element={<PopulationAnalytics />} />
+          <Route path="integrations/:type" element={<HealthIntegration />} />
           <Route path="*" element={<Navigate to="/health" replace />} />
         </Routes>
       </HealthLayout>

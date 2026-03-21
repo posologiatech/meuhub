@@ -156,21 +156,16 @@ export default function Pricing() {
   const currentPlan = getCurrentPlan();
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="border-b border-border">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors">
-            <ArrowLeft className="h-4 w-4" />Voltar
-          </Link>
-          {subscription?.subscribed && (
-            <Button variant="outline" size="sm" onClick={handleManageSubscription}>
-              <Settings className="h-4 w-4 mr-1.5" />Gerenciar Assinatura
-            </Button>
-          )}
+    <div className="space-y-12">
+      {subscription?.subscribed && (
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" onClick={handleManageSubscription}>
+            <Settings className="h-4 w-4 mr-1.5" />Gerenciar Assinatura
+          </Button>
         </div>
-      </div>
+      )}
 
-      <div className="max-w-6xl mx-auto px-4 py-16">
+      <div>
         <div className="text-center mb-16">
           <h1 className="text-4xl font-bold tracking-tight text-foreground mb-4">
             Planos HealthCenter

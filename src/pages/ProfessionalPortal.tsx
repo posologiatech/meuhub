@@ -57,9 +57,7 @@ export default function ProfessionalPortal() {
   const [savingNote, setSavingNote] = useState(false);
   const [loadingData, setLoadingData] = useState(false);
 
-  useEffect(() => {
-    if (!authLoading && !user) navigate("/login", { replace: true });
-  }, [authLoading, user, navigate]);
+  // Auth handled by HealthLayout
 
   const fetchAccess = useCallback(async () => {
     if (!user) return;
@@ -124,11 +122,7 @@ export default function ProfessionalPortal() {
   };
 
   if (authLoading || loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   }
 
   // Latest values per parameter
@@ -139,29 +133,7 @@ export default function ProfessionalPortal() {
   const abnormalParams = [...latestByParam.values()].filter(r => r.status !== "normal");
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <div className="bg-primary/5 border-b border-primary/20 py-4 px-4">
-        <div className="max-w-6xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Stethoscope className="h-6 w-6 text-primary" />
-            <div>
-              <h1 className="text-lg font-bold text-foreground">Portal do Profissional</h1>
-              <p className="text-xs text-muted-foreground">Visualize dados de pacientes autorizados</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" onClick={() => navigate("/")}>
-              <ArrowLeft className="h-4 w-4 mr-1.5" />Voltar
-            </Button>
-            <Button variant="ghost" size="sm" onClick={signOut}>
-              <LogOut className="h-4 w-4 mr-1.5" />Sair
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-6xl mx-auto p-4 sm:p-6">
+    <div>
         {accessList.length === 0 ? (
           <Card className="mt-8">
             <CardContent className="py-12 text-center">
@@ -386,7 +358,6 @@ export default function ProfessionalPortal() {
             )}
           </div>
         )}
-      </div>
     </div>
   );
 }

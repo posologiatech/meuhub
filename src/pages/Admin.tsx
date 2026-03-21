@@ -42,16 +42,8 @@ export default function Admin() {
   const [deletingService, setDeletingService] = useState<Service | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => {
-    if (!loading && adminChecked && (!user || !isAdmin)) navigate("/login");
-  }, [user, isAdmin, loading, adminChecked, navigate]);
-
   if (loading || !adminChecked) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-muted-foreground">{t("admin.loading")}</div>
-      </div>
-    );
+    return <div className="flex items-center justify-center py-12"><div className="text-muted-foreground">{t("admin.loading")}</div></div>;
   }
 
   if (!user || !isAdmin) return null;
@@ -94,56 +86,29 @@ export default function Admin() {
   ];
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div>
       <OnboardingOverlay />
 
-      <header className="sticky top-0 z-40 border-b border-border/30 bg-background/80 backdrop-blur-xl">
-        <div className="flex items-center justify-between px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setMenuOpen(!menuOpen)} className="text-muted-foreground hover:text-foreground">
-              <Menu className="h-5 w-5" />
+      {/* Tab Navigation */}
+      <div className="flex gap-1 overflow-x-auto pb-4 border-b border-border mb-6">
+        {tabs.map((tab) => {
+          const isAct = activeTab === tab.id;
+          return (
+            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isAct ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+              <tab.icon className="h-3.5 w-3.5" />
+              {tab.label}
             </button>
-            <h1 className="text-lg font-bold text-foreground">
-              {activeTab === "services" && t("admin.managed")}
-              {activeTab === "stats" && t("admin.analytics")}
-              {activeTab === "blog" && "Blog"}
-              {activeTab === "ideas" && "Ideias"}
-              {activeTab === "integration" && "Integração"}
-              {activeTab === "ai" && t("admin.ai_design")}
-              {activeTab === "settings" && t("admin.settings")}
-            </h1>
-          </div>
-          {activeTab === "services" && (
-            <Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20" onClick={openNew}>
-              <Plus className="mr-1.5 h-4 w-4" />
-              {t("admin.add_new")}
-            </Button>
-          )}
-        </div>
-
-        {menuOpen && (
-          <div className="absolute top-full left-0 right-0 z-50 border-b border-border/30 bg-card/95 backdrop-blur-xl p-3 space-y-1">
-            <Link to="/" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors" onClick={() => setMenuOpen(false)}>
-              <Home className="h-4 w-4" />
-              {t("admin.view_site")}
-            </Link>
-            <Link to="/health" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors" onClick={() => setMenuOpen(false)}>
-              <HeartPulse className="h-4 w-4" />
-              HealthCenter
-            </Link>
-            <Link to="/admin/senha" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors" onClick={() => setMenuOpen(false)}>
-              <KeyRound className="h-4 w-4" />
-              {t("admin.change_password")}
-            </Link>
-            <button onClick={() => { signOut(); setMenuOpen(false); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-destructive hover:bg-destructive/10 transition-colors">
-              <LogOut className="h-4 w-4" />
-              {t("nav.logout")}
-            </button>
-          </div>
+          );
+        })}
+        {activeTab === "services" && (
+          <Button size="sm" className="ml-auto" onClick={openNew}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            {t("admin.add_new")}
+          </Button>
         )}
-      </header>
+      </div>
 
-      <main className="px-4 py-5 sm:px-6 max-w-4xl mx-auto">
+      <div>
         {activeTab === "services" && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
@@ -222,23 +187,6 @@ export default function Admin() {
         {activeTab === "settings" && <div className="space-y-8"><ApiKeysSection /></div>}
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/30 bg-card/80 backdrop-blur-xl safe-area-bottom">
-        <div className="mx-auto flex max-w-lg">
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button key={tab.id} onClick={() => { setActiveTab(tab.id); setMenuOpen(false); }} className={`flex flex-1 flex-col items-center gap-1 py-3 text-[10px] font-medium transition-colors ${isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"}`}>
-                <tab.icon className={`h-5 w-5 ${isActive ? "text-primary" : ""}`} />
-                {tab.label}
-              </button>
-            );
-          })}
-          <Link to="/health" className="flex flex-1 flex-col items-center gap-1 py-3 text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground">
-            <HeartPulse className="h-5 w-5" />
-            Saúde
-          </Link>
-        </div>
-      </nav>
 
       <ServiceFormDialog open={formOpen} onOpenChange={setFormOpen} service={editingService} categories={categories} onSave={handleSave} />
       <DeleteConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} serviceName={deletingService?.name || ""} onConfirm={handleDelete} />

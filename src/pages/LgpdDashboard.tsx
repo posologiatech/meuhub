@@ -62,9 +62,7 @@ export default function LgpdDashboard() {
   const [selectedPatient, setSelectedPatient] = useState<string>("all");
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!authLoading && !user) navigate("/login", { replace: true });
-  }, [authLoading, user]);
+  // Auth handled by HealthLayout
 
   useEffect(() => {
     if (user) fetchAll();
@@ -133,19 +131,15 @@ export default function LgpdDashboard() {
   const patientName = (id: string) => patients.find(p => p.id === id)?.full_name || "—";
 
   if (authLoading || loading) {
-    return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+    return <div className="flex items-center justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-3">
-            <Button variant="ghost" size="icon" onClick={() => navigate("/health")}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <Shield className="h-7 w-7 text-primary" />
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-3">
+          <Shield className="h-7 w-7 text-primary" />
             <div>
               <h1 className="text-2xl font-bold text-foreground">LGPD & Privacidade</h1>
               <p className="text-sm text-muted-foreground">Consentimentos, auditoria e portabilidade de dados</p>
@@ -334,7 +328,6 @@ export default function LgpdDashboard() {
             )}
           </TabsContent>
         </Tabs>
-      </div>
     </div>
   );
 }

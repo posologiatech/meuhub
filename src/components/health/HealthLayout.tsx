@@ -26,6 +26,7 @@ import {
   Bell,
   BookOpen,
   Link2,
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -44,17 +45,25 @@ const healthNav = [
 ];
 
 const platformNav = [
-  { to: "/org", icon: Building2, label: "Organização" },
-  { to: "/professional", icon: UserCog, label: "Portal Profissional" },
-  { to: "/pricing", icon: CreditCard, label: "Planos" },
-  { to: "/docs", icon: BookOpen, label: "Documentação" },
+  { to: "/health/professional", icon: UserCog, label: "Portal Profissional" },
+  { to: "/health/pricing", icon: CreditCard, label: "Planos" },
+  { to: "/health/docs", icon: BookOpen, label: "Documentação" },
+];
+
+const integrationsNav = [
+  { to: "/health/integrations/fhir", icon: Globe, label: "HL7 FHIR" },
+  { to: "/health/integrations/openfda", icon: Activity, label: "OpenFDA" },
+  { to: "/health/integrations/pubmed", icon: BookOpen, label: "PubMed" },
+  { to: "/health/integrations/icd11", icon: FileText, label: "ICD-11" },
+  { to: "/health/integrations/anvisa", icon: Shield, label: "ANVISA" },
+  { to: "/health/integrations/tiss", icon: Building2, label: "TISS/ANS" },
 ];
 
 const adminNav = [
-  { to: "/admin", icon: Settings, label: "Painel Admin" },
-  { to: "/lgpd", icon: Shield, label: "LGPD / Compliance" },
-  { to: "/api-docs", icon: Link2, label: "API & Webhooks" },
-  { to: "/analytics", icon: BarChart3, label: "Analytics" },
+  { to: "/health/admin", icon: Settings, label: "Painel Admin" },
+  { to: "/health/lgpd", icon: Shield, label: "LGPD / Compliance" },
+  { to: "/health/api-docs", icon: Link2, label: "API & Webhooks" },
+  { to: "/health/analytics", icon: BarChart3, label: "Analytics" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {
@@ -176,6 +185,18 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
             </p>
           )}
           {platformNav.map((item) => (
+            <NavItem key={item.to} {...item} />
+          ))}
+
+          <Separator className="my-3 bg-sidebar-border" />
+
+          {/* Integrations */}
+          {!collapsed && (
+            <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
+              Integrações
+            </p>
+          )}
+          {integrationsNav.map((item) => (
             <NavItem key={item.to} {...item} />
           ))}
 

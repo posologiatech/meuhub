@@ -53,48 +53,7 @@ export default function Docs() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Header */}
-      <div className="sticky top-0 z-50 bg-background/95 backdrop-blur border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <Heart className="h-6 w-6 text-primary" />
-          <div>
-            <h1 className="text-lg font-bold text-foreground">HealthCenter — Documentação</h1>
-            <p className="text-xs text-muted-foreground">Referência completa de funcionalidades e arquitetura técnica</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto flex">
-        {/* Sidebar Navigation */}
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-[57px] h-[calc(100vh-57px)] border-r border-border">
-          <ScrollArea className="h-full py-4 px-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-3 px-2">Navegação</p>
-            {sections.map(s => {
-              const Icon = s.icon;
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => scrollToSection(s.id)}
-                  className={`w-full text-left flex items-center gap-2 px-2 py-1.5 rounded text-sm transition-colors mb-0.5 ${
-                    activeSection === s.id
-                      ? "bg-primary/10 text-primary font-medium"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{s.title}</span>
-                </button>
-              );
-            })}
-          </ScrollArea>
-        </aside>
-
-        {/* Main Content */}
-        <main className="flex-1 min-w-0 px-4 sm:px-8 py-8 space-y-12">
+    <div className="space-y-12">
           {/* Overview */}
           <DocSection id="overview" title="Visão Geral" icon={BookOpen}>
             <p>
@@ -733,8 +692,6 @@ export default function Docs() {
             <p>HealthCenter — Documentação Técnica v3.0</p>
             <p className="text-xs mt-1">Última atualização: {new Date().toLocaleDateString("pt-BR")}</p>
           </div>
-        </main>
-      </div>
     </div>
   );
 }
