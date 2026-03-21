@@ -81,10 +81,10 @@ interface AppointmentForLinking {
 
 export default function ImagingExams() {
   const { user } = useAuth();
+  const { selectedPatientId } = usePatient();
   const [exams, setExams] = useState<ImagingExam[]>([]);
   const [examFiles, setExamFiles] = useState<ExamFile[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
-  const [patients, setPatients] = useState<Patient[]>([]);
   const [pendingAppExams, setPendingAppExams] = useState<AppointmentExamPending[]>([]);
   const [appointments, setAppointments] = useState<AppointmentForLinking[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,23 +108,21 @@ export default function ImagingExams() {
   const [viewerUrl, setViewerUrl] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
-    if (!user) return;
-    const [exRes, profRes, patRes, appExRes, filesRes, apptRes] = await Promise.all([
-      supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).order("exam_date", { ascending: false }),
+    if (!user || !selectedPatientId) return;
+    const [exRes, profRes, appExRes, filesRes, apptRes] = await Promise.all([
+      supabase.from("imaging_exams").select("*, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("exam_date", { ascending: false }),
       supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id),
-      supabase.from("patients").select("id, full_name").eq("user_id", user.id),
       supabase.from("appointment_exams").select("*, appointments(date_time, professional_id, patient_id, health_professionals(full_name))").eq("user_id", user.id).eq("exam_type", "imaging").eq("status", "pending"),
       supabase.from("exam_files").select("*").eq("user_id", user.id).eq("exam_type", "imaging"),
-      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).order("date_time", { ascending: false }),
+      supabase.from("appointments").select("id, date_time, chief_complaint, status, health_professionals(full_name)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
     ]);
     setExams((exRes.data as any[]) ?? []);
     setProfessionals((profRes.data as Professional[]) ?? []);
-    setPatients((patRes.data as Patient[]) ?? []);
     setPendingAppExams((appExRes.data as any[]) ?? []);
     setExamFiles((filesRes.data as ExamFile[]) ?? []);
     setAppointments((apptRes.data as any[]) ?? []);
     setLoading(false);
-  }, [user]);
+  }, [user, selectedPatientId]);
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
