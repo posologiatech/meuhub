@@ -371,6 +371,68 @@ export type Database = {
         }
         Relationships: []
       }
+      health_scores: {
+        Row: {
+          calculated_at: string
+          cardiovascular: number | null
+          created_at: string
+          details: Json | null
+          hematologic: number | null
+          hepatic: number | null
+          hormonal: number | null
+          id: string
+          immunologic: number | null
+          metabolic: number | null
+          nutritional: number | null
+          overall_score: number
+          patient_id: string
+          renal: number | null
+          user_id: string
+        }
+        Insert: {
+          calculated_at?: string
+          cardiovascular?: number | null
+          created_at?: string
+          details?: Json | null
+          hematologic?: number | null
+          hepatic?: number | null
+          hormonal?: number | null
+          id?: string
+          immunologic?: number | null
+          metabolic?: number | null
+          nutritional?: number | null
+          overall_score?: number
+          patient_id: string
+          renal?: number | null
+          user_id: string
+        }
+        Update: {
+          calculated_at?: string
+          cardiovascular?: number | null
+          created_at?: string
+          details?: Json | null
+          hematologic?: number | null
+          hepatic?: number | null
+          hormonal?: number | null
+          id?: string
+          immunologic?: number | null
+          metabolic?: number | null
+          nutritional?: number | null
+          overall_score?: number
+          patient_id?: string
+          renal?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "health_scores_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       idea_connections: {
         Row: {
           created_at: string
