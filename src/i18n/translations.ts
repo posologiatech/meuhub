@@ -68,12 +68,86 @@ const translations = {
   "footer.company": { pt: "Empresa", en: "Company", es: "Empresa" },
   "footer.about": { pt: "Sobre Nós", en: "About Us", es: "Acerca de" },
   "footer.contact": { pt: "Contato", en: "Contact", es: "Contacto" },
+  "footer.platform": { pt: "Plataforma", en: "Platform", es: "Plataforma" },
+  "footer.resources": { pt: "Recursos", en: "Resources", es: "Recursos" },
+  "footer.professional_portal": { pt: "Portal Profissional", en: "Professional Portal", es: "Portal Profesional" },
   "footer.description": {
-    pt: "Capacitando a comunidade médica com integração de IA de ponta e recursos educacionais.",
-    en: "Empowering the medical community with cutting-edge AI integration and educational resources.",
-    es: "Empoderando la comunidad médica con integración de IA de vanguardia y recursos educativos.",
+    pt: "Plataforma inteligente de gestão de saúde com IA clínica para pacientes, clínicas e hospitais.",
+    en: "Intelligent health management platform with clinical AI for patients, clinics and hospitals.",
+    es: "Plataforma inteligente de gestión de salud con IA clínica para pacientes, clínicas y hospitales.",
   },
   "footer.rights": { pt: "Todos os direitos reservados.", en: "All rights reserved.", es: "Todos los derechos reservados." },
+
+  // Features
+  "features.title": { pt: "Funcionalidades Principais", en: "Key Features", es: "Funcionalidades Principales" },
+  "features.subtitle": {
+    pt: "Tecnologia de ponta para transformar dados clínicos em inteligência acionável.",
+    en: "Cutting-edge technology to transform clinical data into actionable intelligence.",
+    es: "Tecnología de punta para transformar datos clínicos en inteligencia accionable.",
+  },
+  "features.score.title": { pt: "Health Score com IA", en: "AI Health Score", es: "Health Score con IA" },
+  "features.score.desc": {
+    pt: "Índice de saúde de 0-100 calculado por IA com breakdown por categorias: cardiovascular, metabólico, renal, hepático e mais.",
+    en: "Health index 0-100 calculated by AI with category breakdown: cardiovascular, metabolic, renal, hepatic and more.",
+    es: "Índice de salud 0-100 calculado por IA con desglose por categorías: cardiovascular, metabólico, renal, hepático y más.",
+  },
+  "features.ai.title": { pt: "Análise Clínica com IA", en: "Clinical AI Analysis", es: "Análisis Clínico con IA" },
+  "features.ai.desc": {
+    pt: "Upload de PDFs de exames laboratoriais e de imagem com extração e análise automática por inteligência artificial.",
+    en: "Upload lab and imaging exam PDFs with automatic extraction and analysis by artificial intelligence.",
+    es: "Carga de PDFs de exámenes de laboratorio e imagen con extracción y análisis automático por inteligencia artificial.",
+  },
+  "features.reports.title": { pt: "Relatórios Inteligentes", en: "Smart Reports", es: "Informes Inteligentes" },
+  "features.reports.desc": {
+    pt: "Geração de relatórios PDF com resumo consolidado do paciente para compartilhar com médicos antes da consulta.",
+    en: "PDF report generation with consolidated patient summary to share with doctors before appointments.",
+    es: "Generación de informes PDF con resumen consolidado del paciente para compartir con médicos antes de la consulta.",
+  },
+  "features.alerts.title": { pt: "Alertas Preventivos", en: "Preventive Alerts", es: "Alertas Preventivos" },
+  "features.alerts.desc": {
+    pt: "Notificações automáticas quando parâmetros saem da faixa, lembretes de exames periódicos e vencimento de prescrições.",
+    en: "Automatic notifications when parameters go out of range, periodic exam reminders and prescription expiration.",
+    es: "Notificaciones automáticas cuando parámetros salen del rango, recordatorios de exámenes periódicos y vencimiento de prescripciones.",
+  },
+  "features.multi.title": { pt: "Multi-tenant B2B", en: "Multi-tenant B2B", es: "Multi-tenant B2B" },
+  "features.multi.desc": {
+    pt: "Organizações com times, roles e branding customizável. Ideal para clínicas, hospitais e operadoras de saúde.",
+    en: "Organizations with teams, roles and customizable branding. Ideal for clinics, hospitals and health operators.",
+    es: "Organizaciones con equipos, roles y branding personalizable. Ideal para clínicas, hospitales y operadoras de salud.",
+  },
+  "features.lgpd.title": { pt: "Compliance LGPD", en: "LGPD Compliance", es: "Compliance LGPD" },
+  "features.lgpd.desc": {
+    pt: "Dashboard de conformidade com registro de consentimentos, audit trail completo e portabilidade de dados.",
+    en: "Compliance dashboard with consent records, complete audit trail and data portability.",
+    es: "Dashboard de conformidad con registro de consentimientos, audit trail completo y portabilidad de datos.",
+  },
+
+  // How it works
+  "how.title": { pt: "Como Funciona", en: "How It Works", es: "Cómo Funciona" },
+  "how.subtitle": {
+    pt: "Três passos simples para transformar seus dados de saúde em inteligência clínica.",
+    en: "Three simple steps to transform your health data into clinical intelligence.",
+    es: "Tres pasos simples para transformar sus datos de salud en inteligencia clínica.",
+  },
+  "how.step1.title": { pt: "Faça Upload dos Exames", en: "Upload Your Exams", es: "Suba sus Exámenes" },
+  "how.step1.desc": {
+    pt: "Envie PDFs de exames laboratoriais, laudos de imagem e prescrições. A IA extrai os dados automaticamente.",
+    en: "Upload lab exam PDFs, imaging reports and prescriptions. AI extracts data automatically.",
+    es: "Suba PDFs de exámenes de laboratorio, informes de imagen y prescripciones. La IA extrae los datos automáticamente.",
+  },
+  "how.step2.title": { pt: "IA Analisa e Interpreta", en: "AI Analyzes & Interprets", es: "La IA Analiza e Interpreta" },
+  "how.step2.desc": {
+    pt: "Algoritmos clínicos identificam tendências, detectam alterações e calculam seu Health Score personalizado.",
+    en: "Clinical algorithms identify trends, detect changes and calculate your personalized Health Score.",
+    es: "Algoritmos clínicos identifican tendencias, detectan alteraciones y calculan su Health Score personalizado.",
+  },
+  "how.step3.title": { pt: "Receba Insights e Alertas", en: "Get Insights & Alerts", es: "Reciba Insights y Alertas" },
+  "how.step3.desc": {
+    pt: "Recomendações personalizadas, alertas preventivos e relatórios inteligentes para compartilhar com seu médico.",
+    en: "Personalized recommendations, preventive alerts and smart reports to share with your doctor.",
+    es: "Recomendaciones personalizadas, alertas preventivos e informes inteligentes para compartir con su médico.",
+  },
+  "how.cta": { pt: "Criar Minha Conta", en: "Create My Account", es: "Crear Mi Cuenta" },
 
   // Login
   "login.title": { pt: "Bem-vindo de Volta", en: "Welcome Back", es: "Bienvenido" },
