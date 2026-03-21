@@ -179,7 +179,7 @@ export default function AppointmentsList() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Consultas</h1>
           <p className="text-muted-foreground text-sm">Agenda de consultas médicas</p>
         </div>
-        <Button onClick={openNew} disabled={patients.length === 0}>
+        <Button onClick={openNew} disabled={!selectedPatientId}>
           <Plus className="h-4 w-4 mr-2" /> Nova Consulta
         </Button>
       </div>
