@@ -18,6 +18,7 @@ import {
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
+import HealthScore from "./HealthScore";
 import { cn } from "@/lib/utils";
 
 interface Recommendation {
@@ -181,6 +182,11 @@ export default function HealthDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Health Score */}
+      <div className="mb-6">
+        <HealthScore />
+      </div>
 
       {/* Main grid: Avatar + Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
