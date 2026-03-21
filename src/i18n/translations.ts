@@ -7,6 +7,8 @@ const translations = {
   "nav.panel": { pt: "Painel", en: "Dashboard", es: "Panel" },
   "nav.enter": { pt: "Entrar", en: "Sign In", es: "Entrar" },
   "nav.logout": { pt: "Sair", en: "Logout", es: "Salir" },
+  "nav.docs": { pt: "Documentação", en: "Documentation", es: "Documentación" },
+  "nav.pricing": { pt: "Planos", en: "Pricing", es: "Planes" },
 
   // Hero
   "hero.badge": { pt: "Plataforma de Saúde Inteligente", en: "Intelligent Health Platform", es: "Plataforma de Salud Inteligente" },
