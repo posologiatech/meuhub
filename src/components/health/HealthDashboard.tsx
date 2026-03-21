@@ -18,6 +18,7 @@ import {
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
+import HealthScore from "./HealthScore";
 import { cn } from "@/lib/utils";
 
 interface Recommendation {
