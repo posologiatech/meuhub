@@ -59,6 +59,67 @@ export type Database = {
           },
         ]
       }
+      admissions: {
+        Row: {
+          admitted_at: string
+          bed_id: string | null
+          created_at: string
+          diagnosis: string | null
+          discharged_at: string | null
+          id: string
+          notes: string | null
+          patient_id: string
+          status: string
+          unit_id: string
+        }
+        Insert: {
+          admitted_at?: string
+          bed_id?: string | null
+          created_at?: string
+          diagnosis?: string | null
+          discharged_at?: string | null
+          id?: string
+          notes?: string | null
+          patient_id: string
+          status?: string
+          unit_id: string
+        }
+        Update: {
+          admitted_at?: string
+          bed_id?: string | null
+          created_at?: string
+          diagnosis?: string | null
+          discharged_at?: string | null
+          id?: string
+          notes?: string | null
+          patient_id?: string
+          status?: string
+          unit_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admissions_bed_id_fkey"
+            columns: ["bed_id"]
+            isOneToOne: false
+            referencedRelation: "beds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admissions_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admissions_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "hospital_units"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_usage_log: {
         Row: {
           created_at: string
@@ -262,6 +323,161 @@ export type Database = {
             columns: ["professional_id"]
             isOneToOne: false
             referencedRelation: "health_professionals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      audit_records: {
+        Row: {
+          approved_amount: number | null
+          audit_type: string
+          auditor_notes: string | null
+          billed_amount: number | null
+          created_at: string
+          glosa_amount: number | null
+          id: string
+          org_id: string
+          status: string
+          tiss_authorization_id: string | null
+        }
+        Insert: {
+          approved_amount?: number | null
+          audit_type?: string
+          auditor_notes?: string | null
+          billed_amount?: number | null
+          created_at?: string
+          glosa_amount?: number | null
+          id?: string
+          org_id: string
+          status?: string
+          tiss_authorization_id?: string | null
+        }
+        Update: {
+          approved_amount?: number | null
+          audit_type?: string
+          auditor_notes?: string | null
+          billed_amount?: number | null
+          created_at?: string
+          glosa_amount?: number | null
+          id?: string
+          org_id?: string
+          status?: string
+          tiss_authorization_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_records_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_records_tiss_authorization_id_fkey"
+            columns: ["tiss_authorization_id"]
+            isOneToOne: false
+            referencedRelation: "tiss_authorizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beds: {
+        Row: {
+          bed_number: string
+          bed_type: string
+          created_at: string
+          id: string
+          notes: string | null
+          patient_id: string | null
+          status: string
+          unit_id: string
+          updated_at: string
+          ward: string | null
+        }
+        Insert: {
+          bed_number: string
+          bed_type?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          patient_id?: string | null
+          status?: string
+          unit_id: string
+          updated_at?: string
+          ward?: string | null
+        }
+        Update: {
+          bed_number?: string
+          bed_type?: string
+          created_at?: string
+          id?: string
+          notes?: string | null
+          patient_id?: string | null
+          status?: string
+          unit_id?: string
+          updated_at?: string
+          ward?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beds_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "beds_unit_id_fkey"
+            columns: ["unit_id"]
+            isOneToOne: false
+            referencedRelation: "hospital_units"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      beneficiaries: {
+        Row: {
+          birth_date: string | null
+          card_number: string | null
+          cpf: string | null
+          created_at: string
+          enrolled_at: string
+          full_name: string
+          id: string
+          org_id: string
+          plan_name: string | null
+          status: string
+        }
+        Insert: {
+          birth_date?: string | null
+          card_number?: string | null
+          cpf?: string | null
+          created_at?: string
+          enrolled_at?: string
+          full_name: string
+          id?: string
+          org_id: string
+          plan_name?: string | null
+          status?: string
+        }
+        Update: {
+          birth_date?: string | null
+          card_number?: string | null
+          cpf?: string | null
+          created_at?: string
+          enrolled_at?: string
+          full_name?: string
+          id?: string
+          org_id?: string
+          plan_name?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beneficiaries_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -662,6 +878,53 @@ export type Database = {
             columns: ["patient_id"]
             isOneToOne: false
             referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      hospital_units: {
+        Row: {
+          address: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          org_id: string
+          phone: string | null
+          total_beds: number
+          unit_type: string
+          updated_at: string
+        }
+        Insert: {
+          address?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          org_id: string
+          phone?: string | null
+          total_beds?: number
+          unit_type?: string
+          updated_at?: string
+        }
+        Update: {
+          address?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          org_id?: string
+          phone?: string | null
+          total_beds?: number
+          unit_type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hospital_units_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
             referencedColumns: ["id"]
           },
         ]
@@ -1251,6 +1514,59 @@ export type Database = {
         }
         Relationships: []
       }
+      provider_network: {
+        Row: {
+          city: string | null
+          contract_end: string | null
+          contract_start: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          org_id: string
+          phone: string | null
+          provider_name: string
+          provider_type: string
+          specialty: string | null
+          state: string | null
+        }
+        Insert: {
+          city?: string | null
+          contract_end?: string | null
+          contract_start?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          org_id: string
+          phone?: string | null
+          provider_name: string
+          provider_type?: string
+          specialty?: string | null
+          state?: string | null
+        }
+        Update: {
+          city?: string | null
+          contract_end?: string | null
+          contract_start?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          org_id?: string
+          phone?: string | null
+          provider_name?: string
+          provider_type?: string
+          specialty?: string | null
+          state?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provider_network_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       service_clicks: {
         Row: {
           clicked_at: string
@@ -1459,6 +1775,69 @@ export type Database = {
           value?: Json
         }
         Relationships: []
+      }
+      tiss_authorizations: {
+        Row: {
+          authorized_at: string | null
+          beneficiary_id: string | null
+          created_at: string
+          denied_at: string | null
+          guide_number: string | null
+          id: string
+          notes: string | null
+          org_id: string
+          procedure_code: string
+          procedure_name: string
+          provider_name: string | null
+          requested_at: string
+          status: string
+        }
+        Insert: {
+          authorized_at?: string | null
+          beneficiary_id?: string | null
+          created_at?: string
+          denied_at?: string | null
+          guide_number?: string | null
+          id?: string
+          notes?: string | null
+          org_id: string
+          procedure_code: string
+          procedure_name: string
+          provider_name?: string | null
+          requested_at?: string
+          status?: string
+        }
+        Update: {
+          authorized_at?: string | null
+          beneficiary_id?: string | null
+          created_at?: string
+          denied_at?: string | null
+          guide_number?: string | null
+          id?: string
+          notes?: string | null
+          org_id?: string
+          procedure_code?: string
+          procedure_name?: string
+          provider_name?: string | null
+          requested_at?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tiss_authorizations_beneficiary_id_fkey"
+            columns: ["beneficiary_id"]
+            isOneToOne: false
+            referencedRelation: "beneficiaries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tiss_authorizations_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       trial_invites: {
         Row: {
