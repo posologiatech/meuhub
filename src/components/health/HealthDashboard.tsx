@@ -20,6 +20,8 @@ import { ptBR } from "date-fns/locale";
 import HealthAvatar, { type BodyRegion } from "./HealthAvatar";
 import HealthScore from "./HealthScore";
 import ShareDialog from "./ShareDialog";
+import HealthAlerts from "./HealthAlerts";
+import PatientAccessManager from "./PatientAccessManager";
 import { cn } from "@/lib/utils";
 
 interface Recommendation {
@@ -184,6 +186,9 @@ export default function HealthDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Health Alerts */}
+      <HealthAlerts />
 
       {/* Health Score */}
       <div className="mb-6">
@@ -362,6 +367,11 @@ export default function HealthDashboard() {
           )}
         </div>
       )}
+
+      {/* Professional Access Manager */}
+      <div className="mb-6">
+        <PatientAccessManager />
+      </div>
 
       {/* Quick links */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
