@@ -216,6 +216,7 @@ export default function PatientForm() {
     setField("avatar_url", avatarUrl);
     setUploadingPhoto(false);
     toast({ title: "Foto atualizada!" });
+    refreshPatients();
   };
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
