@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -76,6 +76,28 @@ export function ServersSection() {
   });
 
   const filtered = filter === "all" ? servers : servers.filter(s => s.server_type === filter);
+
+  const parseUrl = useCallback((rawUrl: string) => {
+    try {
+      const u = new URL(rawUrl);
+      const protocol = u.protocol.replace(":", "");
+      const port = u.port || (protocol === "https" ? "443" : protocol === "http" ? "80" : "");
+      const ip = u.hostname;
+      return { protocol, port, ip_address: ip };
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const handleUrlChange = (rawUrl: string) => {
+    setForm(f => {
+      const parsed = parseUrl(rawUrl);
+      if (parsed) {
+        return { ...f, url: rawUrl, protocol: parsed.protocol, port: parsed.port, ip_address: parsed.ip_address };
+      }
+      return { ...f, url: rawUrl };
+    });
+  };
 
   const openNew = () => { setEditing(null); setForm(emptyServer); setFormOpen(true); };
   const openEdit = (s: ServerApp) => {
@@ -218,7 +240,7 @@ export function ServersSection() {
           </DialogHeader>
           <div className="space-y-3">
             <Input placeholder="Nome *" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
-            <Input placeholder="URL de acesso *" value={form.url} onChange={e => setForm(f => ({ ...f, url: e.target.value }))} />
+            <Input placeholder="URL de acesso * (preenche IP, porta e protocolo automaticamente)" value={form.url} onChange={e => handleUrlChange(e.target.value)} />
             <Input placeholder="Descrição" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
             <div className="grid grid-cols-2 gap-2">
               <Input placeholder="Endereço IP" value={form.ip_address} onChange={e => setForm(f => ({ ...f, ip_address: e.target.value }))} />
