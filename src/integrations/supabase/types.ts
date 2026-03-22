@@ -59,6 +59,134 @@ export type Database = {
           },
         ]
       }
+      admin_bookmarks: {
+        Row: {
+          category_id: string | null
+          created_at: string
+          description: string | null
+          icon_url: string | null
+          id: string
+          is_pinned: boolean | null
+          last_visited_at: string | null
+          name: string
+          tags: string[] | null
+          updated_at: string
+          url: string
+          user_id: string
+          visit_count: number | null
+        }
+        Insert: {
+          category_id?: string | null
+          created_at?: string
+          description?: string | null
+          icon_url?: string | null
+          id?: string
+          is_pinned?: boolean | null
+          last_visited_at?: string | null
+          name: string
+          tags?: string[] | null
+          updated_at?: string
+          url: string
+          user_id: string
+          visit_count?: number | null
+        }
+        Update: {
+          category_id?: string | null
+          created_at?: string
+          description?: string | null
+          icon_url?: string | null
+          id?: string
+          is_pinned?: boolean | null
+          last_visited_at?: string | null
+          name?: string
+          tags?: string[] | null
+          updated_at?: string
+          url?: string
+          user_id?: string
+          visit_count?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_bookmarks_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "bookmark_categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admin_servers: {
+        Row: {
+          cpu_usage: number | null
+          created_at: string
+          description: string | null
+          disk_usage: number | null
+          display_order: number | null
+          icon_url: string | null
+          id: string
+          ip_address: string | null
+          is_favorite: boolean | null
+          last_checked_at: string | null
+          memory_usage: number | null
+          name: string
+          notes: string | null
+          os: string | null
+          port: string | null
+          protocol: string | null
+          server_type: string | null
+          status: string | null
+          updated_at: string
+          url: string
+          user_id: string
+        }
+        Insert: {
+          cpu_usage?: number | null
+          created_at?: string
+          description?: string | null
+          disk_usage?: number | null
+          display_order?: number | null
+          icon_url?: string | null
+          id?: string
+          ip_address?: string | null
+          is_favorite?: boolean | null
+          last_checked_at?: string | null
+          memory_usage?: number | null
+          name: string
+          notes?: string | null
+          os?: string | null
+          port?: string | null
+          protocol?: string | null
+          server_type?: string | null
+          status?: string | null
+          updated_at?: string
+          url: string
+          user_id: string
+        }
+        Update: {
+          cpu_usage?: number | null
+          created_at?: string
+          description?: string | null
+          disk_usage?: number | null
+          display_order?: number | null
+          icon_url?: string | null
+          id?: string
+          ip_address?: string | null
+          is_favorite?: boolean | null
+          last_checked_at?: string | null
+          memory_usage?: number | null
+          name?: string
+          notes?: string | null
+          os?: string | null
+          port?: string | null
+          protocol?: string | null
+          server_type?: string | null
+          status?: string | null
+          updated_at?: string
+          url?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       admissions: {
         Row: {
           admitted_at: string
@@ -562,6 +690,36 @@ export type Database = {
           pubmed_query?: string
           schedule_time?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      bookmark_categories: {
+        Row: {
+          color: string | null
+          created_at: string
+          display_order: number | null
+          icon: string | null
+          id: string
+          name: string
+          user_id: string
+        }
+        Insert: {
+          color?: string | null
+          created_at?: string
+          display_order?: number | null
+          icon?: string | null
+          id?: string
+          name: string
+          user_id: string
+        }
+        Update: {
+          color?: string | null
+          created_at?: string
+          display_order?: number | null
+          icon?: string | null
+          id?: string
+          name?: string
+          user_id?: string
         }
         Relationships: []
       }
