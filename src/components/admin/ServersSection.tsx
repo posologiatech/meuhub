@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   Plus, Server, Pencil, Trash2, ExternalLink, Wifi, WifiOff, Wrench,
   HelpCircle, Database, MonitorPlay, HardDrive, Activity, MoreVertical,
-  Star, StarOff, Globe,
+  Star, StarOff, Globe, RefreshCw, Loader2,
 } from "lucide-react";
 
 interface ServerApp {
@@ -65,6 +65,7 @@ export function ServersSection() {
   const [editing, setEditing] = useState<ServerApp | null>(null);
   const [form, setForm] = useState(emptyServer);
   const [filter, setFilter] = useState("all");
+  const [checking, setChecking] = useState(false);
 
   const { data: servers = [] } = useQuery({
     queryKey: ["admin-servers"],
@@ -138,6 +139,31 @@ export function ServersSection() {
     qc.invalidateQueries({ queryKey: ["admin-servers"] });
   };
 
+  const checkAllServers = async () => {
+    if (servers.length === 0) return;
+    setChecking(true);
+    try {
+      const urls = servers.map(s => ({ id: s.id, url: s.url }));
+      const { data, error } = await supabase.functions.invoke("check-server-status", {
+        body: { urls },
+      });
+      if (error) { toast.error("Erro ao verificar servidores"); setChecking(false); return; }
+      const now = new Date().toISOString();
+      let onlineCount = 0;
+      let offlineCount = 0;
+      for (const r of data.results) {
+        await supabase.from("admin_servers").update({ status: r.status, last_checked_at: now }).eq("id", r.id);
+        if (r.status === "online") onlineCount++;
+        else offlineCount++;
+      }
+      qc.invalidateQueries({ queryKey: ["admin-servers"] });
+      toast.success(`Verificação concluída: ${onlineCount} online, ${offlineCount} offline`);
+    } catch {
+      toast.error("Erro na verificação");
+    }
+    setChecking(false);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -156,6 +182,10 @@ export function ServersSection() {
               ))}
             </SelectContent>
           </Select>
+          <Button size="sm" variant="outline" onClick={checkAllServers} disabled={checking || servers.length === 0}>
+            {checking ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1.5 h-4 w-4" />}
+            Verificar Todos
+          </Button>
           <Button size="sm" onClick={openNew}><Plus className="mr-1.5 h-4 w-4" />Adicionar</Button>
         </div>
       </div>
