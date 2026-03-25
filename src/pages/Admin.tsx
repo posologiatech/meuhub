@@ -104,6 +104,7 @@ export default function Admin() {
   return (
     <div>
       <OnboardingOverlay />
+      <PipelineBanner onNavigate={() => setActiveTab("pipeline")} />
 
       {/* Tab Navigation */}
       <div className="flex gap-1 overflow-x-auto pb-4 border-b border-border mb-6">
