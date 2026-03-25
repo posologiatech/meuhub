@@ -214,6 +214,7 @@ export default function Admin() {
         {activeTab === "blog" && <BlogSection />}
         {activeTab === "ideas" && <IdeasSection />}
         {activeTab === "invites" && <InvitesSection />}
+        {activeTab === "pipeline" && <PipelineSection />}
         {activeTab === "integration" && <IntegrationGuide services={services} />}
         {activeTab === "ai" && (
           <div className="space-y-8">
