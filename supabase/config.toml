@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.api]
 verify_jwt = false
+
+[functions.sync-google-calendar]
+verify_jwt = false
