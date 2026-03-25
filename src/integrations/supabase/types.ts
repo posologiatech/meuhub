@@ -400,6 +400,7 @@ export type Database = {
           clinic_phone: string | null
           created_at: string
           date_time: string
+          google_event_id: string | null
           id: string
           notes: string | null
           patient_id: string
@@ -415,6 +416,7 @@ export type Database = {
           clinic_phone?: string | null
           created_at?: string
           date_time: string
+          google_event_id?: string | null
           id?: string
           notes?: string | null
           patient_id: string
@@ -430,6 +432,7 @@ export type Database = {
           clinic_phone?: string | null
           created_at?: string
           date_time?: string
+          google_event_id?: string | null
           id?: string
           notes?: string | null
           patient_id?: string

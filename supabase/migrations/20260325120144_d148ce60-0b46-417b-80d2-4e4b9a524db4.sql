@@ -1,0 +1,1 @@
+ALTER TABLE public.appointments ADD COLUMN google_event_id text DEFAULT NULL;
