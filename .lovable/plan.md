@@ -1,97 +1,75 @@
 
 
-# Plano: Segmentação de Planos por Tipo de Empresa + Funcionalidades Específicas
+# Integração Google Calendar com Consultas
 
-## Como funciona o cadastro de profissionais hoje
+## Resumo
 
-Os "profissionais" são registros de contato (nome, CRM, especialidade, telefone, clínica) cadastrados pelo próprio usuário na tabela `health_professionals`. Eles não são usuários do sistema — são referências para vincular exames, prescrições e consultas a um médico. O limite "3 profissionais" no plano Clínica restringe quantos desses registros o usuário pode criar.
+Ao salvar uma nova consulta, o sistema criará automaticamente um evento no Google Calendar do usuário logado, com todas as informações (título, endereço, telefone, horário, queixa principal).
 
-Isso é diferente do **Portal do Profissional**, onde um médico real (com conta no sistema) recebe acesso a dados de pacientes via `professional_patient_access`.
+## Pré-requisitos
 
-## Reestruturação dos Planos
+Para acessar o Google Calendar API em nome do usuário, o login via Google precisa solicitar o escopo `https://www.googleapis.com/auth/calendar.events`. Atualmente, o login Google do Supabase não solicita esse escopo, então será necessário:
 
-Atualmente há 3 planos genéricos. A proposta é manter os 3 tiers de preço mas reorganizar as features em seções por segmento, tornando claro o valor para cada tipo de empresa:
+1. **Configurar o escopo no Supabase Dashboard**: Em Authentication → Providers → Google, adicionar o escopo `https://www.googleapis.com/auth/calendar.events`
+2. **Atualizar o código de login**: Passar o escopo extra na chamada `signInWithOAuth`
+3. **Reautenticar**: O usuário precisará fazer logout e login novamente para conceder a nova permissão
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│  PESSOAL (Grátis)     │  CLÍNICA (R$199)    │  ENTERPRISE (R$999) │
-│  Pessoas físicas      │  Clínicas/Consult.  │  Hospitais/Operad.  │
-├───────────────────────┼─────────────────────┼─────────────────────┤
-│  Funcionalidades      │  + Gestão Clínica   │  + Gestão Hospitalar│
-│  básicas de saúde     │  + Equipe médica    │  + Analytics Pop.   │
-│  pessoal              │  + Relatórios       │  + API/Webhooks     │
-│                       │                     │  + LGPD/Compliance  │
-│                       │                     │  + Multi-unidade    │
-└───────────────────────┴─────────────────────┴─────────────────────┘
+## Plano de Implementação
+
+### 1. Atualizar login Google para solicitar escopo do Calendar
+
+**Arquivo**: `src/hooks/useAuth.ts`
+
+Adicionar o escopo `https://www.googleapis.com/auth/calendar.events` nas options do `signInWithOAuth`, e incluir `queryParams: { access_type: "offline" }` para garantir que o token de acesso fique disponível na sessão.
+
+### 2. Criar Edge Function `sync-google-calendar`
+
+**Arquivo**: `supabase/functions/sync-google-calendar/index.ts`
+
+- Recebe o JWT do usuário autenticado
+- Extrai o `provider_token` da sessão (token OAuth do Google)
+- Chama a Google Calendar API (`POST https://www.googleapis.com/calendar/v3/calendars/primary/events`) para criar o evento
+- Monta o evento com:
+  - **Summary**: "Consulta — {nome do profissional ou clínica}"
+  - **Description**: queixa principal + notas + telefone
+  - **Location**: endereço da clínica
+  - **Start/End**: data/hora da consulta (duração padrão de 1h)
+- Retorna o `eventId` do Google Calendar
+- Suporta também atualização (PUT) e exclusão (DELETE) de eventos
+
+### 3. Adicionar coluna `google_event_id` na tabela appointments
+
+**Migration SQL**: Adicionar coluna para rastrear o ID do evento no Google Calendar, permitindo atualizações e exclusões futuras.
+
+```sql
+ALTER TABLE public.appointments
+ADD COLUMN google_event_id text DEFAULT NULL;
 ```
 
-## Funcionalidades por segmento a desenvolver
+### 4. Integrar no fluxo de salvar consulta
 
-### Seção "Clínicas e Consultórios" (Plano Clínica)
-- **Agenda integrada**: Gestão de horários por profissional, com status de consulta (agendada, confirmada, realizada, cancelada)
-- **Prontuário simplificado**: Histórico do paciente visível ao profissional com timeline de consultas, exames e prescrições
-- **Fila de atendimento**: Painel de pacientes do dia com status (aguardando, em atendimento, finalizado)
-- **Receituário digital**: Geração de receitas com modelo padronizado da clínica, incluindo logo e dados do profissional
-- **Relatórios de produtividade**: Consultas por profissional, taxa de retorno, tempo médio de atendimento
+**Arquivo**: `src/components/health/AppointmentsList.tsx`
 
-### Seção "Hospitais" (Plano Enterprise)
-- **Multi-unidade**: Gestão de múltiplas unidades/filiais dentro da mesma organização
-- **Leitos e internações**: Controle de ocupação, admissão e alta
-- **Centro cirúrgico**: Agendamento de procedimentos, equipe cirúrgica, materiais
-- **Farmácia hospitalar**: Controle de dispensação vinculado a prescrições
-- **Painel de indicadores**: Taxa de ocupação, tempo médio de internação, readmissões
+- Após salvar a consulta no banco com sucesso, invocar a Edge Function `sync-google-calendar`
+- Passar o `provider_token` da sessão atual (disponível via `session.provider_token`)
+- Salvar o `google_event_id` retornado na consulta
+- Ao editar, atualizar o evento existente; ao excluir, remover do Calendar
+- Mostrar feedback via toast ("Adicionado ao Google Calendar")
+- Se falhar (token expirado, sem permissão), mostrar aviso mas não bloquear o salvamento
 
-### Seção "Operadoras" (Plano Enterprise)
-- **Gestão de beneficiários**: Importação e gestão de carteira de vidas
-- **Autorização TISS**: Fluxo de autorização de procedimentos com guias TISS integradas
-- **Auditoria de contas**: Revisão de cobranças, glosas e recursos
-- **Analytics populacional**: Perfil epidemiológico da carteira, custos por grupo de risco
-- **Rede credenciada**: Gestão de prestadores, contratos e tabelas de remuneração
+### 5. Registrar no config.toml
 
-## Implementação técnica
+Adicionar a entrada `[functions.sync-google-calendar]` com `verify_jwt = false` (validação em código).
 
-### Fase 1 — Reestruturação da página de Planos
-**Arquivo**: `src/pages/Pricing.tsx`
-- Reorganizar os cards de planos com sub-seções visuais por segmento
-- Cada plano terá categorias colapsáveis: "Saúde Pessoal", "Gestão Clínica", "Gestão Hospitalar", "Operadoras"
-- Badges indicando "Disponível", "Em breve" para features futuras
+---
 
-### Fase 2 — Funcionalidades para Clínicas (prioridade)
-**Arquivos novos**:
-- `src/components/health/ClinicQueue.tsx` — Fila de atendimento do dia
-- `src/components/health/ClinicAgenda.tsx` — Agenda por profissional com calendário
-- `src/components/health/DigitalPrescription.tsx` — Geração de receituário digital com template
+## Detalhes Técnicos
 
-**Sidebar**: Adicionar seção "Gestão Clínica" no menu lateral (visível apenas para plano Clínica+)
+- O `provider_token` do Google fica disponível na sessão Supabase após login OAuth, mas é efêmero — expira em ~1h. O frontend enviará esse token na chamada da Edge Function.
+- A Edge Function usa a Google Calendar REST API diretamente (sem SDK), evitando dependências extras.
+- A integração é best-effort: se o token estiver expirado, a consulta é salva normalmente e o usuário vê um aviso pedindo para relogar.
 
-### Fase 3 — Funcionalidades para Hospitais
-**Arquivos novos**:
-- `src/components/health/BedManagement.tsx` — Gestão de leitos
-- `src/components/health/MultiUnit.tsx` — Seletor de unidades
-- `src/components/health/HospitalDashboard.tsx` — Indicadores hospitalares
+## Ação Manual Necessária
 
-**Database**: Novas tabelas `hospital_units`, `beds`, `admissions`
-
-### Fase 4 — Funcionalidades para Operadoras
-**Arquivos novos**:
-- `src/components/health/BeneficiaryManagement.tsx` — Gestão de carteira
-- `src/components/health/TISSAuthorization.tsx` — Fluxo de autorização
-- `src/components/health/AuditPanel.tsx` — Auditoria de contas médicas
-
-**Database**: Novas tabelas `beneficiaries`, `tiss_authorizations`, `audit_records`, `provider_network`
-
-## Ordem de execução sugerida
-
-1. **Agora**: Reestruturar Pricing.tsx com as seções por segmento (visual)
-2. **Próximo**: Implementar funcionalidades de clínica (agenda, fila, receituário)
-3. **Depois**: Funcionalidades hospitalares (leitos, multi-unidade)
-4. **Futuro**: Funcionalidades de operadoras (TISS autorização, auditoria)
-
-## Arquivos impactados na Fase 1
-
-| Arquivo | Ação |
-|---|---|
-| `src/pages/Pricing.tsx` | Reescrever com seções por segmento |
-| `src/components/health/HealthLayout.tsx` | Adicionar seções condicionais na sidebar |
-| `src/hooks/useSubscription.ts` | Adicionar flags para features de cada segmento |
+Você precisará adicionar o escopo do Google Calendar no **Supabase Dashboard** (Authentication → Providers → Google → Scopes): `https://www.googleapis.com/auth/calendar.events`
 
