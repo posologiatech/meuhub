@@ -11,7 +11,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter, Calendar } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -27,6 +27,7 @@ interface Appointment {
   notes: string;
   status: string;
   health_professionals?: { full_name: string; specialty: string } | null;
+  google_event_id?: string | null;
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
@@ -38,7 +39,7 @@ const emptyAppointment = {
 };
 
 export default function AppointmentsList() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { selectedPatientId } = usePatient();
   const [list, setList] = useState<Appointment[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
