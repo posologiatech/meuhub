@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   LayoutGrid, BarChart3, Sparkles, Settings, Plus, Pencil, Trash2,
-  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen, Lightbulb, HeartPulse, Mail,
+  LogOut, Home, KeyRound, Menu, Upload, CheckCircle, BookOpen, Lightbulb, HeartPulse, Mail, Rocket,
   Link2, Server, Bookmark,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,8 +27,10 @@ import { IdeasSection } from "@/components/admin/IdeasSection";
 import { InvitesSection } from "@/components/admin/InvitesSection";
 import { ServersSection } from "@/components/admin/ServersSection";
 import { BookmarksSection } from "@/components/admin/BookmarksSection";
+import { PipelineSection } from "@/components/admin/PipelineSection";
+import { PipelineBanner } from "@/components/admin/PipelineBanner";
 
-type AdminTab = "links" | "stats" | "blog" | "ideas" | "invites" | "ai" | "integration" | "settings";
+type AdminTab = "links" | "stats" | "blog" | "ideas" | "invites" | "pipeline" | "ai" | "integration" | "settings";
 type LinksSubTab = "services" | "servers" | "bookmarks";
 
 export default function Admin() {
@@ -87,6 +89,7 @@ export default function Admin() {
     { id: "blog", label: "Blog", icon: BookOpen },
     { id: "ideas", label: "Ideias", icon: Lightbulb },
     { id: "invites", label: "Convites", icon: Mail },
+    { id: "pipeline", label: "Pipeline", icon: Rocket },
     { id: "integration", label: "Integração", icon: KeyRound },
     { id: "ai", label: t("admin.ai_design"), icon: Sparkles },
     { id: "settings", label: t("admin.settings"), icon: Settings },
@@ -101,6 +104,7 @@ export default function Admin() {
   return (
     <div>
       <OnboardingOverlay />
+      <PipelineBanner onNavigate={() => setActiveTab("pipeline")} />
 
       {/* Tab Navigation */}
       <div className="flex gap-1 overflow-x-auto pb-4 border-b border-border mb-6">
@@ -210,6 +214,7 @@ export default function Admin() {
         {activeTab === "blog" && <BlogSection />}
         {activeTab === "ideas" && <IdeasSection />}
         {activeTab === "invites" && <InvitesSection />}
+        {activeTab === "pipeline" && <PipelineSection />}
         {activeTab === "integration" && <IntegrationGuide services={services} />}
         {activeTab === "ai" && (
           <div className="space-y-8">
