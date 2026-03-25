@@ -11,7 +11,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter, Calendar } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -27,6 +27,7 @@ interface Appointment {
   notes: string;
   status: string;
   health_professionals?: { full_name: string; specialty: string } | null;
+  google_event_id?: string | null;
 }
 
 interface Professional { id: string; full_name: string; specialty: string; }
@@ -38,7 +39,7 @@ const emptyAppointment = {
 };
 
 export default function AppointmentsList() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { selectedPatientId } = usePatient();
   const [list, setList] = useState<Appointment[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
@@ -63,6 +64,32 @@ export default function AppointmentsList() {
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
     setLoading(false);
+  };
+
+  const syncGoogleCalendar = async (action: "create" | "update" | "delete", appointment: any, googleEventId?: string | null) => {
+    const providerToken = session?.provider_token;
+    if (!providerToken) {
+      toast({ title: "⚠️ Google Calendar", description: "Token do Google não disponível. Faça logout e login novamente com Google para sincronizar.", variant: "destructive" });
+      return null;
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke("sync-google-calendar", {
+        body: { action, provider_token: providerToken, appointment, google_event_id: googleEventId },
+      });
+      if (error) throw error;
+      if (data?.error === "no_provider_token" || data?.error === "google_api_error") {
+        toast({ title: "⚠️ Google Calendar", description: data.message, variant: "destructive" });
+        return null;
+      }
+      if (data?.success && action !== "delete") {
+        toast({ title: "📅 Google Calendar", description: action === "create" ? "Evento criado no Google Calendar!" : "Evento atualizado no Google Calendar!" });
+      }
+      return data;
+    } catch (err: any) {
+      console.error("Google Calendar sync error:", err);
+      toast({ title: "⚠️ Google Calendar", description: "Não foi possível sincronizar. A consulta foi salva normalmente." });
+      return null;
+    }
   };
 
   useEffect(() => { fetchAll(); }, [user, selectedPatientId]);
@@ -102,17 +129,45 @@ export default function AppointmentsList() {
     };
 
     let error;
+    let appointmentId = editing.id;
+    let existingGoogleEventId: string | null = null;
+
     if (editing.id) {
+      // Get existing google_event_id for update
+      const existing = list.find(a => a.id === editing.id);
+      existingGoogleEventId = existing?.google_event_id || null;
       ({ error } = await supabase.from("appointments").update(payload).eq("id", editing.id));
     } else {
       const { data, error: insertError } = await supabase.from("appointments").insert(payload).select("id").single();
       error = insertError;
+      if (data) appointmentId = data.id;
     }
 
     if (error) {
       setSaving(false);
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return;
+    }
+
+    // Find professional name for calendar event
+    const prof = professionals.find(p => p.id === editing.professional_id);
+    const calendarAppointment = {
+      date_time: new Date(editing.date_time).toISOString(),
+      professional_name: prof?.full_name || "",
+      specialty: prof?.specialty || "",
+      clinic_name: editing.clinic_name,
+      clinic_address: editing.clinic_address,
+      clinic_phone: editing.clinic_phone,
+      chief_complaint: editing.chief_complaint,
+      notes: editing.notes,
+    };
+
+    const action = editing.id ? "update" : "create";
+    const calResult = await syncGoogleCalendar(action, calendarAppointment, existingGoogleEventId);
+
+    // Save google_event_id if we got one
+    if (calResult?.event_id && appointmentId) {
+      await supabase.from("appointments").update({ google_event_id: calResult.event_id } as any).eq("id", appointmentId);
     }
 
     setSaving(false);
@@ -122,9 +177,18 @@ export default function AppointmentsList() {
   };
 
   const handleDelete = async (id: string) => {
+    const appointment = list.find(a => a.id === id);
     const { error } = await supabase.from("appointments").delete().eq("id", id);
-    if (error) toast({ title: "Erro", description: error.message, variant: "destructive" });
-    else { toast({ title: "Consulta removida" }); fetchAll(); }
+    if (error) {
+      toast({ title: "Erro", description: error.message, variant: "destructive" });
+    } else {
+      // Try to remove from Google Calendar
+      if (appointment?.google_event_id) {
+        await syncGoogleCalendar("delete", {}, appointment.google_event_id);
+      }
+      toast({ title: "Consulta removida" });
+      fetchAll();
+    }
   };
 
   const set = (field: string, value: string) => setEditing((e) => ({ ...e, [field]: value }));
