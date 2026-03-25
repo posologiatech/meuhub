@@ -66,6 +66,32 @@ export default function AppointmentsList() {
     setLoading(false);
   };
 
+  const syncGoogleCalendar = async (action: "create" | "update" | "delete", appointment: any, googleEventId?: string | null) => {
+    const providerToken = session?.provider_token;
+    if (!providerToken) {
+      toast({ title: "⚠️ Google Calendar", description: "Token do Google não disponível. Faça logout e login novamente com Google para sincronizar.", variant: "destructive" });
+      return null;
+    }
+    try {
+      const { data, error } = await supabase.functions.invoke("sync-google-calendar", {
+        body: { action, provider_token: providerToken, appointment, google_event_id: googleEventId },
+      });
+      if (error) throw error;
+      if (data?.error === "no_provider_token" || data?.error === "google_api_error") {
+        toast({ title: "⚠️ Google Calendar", description: data.message, variant: "destructive" });
+        return null;
+      }
+      if (data?.success && action !== "delete") {
+        toast({ title: "📅 Google Calendar", description: action === "create" ? "Evento criado no Google Calendar!" : "Evento atualizado no Google Calendar!" });
+      }
+      return data;
+    } catch (err: any) {
+      console.error("Google Calendar sync error:", err);
+      toast({ title: "⚠️ Google Calendar", description: "Não foi possível sincronizar. A consulta foi salva normalmente." });
+      return null;
+    }
+  };
+
   useEffect(() => { fetchAll(); }, [user, selectedPatientId]);
 
   const openNew = () => {
