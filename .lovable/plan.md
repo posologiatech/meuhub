@@ -1,75 +1,84 @@
 
 
-# Integração Google Calendar com Consultas
+## Chatbot de Triagem - Plano de Implementação
 
-## Resumo
+### Visão Geral
 
-Ao salvar uma nova consulta, o sistema criará automaticamente um evento no Google Calendar do usuário logado, com todas as informações (título, endereço, telefone, horário, queixa principal).
+Criar um assistente de IA para triagem inicial de sintomas que o paciente pode usar antes de uma consulta. O chatbot guia o paciente por perguntas estruturadas sobre sintomas, gera uma classificação de urgência (verde/amarelo/vermelho) e salva o resultado vinculado à consulta agendada.
 
-## Pré-requisitos
+### Arquitetura
 
-Para acessar o Google Calendar API em nome do usuário, o login via Google precisa solicitar o escopo `https://www.googleapis.com/auth/calendar.events`. Atualmente, o login Google do Supabase não solicita esse escopo, então será necessário:
-
-1. **Configurar o escopo no Supabase Dashboard**: Em Authentication → Providers → Google, adicionar o escopo `https://www.googleapis.com/auth/calendar.events`
-2. **Atualizar o código de login**: Passar o escopo extra na chamada `signInWithOAuth`
-3. **Reautenticar**: O usuário precisará fazer logout e login novamente para conceder a nova permissão
-
-## Plano de Implementação
-
-### 1. Atualizar login Google para solicitar escopo do Calendar
-
-**Arquivo**: `src/hooks/useAuth.ts`
-
-Adicionar o escopo `https://www.googleapis.com/auth/calendar.events` nas options do `signInWithOAuth`, e incluir `queryParams: { access_type: "offline" }` para garantir que o token de acesso fique disponível na sessão.
-
-### 2. Criar Edge Function `sync-google-calendar`
-
-**Arquivo**: `supabase/functions/sync-google-calendar/index.ts`
-
-- Recebe o JWT do usuário autenticado
-- Extrai o `provider_token` da sessão (token OAuth do Google)
-- Chama a Google Calendar API (`POST https://www.googleapis.com/calendar/v3/calendars/primary/events`) para criar o evento
-- Monta o evento com:
-  - **Summary**: "Consulta — {nome do profissional ou clínica}"
-  - **Description**: queixa principal + notas + telefone
-  - **Location**: endereço da clínica
-  - **Start/End**: data/hora da consulta (duração padrão de 1h)
-- Retorna o `eventId` do Google Calendar
-- Suporta também atualização (PUT) e exclusão (DELETE) de eventos
-
-### 3. Adicionar coluna `google_event_id` na tabela appointments
-
-**Migration SQL**: Adicionar coluna para rastrear o ID do evento no Google Calendar, permitindo atualizações e exclusões futuras.
-
-```sql
-ALTER TABLE public.appointments
-ADD COLUMN google_event_id text DEFAULT NULL;
+```text
+┌─────────────────────┐     ┌──────────────────────┐     ┌──────────────┐
+│  TriageChatDialog    │────▶│  Edge Function        │────▶│  Lovable AI  │
+│  (componente React)  │◀────│  symptom-triage       │◀────│  Gateway     │
+└─────────────────────┘     └──────────────────────┘     └──────────────┘
+         │                           │
+         ▼                           ▼
+   Salva resultado            Usa dados do paciente
+   em triage_results          (idade, condições crônicas)
 ```
 
-### 4. Integrar no fluxo de salvar consulta
+### 1. Migração de Banco de Dados
 
-**Arquivo**: `src/components/health/AppointmentsList.tsx`
+Nova tabela `triage_results`:
 
-- Após salvar a consulta no banco com sucesso, invocar a Edge Function `sync-google-calendar`
-- Passar o `provider_token` da sessão atual (disponível via `session.provider_token`)
-- Salvar o `google_event_id` retornado na consulta
-- Ao editar, atualizar o evento existente; ao excluir, remover do Calendar
-- Mostrar feedback via toast ("Adicionado ao Google Calendar")
-- Se falhar (token expirado, sem permissão), mostrar aviso mas não bloquear o salvamento
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| id | uuid PK | |
+| user_id | uuid | Dono do registro |
+| patient_id | uuid | Paciente triado |
+| appointment_id | uuid (nullable) | Consulta vinculada |
+| symptoms | text | Sintomas relatados |
+| conversation | jsonb | Histórico do chat |
+| urgency_level | text | green / yellow / red |
+| ai_summary | text | Resumo da IA |
+| recommendations | text | Orientações |
+| created_at | timestamptz | |
 
-### 5. Registrar no config.toml
+RLS: usuário lê/insere/deleta os próprios registros.
 
-Adicionar a entrada `[functions.sync-google-calendar]` com `verify_jwt = false` (validação em código).
+### 2. Edge Function `symptom-triage`
 
----
+- Recebe `{ messages, patient_id }` com JWT do usuário
+- Busca dados do paciente (idade, condições crônicas, alergias) via service_role
+- System prompt especializado em triagem com protocolo de Manchester simplificado
+- Instrui a IA a sempre classificar urgência ao final (verde/amarelo/vermelho)
+- Usa streaming SSE como o `health-chat` existente
+- Ao receber flag `{ finalize: true }`, a IA retorna JSON estruturado via tool calling com: `urgency_level`, `summary`, `recommendations`
 
-## Detalhes Técnicos
+### 3. Componente `TriageChatDialog`
 
-- O `provider_token` do Google fica disponível na sessão Supabase após login OAuth, mas é efêmero — expira em ~1h. O frontend enviará esse token na chamada da Edge Function.
-- A Edge Function usa a Google Calendar REST API diretamente (sem SDK), evitando dependências extras.
-- A integração é best-effort: se o token estiver expirado, a consulta é salva normalmente e o usuário vê um aviso pedindo para relogar.
+- Dialog/Sheet que abre a partir da tela de consultas ou do dashboard
+- Fluxo guiado: a IA inicia perguntando "Quais sintomas você está sentindo?"
+- Chat com streaming (mesmo padrão do `HealthChatBubble`)
+- Botão "Finalizar Triagem" que solicita o resumo estruturado da IA
+- Exibe card de resultado com badge colorido de urgência
+- Salva resultado na tabela `triage_results`
+- Opção de vincular a uma consulta existente ou criar nova
 
-## Ação Manual Necessária
+### 4. Integração na Interface
 
-Você precisará adicionar o escopo do Google Calendar no **Supabase Dashboard** (Authentication → Providers → Google → Scopes): `https://www.googleapis.com/auth/calendar.events`
+- Botão "Triagem de Sintomas" na lista de consultas (`AppointmentsList`)
+- Card de triagem no `HealthDashboard` mostrando últimas triagens
+- Badge de urgência visível na consulta quando há triagem vinculada
+- Item no menu lateral do HealthLayout
+
+### 5. Detalhes Técnicos
+
+- Modelo: `google/gemini-3-flash-preview` (já usado no health-chat)
+- Autenticação: JWT validado na edge function (mesmo padrão existente)
+- O prompt incluirá protocolo de triagem com perguntas sobre: localização da dor, intensidade (0-10), duração, sintomas associados, histórico relevante
+- A classificação final usa tool calling para garantir formato estruturado
+
+### Arquivos Impactados
+
+- **Criar**: `supabase/functions/symptom-triage/index.ts`
+- **Criar**: `src/components/health/TriageChatDialog.tsx`
+- **Criar**: migração SQL para tabela `triage_results`
+- **Editar**: `src/components/health/AppointmentsList.tsx` (botão de triagem)
+- **Editar**: `src/components/health/HealthDashboard.tsx` (card de triagens recentes)
+- **Editar**: `src/components/health/HealthLayout.tsx` (nav item)
+- **Editar**: `src/integrations/supabase/types.ts` (auto-atualizado)
+- **Editar**: `supabase/config.toml` (nova function)
 
