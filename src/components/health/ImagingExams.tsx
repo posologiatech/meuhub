@@ -13,6 +13,7 @@ import GroupedAccordion from "./GroupedAccordion";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, ScanLine, Upload, Trash2, Pencil, Paperclip, FileImage, FileText, Clock, Image as ImageIcon, CalendarDays } from "lucide-react";
 import ExamFilters, { FilterConfig } from "./ExamFilters";
+import { useUserRole } from "@/hooks/useUserRole";
 import { format } from "date-fns";
 
 interface ImagingExam {
@@ -82,6 +83,7 @@ interface AppointmentForLinking {
 export default function ImagingExams() {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
+  const { permissions } = useUserRole();
   const [exams, setExams] = useState<ImagingExam[]>([]);
   const [examFiles, setExamFiles] = useState<ExamFile[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
