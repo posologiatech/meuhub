@@ -11,7 +11,8 @@ import GroupedAccordion from "./GroupedAccordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter, Calendar } from "lucide-react";
+import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter, Calendar, HeartHandshake } from "lucide-react";
+import TriageChatDialog from "./TriageChatDialog";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -243,9 +244,12 @@ export default function AppointmentsList() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Consultas</h1>
           <p className="text-muted-foreground text-sm">Agenda de consultas médicas</p>
         </div>
-        <Button onClick={openNew} disabled={!selectedPatientId}>
-          <Plus className="h-4 w-4 mr-2" /> Nova Consulta
-        </Button>
+        <div className="flex items-center gap-2">
+          <TriageChatDialog onComplete={fetchAll} />
+          <Button onClick={openNew} disabled={!selectedPatientId}>
+            <Plus className="h-4 w-4 mr-2" /> Nova Consulta
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}

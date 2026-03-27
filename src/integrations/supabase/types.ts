@@ -2045,6 +2045,60 @@ export type Database = {
           },
         ]
       }
+      triage_results: {
+        Row: {
+          ai_summary: string
+          appointment_id: string | null
+          conversation: Json
+          created_at: string
+          id: string
+          patient_id: string
+          recommendations: string
+          symptoms: string
+          urgency_level: string
+          user_id: string
+        }
+        Insert: {
+          ai_summary?: string
+          appointment_id?: string | null
+          conversation?: Json
+          created_at?: string
+          id?: string
+          patient_id: string
+          recommendations?: string
+          symptoms?: string
+          urgency_level?: string
+          user_id: string
+        }
+        Update: {
+          ai_summary?: string
+          appointment_id?: string | null
+          conversation?: Json
+          created_at?: string
+          id?: string
+          patient_id?: string
+          recommendations?: string
+          symptoms?: string
+          urgency_level?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "triage_results_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "triage_results_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trial_invites: {
         Row: {
           accepted_at: string | null

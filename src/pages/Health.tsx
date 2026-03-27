@@ -28,6 +28,7 @@ import BeneficiaryManagement from "@/components/health/BeneficiaryManagement";
 import TISSAuthorization from "@/components/health/TISSAuthorization";
 import AuditPanel from "@/components/health/AuditPanel";
 import ProviderNetwork from "@/components/health/ProviderNetwork";
+import TriagePage from "@/components/health/TriagePage";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -58,6 +59,7 @@ export default function Health() {
           <Route path="exams" element={<LabExams />} />
           <Route path="imaging" element={<ImagingExams />} />
           <Route path="prescriptions" element={<Prescriptions />} />
+          <Route path="triage" element={<TriagePage />} />
           <Route path="professional" element={<ProfessionalPortal />} />
           <Route path="pricing" element={<Pricing />} />
           <Route path="docs" element={<Docs />} />

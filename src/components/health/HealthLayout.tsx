@@ -33,6 +33,7 @@ import {
   Bed,
   Building,
   Network,
+  HeartHandshake,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,6 +49,7 @@ const healthNav = [
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/health/triage", icon: HeartHandshake, label: "Triagem" },
 ];
 
 const platformNav = [
