@@ -28,6 +28,7 @@ import BeneficiaryManagement from "@/components/health/BeneficiaryManagement";
 import TISSAuthorization from "@/components/health/TISSAuthorization";
 import AuditPanel from "@/components/health/AuditPanel";
 import ProviderNetwork from "@/components/health/ProviderNetwork";
+import TriagePage from "@/components/health/TriagePage";
 
 export default function Health() {
   const { user, loading } = useAuth();
