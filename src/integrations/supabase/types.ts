@@ -1939,10 +1939,13 @@ export type Database = {
       }
       system_updates: {
         Row: {
+          auto_generated: boolean
           created_at: string
           description: string
           display_order: number
           id: string
+          last_batch_at: string | null
+          priority: string
           released_at: string | null
           status: string
           title: string
@@ -1950,10 +1953,13 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          auto_generated?: boolean
           created_at?: string
           description?: string
           display_order?: number
           id?: string
+          last_batch_at?: string | null
+          priority?: string
           released_at?: string | null
           status?: string
           title: string
@@ -1961,10 +1967,13 @@ export type Database = {
           user_id: string
         }
         Update: {
+          auto_generated?: boolean
           created_at?: string
           description?: string
           display_order?: number
           id?: string
+          last_batch_at?: string | null
+          priority?: string
           released_at?: string | null
           status?: string
           title?: string
