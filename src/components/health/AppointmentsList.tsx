@@ -383,10 +383,11 @@ export default function AppointmentsList() {
                   )}
                 </div>
                 {!permissions.readOnly && (
-                <div className="flex gap-1 ml-3 shrink-0">
-                  <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                </div>
+                  <div className="flex gap-1 ml-3 shrink-0">
+                    <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                  </div>
+                )}
               </div>
             );
           }}
