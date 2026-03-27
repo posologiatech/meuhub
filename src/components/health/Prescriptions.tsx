@@ -236,9 +236,11 @@ export default function Prescriptions() {
                         {p.health_professionals && <span className="text-sm text-muted-foreground">— Dr(a). {p.health_professionals.full_name}</span>}
                         {analysis && <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/20">Análise IA</Badge>}
                       </div>
-                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      {!permissions.readOnly && (
+                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                     </div>
 
                     {isExpanded && (
