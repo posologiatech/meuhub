@@ -4,17 +4,24 @@ import { usePatient } from "@/contexts/PatientContext";
 export type UserRole = "patient" | "professional" | "clinic_admin";
 
 export interface RolePermissions {
+  // Clinical
   canEditRecords: boolean;
   canPrescribe: boolean;
-  canManageAgenda: boolean;
-  canManageTeam: boolean;
-  canViewAnalytics: boolean;
   canAccessCalculators: boolean;
-  canManageWaitingList: boolean;
   canAccessDocuments: boolean;
   canUploadExams: boolean;
   canEditPatients: boolean;
+  canRegisterPatients: boolean;
+  // Agenda / Queue
+  canManageAgenda: boolean;
+  canManageWaitingList: boolean;
   canScheduleAppointments: boolean;
+  // Clinic management
+  canManageClinic: boolean;
+  canManageTeam: boolean;
+  canRegisterProfessionals: boolean;
+  canViewAnalytics: boolean;
+  // General
   readOnly: boolean;
 }
 
@@ -22,45 +29,97 @@ const ROLE_PERMISSIONS: Record<UserRole, RolePermissions> = {
   patient: {
     canEditRecords: false,
     canPrescribe: false,
-    canManageAgenda: false,
-    canManageTeam: false,
-    canViewAnalytics: false,
     canAccessCalculators: false,
-    canManageWaitingList: false,
     canAccessDocuments: false,
     canUploadExams: false,
     canEditPatients: false,
+    canRegisterPatients: false,
+    canManageAgenda: false,
+    canManageWaitingList: false,
     canScheduleAppointments: true,
+    canManageClinic: false,
+    canManageTeam: false,
+    canRegisterProfessionals: false,
+    canViewAnalytics: false,
     readOnly: true,
   },
   professional: {
     canEditRecords: true,
     canPrescribe: true,
-    canManageAgenda: true,
-    canManageTeam: false,
-    canViewAnalytics: false,
     canAccessCalculators: true,
-    canManageWaitingList: true,
     canAccessDocuments: true,
     canUploadExams: true,
     canEditPatients: true,
+    canRegisterPatients: true,
+    canManageAgenda: true,
+    canManageWaitingList: false,
     canScheduleAppointments: true,
+    canManageClinic: false,
+    canManageTeam: false,
+    canRegisterProfessionals: false,
+    canViewAnalytics: false,
     readOnly: false,
   },
   clinic_admin: {
-    canEditRecords: true,
-    canPrescribe: true,
-    canManageAgenda: true,
-    canManageTeam: true,
-    canViewAnalytics: true,
-    canAccessCalculators: true,
+    canEditRecords: false,
+    canPrescribe: false,
+    canAccessCalculators: false,
+    canAccessDocuments: false,
+    canUploadExams: false,
+    canEditPatients: false,
+    canRegisterPatients: false,
+    canManageAgenda: false,
     canManageWaitingList: true,
-    canAccessDocuments: true,
-    canUploadExams: true,
-    canEditPatients: true,
-    canScheduleAppointments: true,
+    canScheduleAppointments: false,
+    canManageClinic: true,
+    canManageTeam: true,
+    canRegisterProfessionals: true,
+    canViewAnalytics: true,
     readOnly: false,
   },
+};
+
+// Which routes each role can access
+export const ROLE_ROUTES: Record<UserRole, string[]> = {
+  patient: [
+    "/health",
+    "/health/appointments",
+    "/health/exams",
+    "/health/imaging",
+    "/health/prescriptions",
+    "/health/triage",
+  ],
+  professional: [
+    "/health",
+    "/health/clinic-agenda",
+    "/health/clinic-queue",
+    "/health/medical-record",
+    "/health/digital-prescription",
+    "/health/patient",
+    "/health/clinical-documents",
+    "/health/calculators",
+    "/health/exams",
+    "/health/imaging",
+    "/health/triage",
+  ],
+  clinic_admin: [
+    "/health",
+    "/health/professionals",
+    "/health/waiting-list",
+    "/health/analytics",
+    "/health/lgpd",
+    "/health/pricing",
+    "/health/admin",
+    "/health/api-docs",
+    "/health/org-admin",
+    "/health/bed-management",
+    "/health/multi-unit",
+    "/health/hospital-dashboard",
+    "/health/beneficiaries",
+    "/health/tiss-auth",
+    "/health/audit",
+    "/health/provider-network",
+  ],
 };
 
 export function useUserRole() {
@@ -83,6 +142,7 @@ export function useUserRole() {
   }, [isOrgUser, userOrg, userProfile]);
 
   const permissions = ROLE_PERMISSIONS[role];
+  const allowedRoutes = ROLE_ROUTES[role];
 
-  return { role, permissions };
+  return { role, permissions, allowedRoutes };
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { PatientProvider } from "@/contexts/PatientContext";
 import HealthLayout from "@/components/health/HealthLayout";
@@ -33,6 +33,7 @@ import MedicalRecord from "@/components/health/MedicalRecord";
 import ClinicalCalculators from "@/components/health/ClinicalCalculators";
 import ClinicalDocuments from "@/components/health/ClinicalDocuments";
 import WaitingList from "@/components/health/WaitingList";
+import RouteGuard from "@/components/health/RouteGuard";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -57,38 +58,46 @@ export default function Health() {
       <HealthLayout>
         <Routes>
           <Route index element={<HealthDashboard />} />
-          <Route path="patient" element={<PatientForm />} />
-          <Route path="professionals" element={<ProfessionalsList />} />
-          <Route path="appointments" element={<AppointmentsList />} />
-          <Route path="exams" element={<LabExams />} />
-          <Route path="imaging" element={<ImagingExams />} />
-          <Route path="prescriptions" element={<Prescriptions />} />
-          <Route path="triage" element={<TriagePage />} />
-          <Route path="professional" element={<ProfessionalPortal />} />
-          <Route path="pricing" element={<Pricing />} />
-          <Route path="docs" element={<Docs />} />
-          <Route path="admin" element={<Admin />} />
-          <Route path="lgpd" element={<LgpdDashboard />} />
-          <Route path="api-docs" element={<ApiDocs />} />
-          <Route path="analytics" element={<PopulationAnalytics />} />
+
+          {/* Patient routes */}
+          <Route path="appointments" element={<RouteGuard><AppointmentsList /></RouteGuard>} />
+          <Route path="exams" element={<RouteGuard><LabExams /></RouteGuard>} />
+          <Route path="imaging" element={<RouteGuard><ImagingExams /></RouteGuard>} />
+          <Route path="prescriptions" element={<RouteGuard><Prescriptions /></RouteGuard>} />
+          <Route path="triage" element={<RouteGuard><TriagePage /></RouteGuard>} />
+
+          {/* Professional routes */}
+          <Route path="patient" element={<RouteGuard><PatientForm /></RouteGuard>} />
+          <Route path="clinic-agenda" element={<RouteGuard><ClinicAgenda /></RouteGuard>} />
+          <Route path="clinic-queue" element={<RouteGuard><ClinicQueue /></RouteGuard>} />
+          <Route path="medical-record" element={<RouteGuard><MedicalRecord /></RouteGuard>} />
+          <Route path="digital-prescription" element={<RouteGuard><DigitalPrescription /></RouteGuard>} />
+          <Route path="clinical-documents" element={<RouteGuard><ClinicalDocuments /></RouteGuard>} />
+          <Route path="calculators" element={<RouteGuard><ClinicalCalculators /></RouteGuard>} />
+
+          {/* Clinic admin routes */}
+          <Route path="professionals" element={<RouteGuard><ProfessionalsList /></RouteGuard>} />
+          <Route path="waiting-list" element={<RouteGuard><WaitingList /></RouteGuard>} />
+          <Route path="analytics" element={<RouteGuard><PopulationAnalytics /></RouteGuard>} />
+          <Route path="lgpd" element={<RouteGuard><LgpdDashboard /></RouteGuard>} />
+          <Route path="pricing" element={<RouteGuard><Pricing /></RouteGuard>} />
+          <Route path="admin" element={<RouteGuard><Admin /></RouteGuard>} />
+          <Route path="api-docs" element={<RouteGuard><ApiDocs /></RouteGuard>} />
+
+          {/* Hospital / Insurer */}
+          <Route path="bed-management" element={<RouteGuard><BedManagement /></RouteGuard>} />
+          <Route path="multi-unit" element={<RouteGuard><MultiUnit /></RouteGuard>} />
+          <Route path="hospital-dashboard" element={<RouteGuard><HospitalDashboard /></RouteGuard>} />
+          <Route path="beneficiaries" element={<RouteGuard><BeneficiaryManagement /></RouteGuard>} />
+          <Route path="tiss-auth" element={<RouteGuard><TISSAuthorization /></RouteGuard>} />
+          <Route path="audit" element={<RouteGuard><AuditPanel /></RouteGuard>} />
+          <Route path="provider-network" element={<RouteGuard><ProviderNetwork /></RouteGuard>} />
+
+          {/* Shared */}
           <Route path="integrations/:type" element={<HealthIntegration />} />
-          {/* Clinical features */}
-          <Route path="clinic-agenda" element={<ClinicAgenda />} />
-          <Route path="clinic-queue" element={<ClinicQueue />} />
-          <Route path="digital-prescription" element={<DigitalPrescription />} />
-          <Route path="medical-record" element={<MedicalRecord />} />
-          <Route path="calculators" element={<ClinicalCalculators />} />
-          <Route path="clinical-documents" element={<ClinicalDocuments />} />
-          <Route path="waiting-list" element={<WaitingList />} />
-          {/* Hospital features */}
-          <Route path="bed-management" element={<BedManagement />} />
-          <Route path="multi-unit" element={<MultiUnit />} />
-          <Route path="hospital-dashboard" element={<HospitalDashboard />} />
-          {/* Insurer features */}
-          <Route path="beneficiaries" element={<BeneficiaryManagement />} />
-          <Route path="tiss-auth" element={<TISSAuthorization />} />
-          <Route path="audit" element={<AuditPanel />} />
-          <Route path="provider-network" element={<ProviderNetwork />} />
+          <Route path="professional" element={<ProfessionalPortal />} />
+          <Route path="docs" element={<Docs />} />
+
           <Route path="*" element={<Navigate to="/health" replace />} />
         </Routes>
       </HealthLayout>

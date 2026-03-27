@@ -7,14 +7,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { toast } from "@/hooks/use-toast";
 import {
   User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill,
   Activity, RefreshCw, Loader2, ArrowUp, ArrowDown, TrendingUp,
   AlertTriangle, CheckCircle2, Clock, Lightbulb, Shield, Heart,
-  Dumbbell, Apple, FlaskConical, UserCheck
+  Dumbbell, Apple, FlaskConical, UserCheck, Users, BarChart3, ClipboardList,
 } from "lucide-react";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -25,6 +24,8 @@ import HealthAlerts from "./HealthAlerts";
 import PatientAccessManager from "./PatientAccessManager";
 import TriageChatDialog from "./TriageChatDialog";
 import { cn } from "@/lib/utils";
+
+// ── Types ────────────────────────────────────────────────────────────
 
 interface Recommendation {
   type: "current" | "preventive";
@@ -51,8 +52,13 @@ interface HealthSummaryData {
   abnormal_params: { name: string; value: number; unit: string; status: string }[];
 }
 
-interface Patient { id: string; full_name: string; avatar_url?: string; }
-interface RecentAppointment { id: string; date_time: string; chief_complaint: string; status: string; health_professionals?: { full_name: string } | null; }
+interface RecentAppointment {
+  id: string;
+  date_time: string;
+  chief_complaint: string;
+  status: string;
+  health_professionals?: { full_name: string } | null;
+}
 
 const statusConfig: Record<string, { icon: typeof CheckCircle2; label: string; class: string }> = {
   good: { icon: CheckCircle2, label: "Bom", class: "text-primary bg-primary/10 border-primary/20" },
@@ -75,10 +81,21 @@ const priorityColors: Record<string, string> = {
   low: "border-primary/30 bg-primary/5",
 };
 
+// ── Main component ──────────────────────────────────────────────────
+
 export default function HealthDashboard() {
+  const { role } = useUserRole();
+
+  if (role === "clinic_admin") return <ClinicAdminDashboard />;
+  if (role === "professional") return <ProfessionalDashboard />;
+  return <PatientDashboard />;
+}
+
+// ── Patient Dashboard ───────────────────────────────────────────────
+
+function PatientDashboard() {
   const { user } = useAuth();
-  const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, loading: patientsLoading } = usePatient();
-  const { role, permissions } = useUserRole();
+  const { patients, selectedPatientId, selectedPatient, loading: patientsLoading } = usePatient();
   const [summary, setSummary] = useState<HealthSummaryData | null>(null);
   const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,9 +111,7 @@ export default function HealthDashboard() {
   const fetchSummary = useCallback(async (patientId: string) => {
     setAnalyzing(true);
     try {
-      const { data, error } = await supabase.functions.invoke("health-summary", {
-        body: { patient_id: patientId },
-      });
+      const { data, error } = await supabase.functions.invoke("health-summary", { body: { patient_id: patientId } });
       if (error) throw error;
       setSummary(data as HealthSummaryData);
     } catch (e: any) {
@@ -106,23 +121,13 @@ export default function HealthDashboard() {
     setAnalyzing(false);
   }, []);
 
+  useEffect(() => { fetchBase(); }, [fetchBase]);
   useEffect(() => {
-    fetchBase();
-  }, [fetchBase]);
-
-  useEffect(() => {
-    if (selectedPatientId) {
-      setSummary(null);
-      fetchSummary(selectedPatientId);
-    }
+    if (selectedPatientId) { setSummary(null); fetchSummary(selectedPatientId); }
   }, [selectedPatientId, fetchSummary]);
 
   if (loading || patientsLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   }
 
   if (patients.length === 0) {
@@ -130,20 +135,15 @@ export default function HealthDashboard() {
       <div className="text-center py-20">
         <User className="h-12 w-12 text-muted-foreground/40 mx-auto mb-4" />
         <h2 className="text-xl font-bold text-foreground mb-2">Bem-vindo ao HealthCenter</h2>
-        <p className="text-muted-foreground mb-4">Cadastre seus dados de paciente para começar.</p>
-        <Link to="/health/patient">
-          <Button><User className="h-4 w-4 mr-2" />Cadastrar Paciente</Button>
-        </Link>
+        <p className="text-muted-foreground mb-4">Aguarde o cadastro pelo seu profissional de saúde.</p>
       </div>
     );
   }
 
   const overallConfig = statusConfig[summary?.overall_status || "good"];
   const OverallIcon = overallConfig.icon;
-
   const currentRecs = (summary?.recommendations || []).filter(r => r.type === "current");
   const preventiveRecs = (summary?.recommendations || []).filter(r => r.type === "preventive");
-
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
 
   return (
@@ -158,17 +158,13 @@ export default function HealthDashboard() {
             </Avatar>
           )}
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">HealthCenter</h1>
+            <h1 className="text-3xl font-bold tracking-tight text-foreground">Minha Saúde</h1>
             <p className="text-muted-foreground mt-0.5">Olá, {selectedPatient?.full_name || "Paciente"}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <ShareDialog />
-          <Button
-            variant="outline"
-            onClick={() => fetchSummary(selectedPatientId)}
-            disabled={analyzing}
-          >
+          <Button variant="outline" onClick={() => fetchSummary(selectedPatientId)} disabled={analyzing}>
             {analyzing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}
             Atualizar
           </Button>
@@ -181,52 +177,34 @@ export default function HealthDashboard() {
           <CardContent className="flex items-start gap-4 p-5">
             <OverallIcon className="h-6 w-6 mt-0.5 shrink-0" />
             <div>
-              <h3 className="font-semibold">
-                Status Geral: {overallConfig.label}
-              </h3>
+              <h3 className="font-semibold">Status Geral: {overallConfig.label}</h3>
               <p className="text-sm mt-1 opacity-80">{summary.overall_summary}</p>
             </div>
           </CardContent>
         </Card>
       )}
 
-      {/* Health Alerts */}
       <HealthAlerts />
+      <div className="mb-6"><HealthScore /></div>
 
-      {/* Health Score */}
-      <div className="mb-6">
-        <HealthScore />
-      </div>
-
-      {/* Main grid: Avatar + Stats */}
+      {/* Avatar + Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-        {/* Avatar */}
         <Card className="lg:col-span-1">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Activity className="h-4 w-4 text-primary" />
-              Avatar de Saúde
+              <Activity className="h-4 w-4 text-primary" />Avatar de Saúde
             </CardTitle>
           </CardHeader>
           <CardContent>
             {analyzing ? (
-              <div className="flex items-center justify-center py-16">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-              </div>
+              <div className="flex items-center justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
             ) : (
               <HealthAvatar regions={summary?.regions || []} />
-            )}
-            {summary?.regions && summary.regions.length > 0 && (
-              <div className="mt-4 space-y-1">
-                <p className="text-xs text-muted-foreground text-center">Clique em uma região para ver detalhes</p>
-              </div>
             )}
           </CardContent>
         </Card>
 
-        {/* Stats + abnormal params */}
         <div className="lg:col-span-2 space-y-4">
-          {/* Quick stats */}
           {summary?.stats && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <StatCard icon={TestTubes} label="Exames Lab" value={summary.stats.total_lab_exams} to="/health/exams" />
@@ -236,13 +214,11 @@ export default function HealthDashboard() {
             </div>
           )}
 
-          {/* Abnormal params */}
           {summary?.abnormal_params && summary.abnormal_params.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-destructive" />
-                  Parâmetros Alterados
+                  <TrendingUp className="h-4 w-4 text-destructive" />Parâmetros Alterados
                 </CardTitle>
               </CardHeader>
               <CardContent>
@@ -252,11 +228,7 @@ export default function HealthDashboard() {
                       <span className="text-sm font-medium text-foreground">{p.name}</span>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-sm">{p.value} {p.unit}</span>
-                        {p.status === "alto" ? (
-                          <ArrowUp className="h-3.5 w-3.5 text-destructive" />
-                        ) : (
-                          <ArrowDown className="h-3.5 w-3.5 text-blue-500" />
-                        )}
+                        {p.status === "alto" ? <ArrowUp className="h-3.5 w-3.5 text-destructive" /> : <ArrowDown className="h-3.5 w-3.5 text-blue-500" />}
                       </div>
                     </div>
                   ))}
@@ -265,27 +237,23 @@ export default function HealthDashboard() {
             </Card>
           )}
 
-          {/* Recent appointments */}
           {recentAppointments.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-muted-foreground" />
-                  Consultas Recentes
+                  <Clock className="h-4 w-4 text-muted-foreground" />Consultas Recentes
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  {recentAppointments.slice(0, 3).map((a) => (
+                  {recentAppointments.slice(0, 3).map(a => (
                     <div key={a.id} className="flex items-center justify-between py-1.5 px-3 rounded-md bg-muted/50">
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="text-sm font-medium text-foreground shrink-0">
                           {format(new Date(a.date_time), "dd/MM/yy", { locale: ptBR })}
                         </span>
                         {a.health_professionals && (
-                          <span className="text-sm text-muted-foreground truncate">
-                            Dr(a). {a.health_professionals.full_name}
-                          </span>
+                          <span className="text-sm text-muted-foreground truncate">Dr(a). {a.health_professionals.full_name}</span>
                         )}
                       </div>
                       <Badge variant="outline" className="text-[10px] shrink-0">
@@ -303,14 +271,10 @@ export default function HealthDashboard() {
       {/* Recommendations */}
       {summary && (currentRecs.length > 0 || preventiveRecs.length > 0) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          {/* Current problem solutions */}
           {currentRecs.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Lightbulb className="h-4 w-4 text-yellow-500" />
-                  Soluções para Problemas Atuais
-                </CardTitle>
+                <CardTitle className="text-sm flex items-center gap-2"><Lightbulb className="h-4 w-4 text-yellow-500" />Soluções para Problemas Atuais</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {currentRecs.map((rec, i) => {
@@ -335,15 +299,10 @@ export default function HealthDashboard() {
               </CardContent>
             </Card>
           )}
-
-          {/* Preventive recommendations */}
           {preventiveRecs.length > 0 && (
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Shield className="h-4 w-4 text-primary" />
-                  Prevenção e Cuidados Futuros
-                </CardTitle>
+                <CardTitle className="text-sm flex items-center gap-2"><Shield className="h-4 w-4 text-primary" />Prevenção e Cuidados Futuros</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 {preventiveRecs.map((rec, i) => {
@@ -371,36 +330,137 @@ export default function HealthDashboard() {
         </div>
       )}
 
-      {/* Professional Access Manager */}
-      <div className="mb-6">
-        <PatientAccessManager />
-      </div>
+      <div className="mb-6"><PatientAccessManager /></div>
 
       {/* Triage CTA */}
       <Card className="mb-6 border-primary/20 bg-primary/5">
         <CardContent className="flex items-center justify-between p-5">
           <div>
             <h3 className="font-semibold text-foreground">Triagem de Sintomas</h3>
-            <p className="text-sm text-muted-foreground mt-0.5">
-              Use o assistente de IA para avaliar a urgência dos seus sintomas antes da consulta.
-            </p>
+            <p className="text-sm text-muted-foreground mt-0.5">Use o assistente de IA para avaliar a urgência dos seus sintomas.</p>
           </div>
           <TriageChatDialog />
         </CardContent>
       </Card>
 
       {/* Quick links */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <QuickLink to="/health/patient" icon={User} label="Paciente" />
-        <QuickLink to="/health/professionals" icon={Stethoscope} label="Profissionais" />
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <QuickLink to="/health/appointments" icon={CalendarDays} label="Consultas" />
         <QuickLink to="/health/exams" icon={TestTubes} label="Exames" />
         <QuickLink to="/health/imaging" icon={ScanLine} label="Imagem" />
         <QuickLink to="/health/prescriptions" icon={Pill} label="Prescrições" />
+        <QuickLink to="/health/triage" icon={Activity} label="Triagem IA" />
       </div>
     </div>
   );
 }
+
+// ── Professional Dashboard ──────────────────────────────────────────
+
+function ProfessionalDashboard() {
+  const { user } = useAuth();
+  const { selectedPatient } = usePatient();
+  const [todayCount, setTodayCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [totalPatients, setTotalPatients] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) return;
+    const fetchStats = async () => {
+      const today = new Date().toISOString().slice(0, 10);
+
+      const [apptRes, patientsRes] = await Promise.all([
+        supabase.from("appointments").select("id, status, date_time").eq("user_id", user.id),
+        supabase.from("patients").select("id").eq("user_id", user.id),
+      ]);
+
+      const appts = (apptRes.data as any[]) || [];
+      setTodayCount(appts.filter(a => a.date_time?.startsWith(today)).length);
+      setPendingCount(appts.filter(a => a.status === "scheduled").length);
+      setTotalPatients((patientsRes.data || []).length);
+      setLoading(false);
+    };
+    fetchStats();
+  }, [user]);
+
+  if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Painel Clínico</h1>
+        <p className="text-muted-foreground mt-0.5">
+          {selectedPatient ? `Paciente: ${selectedPatient.full_name}` : "Selecione um paciente na sidebar para iniciar o atendimento"}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <StatCard icon={CalendarDays} label="Consultas Hoje" value={todayCount} to="/health/clinic-agenda" />
+        <StatCard icon={Clock} label="Agendamentos Pendentes" value={pendingCount} to="/health/clinic-queue" />
+        <StatCard icon={Users} label="Total de Pacientes" value={totalPatients} to="/health/patient" />
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <QuickLink to="/health/clinic-agenda" icon={CalendarDays} label="Agenda" />
+        <QuickLink to="/health/clinic-queue" icon={ClipboardList} label="Fila" />
+        <QuickLink to="/health/medical-record" icon={Activity} label="Prontuário" />
+        <QuickLink to="/health/digital-prescription" icon={Pill} label="Prescrição" />
+        <QuickLink to="/health/patient" icon={User} label="Pacientes" />
+      </div>
+    </div>
+  );
+}
+
+// ── Clinic Admin Dashboard ──────────────────────────────────────────
+
+function ClinicAdminDashboard() {
+  const { user } = useAuth();
+  const { userOrg } = usePatient();
+  const [teamCount, setTeamCount] = useState(0);
+  const [totalPatients, setTotalPatients] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user || !userOrg) { setLoading(false); return; }
+    const fetchStats = async () => {
+      const [membersRes, patientsRes] = await Promise.all([
+        supabase.from("org_members").select("id").eq("org_id", userOrg.id),
+        supabase.from("patients").select("id").eq("user_id", user.id),
+      ]);
+      setTeamCount((membersRes.data || []).length);
+      setTotalPatients((patientsRes.data || []).length);
+      setLoading(false);
+    };
+    fetchStats();
+  }, [user, userOrg]);
+
+  if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">Gestão da Clínica</h1>
+        <p className="text-muted-foreground mt-0.5">{userOrg?.name || "Organização"}</p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <StatCard icon={Users} label="Membros da Equipe" value={teamCount} to="/health/professionals" />
+        <StatCard icon={User} label="Pacientes Cadastrados" value={totalPatients} to="/health/waiting-list" />
+        <StatCard icon={BarChart3} label="Analytics" value={0} to="/health/analytics" />
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        <QuickLink to="/health/professionals" icon={Stethoscope} label="Médicos" />
+        <QuickLink to="/health/waiting-list" icon={Clock} label="Lista de Espera" />
+        <QuickLink to="/health/analytics" icon={BarChart3} label="Analytics" />
+        <QuickLink to="/health/lgpd" icon={Shield} label="LGPD" />
+      </div>
+    </div>
+  );
+}
+
+// ── Shared components ───────────────────────────────────────────────
 
 function StatCard({ icon: Icon, label, value, to }: { icon: typeof TestTubes; label: string; value: number; to: string }) {
   return (
@@ -420,12 +480,14 @@ function StatCard({ icon: Icon, label, value, to }: { icon: typeof TestTubes; la
   );
 }
 
-function QuickLink({ to, icon: Icon, label }: { to: string; icon: typeof User; label: string }) {
+function QuickLink({ to, icon: Icon, label }: { to: string; icon: typeof CalendarDays; label: string }) {
   return (
     <Link to={to}>
-      <Card className="hover:shadow-sm transition-shadow">
-        <CardContent className="p-3 flex flex-col items-center gap-1.5">
-          <Icon className="h-5 w-5 text-primary" />
+      <Card className="hover:shadow-sm transition-shadow cursor-pointer">
+        <CardContent className="p-4 flex flex-col items-center gap-2 text-center">
+          <div className="p-2 rounded-full bg-primary/10">
+            <Icon className="h-5 w-5 text-primary" />
+          </div>
           <span className="text-xs font-medium text-foreground">{label}</span>
         </CardContent>
       </Card>
