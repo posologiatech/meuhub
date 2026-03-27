@@ -87,6 +87,7 @@ export const ROLE_ROUTES: Record<UserRole, string[]> = {
     "/health/exams",
     "/health/imaging",
     "/health/prescriptions",
+    "/health/my-professionals",
     "/health/triage",
   ],
   professional: [

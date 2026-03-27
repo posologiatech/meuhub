@@ -1491,6 +1491,68 @@ export type Database = {
           },
         ]
       }
+      org_invites: {
+        Row: {
+          accepted_at: string | null
+          accepted_user_id: string | null
+          created_at: string
+          crm_number: string | null
+          email: string
+          expires_at: string
+          full_name: string
+          id: string
+          invited_by: string
+          is_active: boolean
+          org_id: string | null
+          phone: string | null
+          specialty: string | null
+          token: string
+          user_type: string
+        }
+        Insert: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          crm_number?: string | null
+          email: string
+          expires_at: string
+          full_name: string
+          id?: string
+          invited_by: string
+          is_active?: boolean
+          org_id?: string | null
+          phone?: string | null
+          specialty?: string | null
+          token?: string
+          user_type?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          accepted_user_id?: string | null
+          created_at?: string
+          crm_number?: string | null
+          email?: string
+          expires_at?: string
+          full_name?: string
+          id?: string
+          invited_by?: string
+          is_active?: boolean
+          org_id?: string | null
+          phone?: string | null
+          specialty?: string | null
+          token?: string
+          user_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "org_invites_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       org_members: {
         Row: {
           created_at: string

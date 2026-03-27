@@ -25,6 +25,7 @@ const patientNav = [
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/health/my-professionals", icon: Stethoscope, label: "Meus Médicos" },
   { to: "/health/triage", icon: HeartHandshake, label: "Triagem IA" },
 ];
 
