@@ -16,7 +16,7 @@ import { ptBR } from "date-fns/locale";
 import { FileText, Plus, Clock, Stethoscope, Printer, Lock, Weight, Ruler, Heart } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 
-interface Record {
+interface MedRecord {
   id: string;
   record_type: string;
   content: any;
@@ -29,7 +29,7 @@ interface Record {
 export default function MedicalRecord() {
   const { user } = useAuth();
   const { selectedPatientId, selectedPatient } = usePatient();
-  const [records, setRecords] = useState<Record[]>([]);
+  const [records, setRecords] = useState<MedRecord[]>([]);
   const [professionals, setProfessionals] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -102,7 +102,7 @@ export default function MedicalRecord() {
     }
   };
 
-  const recordTypeLabel: Record<string, string> = {
+  const recordTypeLabel: { [key: string]: string } = {
     consultation: "Consulta",
     return_visit: "Retorno",
     first_visit: "Primeira Consulta",
