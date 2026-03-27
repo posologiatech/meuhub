@@ -29,6 +29,10 @@ import TISSAuthorization from "@/components/health/TISSAuthorization";
 import AuditPanel from "@/components/health/AuditPanel";
 import ProviderNetwork from "@/components/health/ProviderNetwork";
 import TriagePage from "@/components/health/TriagePage";
+import MedicalRecord from "@/components/health/MedicalRecord";
+import ClinicalCalculators from "@/components/health/ClinicalCalculators";
+import ClinicalDocuments from "@/components/health/ClinicalDocuments";
+import WaitingList from "@/components/health/WaitingList";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -68,10 +72,14 @@ export default function Health() {
           <Route path="api-docs" element={<ApiDocs />} />
           <Route path="analytics" element={<PopulationAnalytics />} />
           <Route path="integrations/:type" element={<HealthIntegration />} />
-          {/* Clinic features */}
+          {/* Clinical features */}
           <Route path="clinic-agenda" element={<ClinicAgenda />} />
           <Route path="clinic-queue" element={<ClinicQueue />} />
           <Route path="digital-prescription" element={<DigitalPrescription />} />
+          <Route path="medical-record" element={<MedicalRecord />} />
+          <Route path="calculators" element={<ClinicalCalculators />} />
+          <Route path="clinical-documents" element={<ClinicalDocuments />} />
+          <Route path="waiting-list" element={<WaitingList />} />
           {/* Hospital features */}
           <Route path="bed-management" element={<BedManagement />} />
           <Route path="multi-unit" element={<MultiUnit />} />

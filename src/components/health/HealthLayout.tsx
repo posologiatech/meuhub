@@ -3,59 +3,49 @@ import { Link, useLocation } from "react-router-dom";
 import HealthChatBubble from "@/components/health/HealthChatBubble";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
-import { useSubscription } from "@/hooks/useSubscription";
+import { useUserRole } from "@/hooks/useUserRole";
 import {
-  LayoutDashboard,
-  User,
-  Stethoscope,
-  CalendarDays,
-  TestTubes,
-  ScanLine,
-  Pill,
-  LogOut,
-  Building2,
-  HeartPulse,
-  Shield,
-  FileText,
-  CreditCard,
-  BarChart3,
-  Settings,
-  PanelLeftClose,
-  PanelLeft,
-  UserCog,
-  Activity,
-  BookOpen,
-  Link2,
-  Globe,
-  Users,
-  CalendarDays as CalendarIcon,
-  ClipboardList,
-  Bed,
-  Building,
-  Network,
-  HeartHandshake,
+  LayoutDashboard, User, Stethoscope, CalendarDays, TestTubes, ScanLine, Pill,
+  LogOut, Building2, HeartPulse, Shield, FileText, CreditCard, BarChart3,
+  Settings, PanelLeftClose, PanelLeft, UserCog, Activity, BookOpen, Link2,
+  Globe, Users, CalendarDays as CalendarIcon, ClipboardList, Bed, Building,
+  Network, HeartHandshake, Calculator, Clock, FileCheck, Syringe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
+import { Badge } from "@/components/ui/badge";
 
-const healthNav = [
+// Nav items per role
+const patientNav = [
   { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
-  { to: "/health/patient", icon: User, label: "Paciente" },
-  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
   { to: "/health/appointments", icon: CalendarDays, label: "Consultas" },
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/health/triage", icon: HeartHandshake, label: "Triagem IA" },
+];
+
+const professionalNav = [
+  { to: "/health", icon: LayoutDashboard, label: "Dashboard", exact: true },
+  { to: "/health/clinic-agenda", icon: CalendarIcon, label: "Agenda" },
+  { to: "/health/clinic-queue", icon: ClipboardList, label: "Fila" },
+  { to: "/health/medical-record", icon: FileText, label: "Prontuário" },
+  { to: "/health/digital-prescription", icon: Pill, label: "Prescrição" },
+  { to: "/health/patient", icon: User, label: "Pacientes" },
+  { to: "/health/professionals", icon: Stethoscope, label: "Profissionais" },
+  { to: "/health/clinical-documents", icon: FileCheck, label: "Documentos" },
+  { to: "/health/calculators", icon: Calculator, label: "Calculadoras" },
+  { to: "/health/exams", icon: TestTubes, label: "Exames" },
+  { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/triage", icon: HeartHandshake, label: "Triagem" },
 ];
 
-const platformNav = [
-  { to: "/health/professional", icon: UserCog, label: "Portal Profissional" },
-  { to: "/health/pricing", icon: CreditCard, label: "Planos" },
-  { to: "/health/docs", icon: BookOpen, label: "Documentação" },
+const clinicExtraNav = [
+  { to: "/health/waiting-list", icon: Clock, label: "Lista de Espera" },
+  { to: "/health/analytics", icon: BarChart3, label: "Analytics" },
 ];
 
 const integrationsNav = [
@@ -71,14 +61,13 @@ const adminNav = [
   { to: "/health/admin", icon: Settings, label: "Painel Admin" },
   { to: "/health/lgpd", icon: Shield, label: "LGPD / Compliance" },
   { to: "/health/api-docs", icon: Link2, label: "API & Webhooks" },
-  { to: "/health/analytics", icon: BarChart3, label: "Analytics" },
 ];
 
 export default function HealthLayout({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { signOut, isAdmin } = useAuth();
   const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, isOrgUser, userOrg, userProfile } = usePatient();
-  const { limits } = useSubscription();
+  const { role, permissions } = useUserRole();
   const [collapsed, setCollapsed] = useState(false);
 
   const getInitials = (name: string) => name.split(" ").map(n => n[0]).slice(0, 2).join("").toUpperCase();
@@ -103,9 +92,13 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
     </Link>
   );
 
-  const roleLabel = isOrgUser
-    ? userOrg?.role === "owner" ? "Proprietário" : userOrg?.role === "admin" ? "Administrador" : userOrg?.role === "professional" ? "Profissional" : "Membro"
-    : "Conta pessoal";
+  const roleLabels: Record<string, string> = {
+    patient: "Paciente",
+    professional: "Profissional",
+    clinic_admin: "Administrador",
+  };
+
+  const mainNav = role === "patient" ? patientNav : professionalNav;
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -114,7 +107,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
         "bg-sidebar-background text-sidebar-foreground flex flex-col shrink-0 border-r border-sidebar-border transition-all duration-200",
         collapsed ? "w-16" : "w-64"
       )}>
-        {/* Header — Contextual B2B/B2C */}
+        {/* Header */}
         <div className={cn("p-4 border-b border-sidebar-border flex items-center", collapsed ? "justify-center" : "justify-between")}>
           {!collapsed ? (
             <div className="flex items-center gap-2 min-w-0">
@@ -129,7 +122,9 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
                   </div>
                   <div className="min-w-0">
                     <h1 className="text-sm font-bold tracking-tight text-sidebar-primary truncate">{userOrg.name}</h1>
-                    <p className="text-[10px] text-sidebar-foreground/50">{roleLabel}</p>
+                    <div className="flex items-center gap-1">
+                      <Badge variant="outline" className="text-[9px] px-1 py-0">{roleLabels[role]}</Badge>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -144,7 +139,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
                     <h1 className="text-sm font-bold tracking-tight text-sidebar-primary truncate">
                       {userProfile?.display_name || "HealthCenter"}
                     </h1>
-                    <p className="text-[10px] text-sidebar-foreground/50">{roleLabel}</p>
+                    <Badge variant="outline" className="text-[9px] px-1 py-0">{roleLabels[role]}</Badge>
                   </div>
                 </>
               )}
@@ -164,11 +159,11 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
           </Button>
         </div>
 
-        {/* Patient selector — fixed avatar duplication */}
+        {/* Patient selector */}
         {patients.length > 0 && !collapsed && (
           <div className="p-3 border-b border-sidebar-border">
             <label className="text-[10px] uppercase tracking-wider text-sidebar-foreground/50 mb-1.5 block font-medium">
-              {isOrgUser ? "Paciente" : "Meus dependentes"}
+              {role === "patient" ? "Meus dependentes" : "Paciente"}
             </label>
             <Select value={selectedPatientId} onValueChange={setSelectedPatientId}>
               <SelectTrigger className="w-full bg-sidebar-accent/30 border-sidebar-border text-sidebar-foreground text-sm h-9">
@@ -191,32 +186,31 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
           </div>
         )}
 
-        {/* Nav sections */}
+        {/* Nav */}
         <nav className="flex-1 overflow-y-auto p-3 space-y-1">
           {!collapsed && (
             <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
-              Saúde
+              {role === "patient" ? "Minha Saúde" : "Atendimento"}
             </p>
           )}
-          {healthNav.map((item) => <NavItem key={item.to} {...item} />)}
+          {mainNav.map(item => <NavItem key={item.to} {...item} />)}
 
-          {/* Gestão Clínica — Clinic+ */}
-          {limits.hasClinicFeatures && (
+          {/* Clinic admin extras */}
+          {role === "clinic_admin" && (
             <>
               <Separator className="my-3 bg-sidebar-border" />
               {!collapsed && (
                 <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
-                  Gestão Clínica
+                  Gestão
                 </p>
               )}
-              <NavItem to="/health/clinic-agenda" icon={CalendarIcon} label="Agenda" />
-              <NavItem to="/health/clinic-queue" icon={ClipboardList} label="Fila de Atendimento" />
-              <NavItem to="/health/digital-prescription" icon={Pill} label="Receituário Digital" />
+              {clinicExtraNav.map(item => <NavItem key={item.to} {...item} />)}
+              <NavItem to="/health/org-admin" icon={Users} label="Equipe" />
             </>
           )}
 
-          {/* Gestão Hospitalar — Enterprise */}
-          {limits.hasHospitalFeatures && (
+          {/* Hospital features (enterprise org) */}
+          {role !== "patient" && isOrgUser && userOrg?.role === "owner" && (
             <>
               <Separator className="my-3 bg-sidebar-border" />
               {!collapsed && (
@@ -224,61 +218,37 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
                   Hospitalar
                 </p>
               )}
-              <NavItem to="/health/bed-management" icon={Bed} label="Leitos e Internações" />
+              <NavItem to="/health/bed-management" icon={Bed} label="Leitos" />
               <NavItem to="/health/multi-unit" icon={Building} label="Multi-unidade" />
               <NavItem to="/health/hospital-dashboard" icon={BarChart3} label="Indicadores" />
             </>
           )}
 
-          {/* Operadoras — Enterprise */}
-          {limits.hasInsurerFeatures && (
-            <>
-              <Separator className="my-3 bg-sidebar-border" />
-              {!collapsed && (
-                <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
-                  Operadoras
-                </p>
-              )}
-              <NavItem to="/health/beneficiaries" icon={Users} label="Beneficiários" />
-              <NavItem to="/health/tiss-auth" icon={FileText} label="Autorização TISS" />
-              <NavItem to="/health/audit" icon={Shield} label="Auditoria" />
-              <NavItem to="/health/provider-network" icon={Network} label="Rede Credenciada" />
-            </>
-          )}
-
+          {/* Platform */}
           <Separator className="my-3 bg-sidebar-border" />
-
           {!collapsed && (
             <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
               Plataforma
             </p>
           )}
-          {platformNav.map((item) => <NavItem key={item.to} {...item} />)}
+          <NavItem to="/health/professional" icon={UserCog} label="Portal Profissional" />
+          <NavItem to="/health/pricing" icon={CreditCard} label="Planos" />
+          <NavItem to="/health/docs" icon={BookOpen} label="Documentação" />
 
-          <Separator className="my-3 bg-sidebar-border" />
-
-          {!collapsed && (
-            <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
-              Integrações
-            </p>
-          )}
-          {integrationsNav.map((item) => <NavItem key={item.to} {...item} />)}
-
-          {/* Org management — B2B only */}
-          {isOrgUser && (userOrg?.role === "owner" || userOrg?.role === "admin") && (
+          {/* Integrations (professional+) */}
+          {role !== "patient" && (
             <>
               <Separator className="my-3 bg-sidebar-border" />
               {!collapsed && (
                 <p className="text-[10px] uppercase tracking-wider text-sidebar-foreground/40 font-semibold px-3 pt-1 pb-1">
-                  Organização
+                  Integrações
                 </p>
               )}
-              <NavItem to="/health/org-admin" icon={Users} label="Gestão de Equipe" />
-              <NavItem to="/health/analytics" icon={BarChart3} label="Analytics" />
+              {integrationsNav.map(item => <NavItem key={item.to} {...item} />)}
             </>
           )}
 
-          {/* Admin-only */}
+          {/* Admin */}
           {isAdmin && (
             <>
               <Separator className="my-3 bg-sidebar-border" />
@@ -287,7 +257,7 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
                   Administração
                 </p>
               )}
-              {adminNav.map((item) => <NavItem key={item.to} {...item} />)}
+              {adminNav.map(item => <NavItem key={item.to} {...item} />)}
             </>
           )}
         </nav>
