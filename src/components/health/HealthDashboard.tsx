@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
+import { useUserRole } from "@/hooks/useUserRole";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,7 @@ const priorityColors: Record<string, string> = {
 export default function HealthDashboard() {
   const { user } = useAuth();
   const { patients, selectedPatientId, selectedPatient, setSelectedPatientId, loading: patientsLoading } = usePatient();
+  const { role, permissions } = useUserRole();
   const [summary, setSummary] = useState<HealthSummaryData | null>(null);
   const [recentAppointments, setRecentAppointments] = useState<RecentAppointment[]>([]);
   const [loading, setLoading] = useState(true);
