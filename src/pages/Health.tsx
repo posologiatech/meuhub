@@ -6,6 +6,7 @@ import HealthLayout from "@/components/health/HealthLayout";
 import HealthDashboard from "@/components/health/HealthDashboard";
 import PatientForm from "@/components/health/PatientForm";
 import ProfessionalsList from "@/components/health/ProfessionalsList";
+import TeamManagement from "@/components/health/TeamManagement";
 import AppointmentsList from "@/components/health/AppointmentsList";
 import LabExams from "@/components/health/LabExams";
 import ImagingExams from "@/components/health/ImagingExams";
