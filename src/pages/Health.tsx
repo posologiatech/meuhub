@@ -65,6 +65,7 @@ export default function Health() {
           <Route path="exams" element={<RouteGuard><LabExams /></RouteGuard>} />
           <Route path="imaging" element={<RouteGuard><ImagingExams /></RouteGuard>} />
           <Route path="prescriptions" element={<RouteGuard><Prescriptions /></RouteGuard>} />
+          <Route path="my-professionals" element={<RouteGuard><ProfessionalsList /></RouteGuard>} />
           <Route path="triage" element={<RouteGuard><TriagePage /></RouteGuard>} />
 
           {/* Professional routes */}
@@ -77,7 +78,7 @@ export default function Health() {
           <Route path="calculators" element={<RouteGuard><ClinicalCalculators /></RouteGuard>} />
 
           {/* Clinic admin routes */}
-          <Route path="professionals" element={<RouteGuard><ProfessionalsList /></RouteGuard>} />
+          <Route path="professionals" element={<RouteGuard><TeamManagement /></RouteGuard>} />
           <Route path="waiting-list" element={<RouteGuard><WaitingList /></RouteGuard>} />
           <Route path="analytics" element={<RouteGuard><PopulationAnalytics /></RouteGuard>} />
           <Route path="lgpd" element={<RouteGuard><LgpdDashboard /></RouteGuard>} />
