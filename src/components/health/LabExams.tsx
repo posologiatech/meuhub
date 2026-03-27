@@ -18,6 +18,7 @@ import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceArea, ReferenceLine, Line, ComposedChart, LineChart, Legend } from "recharts";
 import { normalizeParameterName, getParameterArea, getAreaOrder, getAreaIcon, detectStratifiedGroups, isImagingDerivedParameter, type ClinicalArea } from "@/lib/labParameterNormalization";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface LabExam {
   id: string;
@@ -63,6 +64,7 @@ interface AppointmentForLinking {
 export default function LabExams() {
   const { user, session } = useAuth();
   const { selectedPatientId } = usePatient();
+  const { permissions } = useUserRole();
   const [exams, setExams] = useState<LabExam[]>([]);
   const [results, setResults] = useState<LabResult[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
@@ -327,10 +329,11 @@ export default function LabExams() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Exames de Sangue</h1>
           <p className="text-muted-foreground text-sm">Upload e análise automática via IA</p>
         </div>
-        <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId, linked_appointment_id: "" }); setDialogOpen(true); }} disabled={!selectedPatientId}>
-          <Plus className="h-4 w-4 mr-2" /> Novo Exame
-        </Button>
-      </div>
+        {permissions.canUploadExams && (
+          <Button onClick={() => { setNewExam({ exam_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId, linked_appointment_id: "" }); setDialogOpen(true); }} disabled={!selectedPatientId}>
+            <Plus className="h-4 w-4 mr-2" /> Novo Exame
+          </Button>
+        )}
 
       {!selectedPatientId && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">Cadastre um paciente primeiro.</CardContent></Card>
