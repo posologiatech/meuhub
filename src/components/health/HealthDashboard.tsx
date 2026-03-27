@@ -22,6 +22,7 @@ import HealthScore from "./HealthScore";
 import ShareDialog from "./ShareDialog";
 import HealthAlerts from "./HealthAlerts";
 import PatientAccessManager from "./PatientAccessManager";
+import TriageChatDialog from "./TriageChatDialog";
 import { cn } from "@/lib/utils";
 
 interface Recommendation {
@@ -372,6 +373,19 @@ export default function HealthDashboard() {
       <div className="mb-6">
         <PatientAccessManager />
       </div>
+
+      {/* Triage CTA */}
+      <Card className="mb-6 border-primary/20 bg-primary/5">
+        <CardContent className="flex items-center justify-between p-5">
+          <div>
+            <h3 className="font-semibold text-foreground">Triagem de Sintomas</h3>
+            <p className="text-sm text-muted-foreground mt-0.5">
+              Use o assistente de IA para avaliar a urgência dos seus sintomas antes da consulta.
+            </p>
+          </div>
+          <TriageChatDialog />
+        </CardContent>
+      </Card>
 
       {/* Quick links */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
