@@ -60,7 +60,7 @@ export default function TeamManagement() {
   const [form, setForm] = useState(emptyForm);
   const [sending, setSending] = useState(false);
 
-  const orgId = userOrg?.org_id;
+  const orgId = userOrg?.id;
 
   const fetchData = async () => {
     if (!orgId) return;
