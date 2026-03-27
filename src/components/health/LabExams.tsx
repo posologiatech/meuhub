@@ -334,6 +334,7 @@ export default function LabExams() {
             <Plus className="h-4 w-4 mr-2" /> Novo Exame
           </Button>
         )}
+      </div>
 
       {!selectedPatientId && (
         <Card><CardContent className="py-8 text-center text-muted-foreground">Cadastre um paciente primeiro.</CardContent></Card>
