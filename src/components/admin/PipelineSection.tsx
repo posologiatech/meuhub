@@ -179,51 +179,37 @@ export function PipelineSection() {
         </Button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2">
-        <Button
-          variant={activeView === "done" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setActiveView("done")}
-        >
-          <CheckCircle2 className="mr-1.5 h-4 w-4" />
-          Changelog ({doneUpdates.length})
-        </Button>
-        <Button
-          variant={activeView === "planned" ? "default" : "outline"}
-          size="sm"
-          onClick={() => setActiveView("planned")}
-        >
-          <Clock className="mr-1.5 h-4 w-4" />
-          Roadmap ({plannedUpdates.length})
-        </Button>
+      {/* Tabs + Generate button */}
+      <div className="flex items-center justify-between">
+        <div className="flex gap-2">
+          <Button
+            variant={activeView === "done" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveView("done")}
+          >
+            <CheckCircle2 className="mr-1.5 h-4 w-4" />
+            Changelog ({doneUpdates.length})
+          </Button>
+          <Button
+            variant={activeView === "planned" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveView("planned")}
+          >
+            <Clock className="mr-1.5 h-4 w-4" />
+            Roadmap ({plannedUpdates.length})
+          </Button>
+        </div>
+        {activeView === "planned" && (
+          <Button variant="outline" size="sm" onClick={generateRoadmap} disabled={generating}>
+            {generating ? (
+              <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="mr-1.5 h-4 w-4" />
+            )}
+            {generating ? "Gerando..." : "Gerar Sugestões"}
+          </Button>
+        )}
       </div>
-
-      {/* Auto-generate banner */}
-      {activeView === "planned" && shouldShowGenerate && (
-        <Card className="p-4 border-dashed border-primary/30 bg-primary/5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                {plannedUpdates.length === 0
-                  ? "Nenhum item no roadmap. Gere sugestões com IA!"
-                  : "Já se passaram 30 dias. Hora de novas sugestões!"}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                A IA irá propor 7-8 atualizações relevantes para o sistema.
-              </p>
-            </div>
-            <Button size="sm" onClick={generateRoadmap} disabled={generating}>
-              {generating ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <Sparkles className="mr-1.5 h-4 w-4" />
-              )}
-              {generating ? "Gerando..." : "Gerar Roadmap"}
-            </Button>
-          </div>
-        </Card>
-      )}
 
       {/* List */}
       {isLoading ? (
