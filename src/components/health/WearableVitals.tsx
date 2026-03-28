@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp } from "lucide-react";
+import XmlVitalsImporter from "./XmlVitalsImporter";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -139,9 +140,12 @@ export default function WearableVitals() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Sinais Vitais & Wearables</h1>
           <p className="text-muted-foreground text-sm">Registre e acompanhe seus dados de saúde</p>
         </div>
-        <Button onClick={() => setDialogOpen(true)} disabled={!selectedPatientId}>
-          <Plus className="h-4 w-4 mr-2" /> Novo Registro
-        </Button>
+        <div className="flex items-center gap-2">
+          <XmlVitalsImporter onImportComplete={fetchVitals} />
+          <Button onClick={() => setDialogOpen(true)} disabled={!selectedPatientId}>
+            <Plus className="h-4 w-4 mr-2" /> Novo Registro
+          </Button>
+        </div>
       </div>
 
       {/* Quick stats cards */}
