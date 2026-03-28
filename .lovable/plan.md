@@ -1,142 +1,79 @@
 
 
-## Reestruturação do HealthCenter - Plano Completo
+## Plan: Corrigir Importação ZIP + Monitoramento de Sono AutoSleep
 
-### Visao Geral
+### Diagnóstico do Bug de Importação ZIP
 
-Transformar o sistema de uma plataforma multi-perfil (Clinica/Profissional/Paciente) em uma plataforma 100% centrada no paciente, com dashboard principal sem sidebar, acesso por convite, sem monetizacao Stripe, e Portal Profissional como modulo de compartilhamento de dados.
+O problema provavel esta no fato de que o arquivo `exportar.xml` do Apple Health pode ter centenas de MB. Ao tentar descomprimir e converter para string tudo de uma vez com `JSZip.async("uint8array")` + `decodeFileText()`, o browser trava silenciosamente ou o processo falha sem erro visivel. O `try/catch` engole a falha e mostra "Nenhum registro encontrado".
 
-### Mudancas Organizadas por Area
+### Parte 1: Corrigir Importacao ZIP (XmlVitalsImporter.tsx)
 
----
+1. **Adicionar logging de debug** para identificar exatamente onde falha (tamanho do arquivo, encoding detectado, quantidade de matches do regex)
+2. **Processar arquivos grandes em chunks**: ao invés de carregar o XML inteiro na memoria, ler o ZIP entry como stream e processar em blocos de ~5MB, aplicando o regex em cada bloco com overlap para nao perder records na fronteira
+3. **Limitar escopo de parsing**: para o `exportar.xml`, considerar apenas os primeiros N MB (ex: 50MB) se o arquivo for muito grande, e avisar o usuario
+4. **Melhorar feedback de erro**: mostrar no toast o tamanho do arquivo e quantidade de entries processadas, para o usuario saber o que aconteceu
+5. **Fallback de leitura**: se `uint8array` falhar, tentar `string` diretamente via `zipEntry.async("string")`
 
-### 1. Remover Monetizacao (Stripe e Planos)
+### Parte 2: Importacao AutoSleep CSV (XmlVitalsImporter.tsx)
 
-- **`useSubscription.ts`**: Simplificar para sempre retornar todas as features desbloqueadas (sem limites). Remover chamada ao `check-subscription`.
-- **`Pricing.tsx`**: Remover pagina ou substituir por pagina simples "Em breve".
-- **Sidebar**: Remover link "Planos".
-- **Nao deletar** as Edge Functions (`create-checkout`, `check-subscription`, `customer-portal`) para nao quebrar deploys, apenas parar de chama-las.
-- **Stripe products/prices**: Mantidos no Stripe (nao ha tool para deletar products).
-
----
-
-### 2. Admin: srfernandesaraujo@gmail.com como Admin Completo
-
-- Esse email ja e o `clinic_admin` e proprietario. Verificar que `user_roles` ja tem role `admin` atribuida (via `assign_first_admin`). Se necessario, o trigger `auto_assign_user_type` ja cobre isso.
-- Garantir que o `adminNav` no layout mostre para esse usuario (ja funciona via `isAdmin`).
-
----
-
-### 3. Entrada Apenas por Convite
-
-- **`Login.tsx`**: Modificar o formulario de registro para exigir um token de convite. Sem convite valido, nao permitir criar conta.
-- **Registro**: Antes de `signUp`, verificar se existe um `org_invites` com o email do usuario. Se nao existir, bloquear com mensagem "Acesso apenas por convite".
-
----
-
-### 4. Remover Modulos de Organizacao
-
-- **Remover da sidebar**: "Gestao de Equipe" e "Analytics" (secao Organizacao).
-- **Remover rotas**: `/health/org-admin` e `/health/analytics` (PopulationAnalytics).
-- **Remover da sidebar**: Secoes "Gestao Clinica", "Hospitalar" e "Operadoras" (eram B2B).
-- Manter os arquivos mas remover as rotas e links.
-
----
-
-### 5. Portal Profissional como Modulo de Compartilhamento
-
-- O `ProfessionalPortal` ja permite que profissionais com acesso vejam dados do paciente. Renomear na UI para "Acesso Profissional" e mante-lo como rota `/health/professional`.
-- Integrar o `PatientAccessManager` (ja no dashboard) como forma principal de gerenciar quem tem acesso.
-
----
-
-### 6. Nome do Paciente no Header (em vez de "Clinica Posologia")
-
-- No header da sidebar (e no novo dashboard), exibir o nome do paciente logado (`userProfile.display_name` ou `selectedPatient.full_name`) em vez do nome da organizacao.
-- Remover toda logica B2B/org do header.
-
----
-
-### 7. Remover Triagem do Fluxo Principal
-
-- Remover "Triagem" da `healthNav` na sidebar.
-- Remover o CTA de triagem do `HealthDashboard`.
-- Manter a rota acessivel mas nao como item de navegacao principal.
-
----
-
-### 8. REDESIGN: Dashboard Principal sem Sidebar
-
-Esta e a mudanca mais significativa. Substituir a sidebar por um dashboard tipo "hub" onde todas as ferramentas sao cards visiveis e integrados.
-
-**Nova Arquitetura de Layout:**
+Adicionar parser dedicado `parseAutoSleepCsv()` que reconhece o formato de exportacao History do AutoSleep. Os campos do CSV sao:
 
 ```text
-┌──────────────────────────────────────────────────┐
-│  Header: Avatar + Nome do Paciente    [Sair] [⚙] │
-├──────────────────────────────────────────────────┤
-│                                                  │
-│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌────────┐│
-│  │ Status  │ │ Health  │ │ Alertas │ │Atualiz.││
-│  │ Geral   │ │ Score   │ │         │ │        ││
-│  └─────────┘ └─────────┘ └─────────┘ └────────┘│
-│                                                  │
-│  ── MEUS DADOS DE SAUDE ─────────────────────── │
-│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐    │
-│  │Pac.│ │Prof│ │Cons│ │Lab │ │Img │ │Presc│    │
-│  └────┘ └────┘ └────┘ └────┘ └────┘ └────┘    │
-│                                                  │
-│  ── MONITORAMENTO ───────────────────────────── │
-│  ┌──────────────┐ ┌──────────────┐              │
-│  │ Sinais Vitais│ │Avatar Saude  │              │
-│  └──────────────┘ └──────────────┘              │
-│                                                  │
-│  ── COMPARTILHAMENTO ────────────────────────── │
-│  ┌──────────────┐ ┌──────────────┐              │
-│  │Acesso Prof.  │ │Compartilhar  │              │
-│  └──────────────┘ └──────────────┘              │
-│                                                  │
-│  ── INTEGRACOES ─────────────────────────────── │
-│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐    │
-│  │FHIR│ │FDA │ │Pub │ │ICD │ │ANV │ │TISS│    │
-│  └────┘ └────┘ └────┘ └────┘ └────┘ └────┘    │
-│                                                  │
-│  ── ADMIN (so admin) ────────────────────────── │
-│  ┌────┐ ┌────┐ ┌────┐                           │
-│  │Cfg │ │LGPD│ │API │                           │
-│  └────┘ └────┘ └────┘                           │
-└──────────────────────────────────────────────────┘
+FromDate, ToDate, Bedtime, Waketime, InBed, Awake, FellAsleep, Sessions,
+Asleep, AsleepAvg7, Efficiency, EfficiencyAvg7, Quality, QualityAvg7,
+Deep, DeepAvg7, SleepBPM, SleepBPMAvg7, DayBPM, DayBPMAvg7,
+WakingBPM, WakingBPMAvg7, HRV, HRVAvg7, SpO2Avg, SpO2Min, SpO2Max,
+RespAvg, RespMin, RespMax, Apnea, Tags, Notes
 ```
 
-**Implementacao:**
+Cada linha gera multiplos registros `ParsedVital` com os seguintes metric_types novos:
 
-- **`HealthLayout.tsx`**: Remover sidebar. Substituir por um header fino com avatar do paciente, nome, seletor de dependentes (dropdown), e botoes Sair/Config.
-- **`HealthDashboard.tsx`**: Redesenhar como hub central com cards clicaveis organizados em secoes semanticas (Saude, Monitoramento, Compartilhamento, Integracoes, Admin).
-- Cada card e um `Link` para a rota correspondente, exibindo icone + label + contador (ex: "5 exames").
-- Ao clicar, navega para a pagina especifica. Um botao "Voltar" em cada pagina retorna ao dashboard.
-- Manter o `HealthChatBubble` (Oraculo) como FAB no canto.
+| Metric Type | Label | Unidade | Campo CSV |
+|---|---|---|---|
+| sleep_hours | Horas de Sono | h | Asleep |
+| sleep_quality | Qualidade Sono | h | Quality |
+| sleep_deep | Sono Profundo | h | Deep |
+| sleep_rem | Sono REM | h | REM (se existir) |
+| sleep_efficiency | Eficiencia Sono | % | Efficiency |
+| sleep_bpm | FC Sono | bpm | SleepBPM |
+| waking_bpm | FC Despertar | bpm | WakingBPM |
+| hrv | HRV | ms | HRV |
+| sleep_spo2 | SpO2 Sono | % | SpO2Avg |
+| resp_rate | Freq. Respiratoria | brpm | RespAvg |
+| sleep_awake | Tempo Acordado | h | Awake |
 
----
+Incluir tambem as medias de 7 dias (Avg7) como registros separados com `source: "AutoSleep Avg7"`.
+
+**Deteccao automatica**: o parser identifica o CSV do AutoSleep verificando se o header contem colunas como "Asleep", "Efficiency", "Quality", "SleepBPM".
+
+### Parte 3: UI - Novos Metric Types (WearableVitals.tsx)
+
+Adicionar os novos tipos de metricas ao array `metricTypes` com icones apropriados para que aparecam nos cards de resumo, grafico e historico.
+
+### Parte 4: Deduplicacao na Importacao (XmlVitalsImporter.tsx)
+
+Antes de inserir os registros, consultar `wearable_vitals` para verificar se ja existem registros com o mesmo `patient_id + metric_type + recorded_at`. Filtrar duplicados antes do batch insert.
+
+### Parte 5: UI de Ajuda Atualizada
+
+Adicionar secao "AutoSleep" no dialog de ajuda com instrucoes:
+1. Abrir AutoSleep > Settings > Export > History
+2. Selecionar periodo desejado
+3. Exportar CSV
+4. Importar o arquivo .csv neste sistema
+
+Atualizar o `accept` do input para incluir `.csv` (ja suporta) e adicionar na lista de formatos suportados.
 
 ### Arquivos Impactados
 
-| Arquivo | Acao |
-|---------|------|
-| `src/components/health/HealthLayout.tsx` | Redesign: remover sidebar, adicionar header fino |
-| `src/components/health/HealthDashboard.tsx` | Redesign: hub de cards integrados |
-| `src/hooks/useSubscription.ts` | Simplificar: tudo desbloqueado |
-| `src/pages/Health.tsx` | Remover rotas de org/clinic/hospital/insurer |
-| `src/pages/Login.tsx` | Adicionar validacao de convite no registro |
-| `src/pages/Pricing.tsx` | Substituir por placeholder "Em breve" |
-| `src/contexts/PatientContext.tsx` | Simplificar: remover logica B2B/org |
+- `src/components/health/XmlVitalsImporter.tsx` - fix ZIP + parser AutoSleep CSV + deduplicacao
+- `src/components/health/WearableVitals.tsx` - novos metric types no array e UI
 
-### Funcionalidades Extras Sugeridas para Paciente
+### Sequencia de Implementacao
 
-Alem das mudancas acima, funcionalidades que fariam sentido numa plataforma centrada no paciente:
-
-1. **Carteira de Vacinacao Digital** - ja existe `patient_vaccines`, expor no dashboard
-2. **Lembretes de Medicamentos** - notificacoes baseadas nas prescricoes ativas
-3. **Diario de Saude** - anotacoes livres do paciente sobre como se sente
-4. **Exportar Historico (PDF)** - ja existe edge function `generate-health-report`
-5. **QR Code de Emergencia** - compartilhar dados criticos (alergias, tipo sanguineo) via QR
+1. Fix ZIP (chunks + fallback + logging)
+2. Parser AutoSleep CSV
+3. Novos metric types na UI
+4. Deduplicacao
+5. Help dialog atualizado
 
