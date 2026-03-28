@@ -597,6 +597,10 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                         <p className="font-medium text-foreground text-xs">.csv</p>
                         <p className="text-xs">Eletrocardiogramas (ECG)</p>
                       </div>
+                      <div className="p-2 rounded bg-muted/50">
+                        <p className="font-medium text-foreground text-xs">.zip</p>
+                        <p className="text-xs">Export completo (Apple Health, etc.)</p>
+                      </div>
                     </div>
                     <p className="text-xs">
                       Dados lidos: Freq. Cardíaca, Passos, Peso, Pressão Arterial, SpO2, Temperatura, Glicemia e Sono.
