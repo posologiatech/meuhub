@@ -13,7 +13,8 @@ import { toast } from "@/hooks/use-toast";
 import { Building, Plus, MapPin, Phone, Bed } from "lucide-react";
 
 export default function MultiUnit() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [units, setUnits] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);

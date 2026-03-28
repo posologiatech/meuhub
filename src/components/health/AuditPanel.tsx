@@ -14,7 +14,8 @@ import { Shield, Plus, DollarSign, AlertTriangle } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 export default function AuditPanel() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);

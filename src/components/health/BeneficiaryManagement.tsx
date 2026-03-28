@@ -13,7 +13,8 @@ import { Users, Plus, Search } from "lucide-react";
 import { format } from "date-fns";
 
 export default function BeneficiaryManagement() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [beneficiaries, setBeneficiaries] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);

@@ -13,7 +13,8 @@ import { toast } from "@/hooks/use-toast";
 import { Globe, Plus, Search, MapPin } from "lucide-react";
 
 export default function ProviderNetwork() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [providers, setProviders] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
