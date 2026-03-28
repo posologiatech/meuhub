@@ -696,6 +696,47 @@ export type Database = {
         }
         Relationships: []
       }
+      blog_views: {
+        Row: {
+          country: string | null
+          device_type: string | null
+          id: string
+          post_id: string
+          referrer: string | null
+          session_id: string | null
+          user_agent: string | null
+          viewed_at: string
+        }
+        Insert: {
+          country?: string | null
+          device_type?: string | null
+          id?: string
+          post_id: string
+          referrer?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          viewed_at?: string
+        }
+        Update: {
+          country?: string | null
+          device_type?: string | null
+          id?: string
+          post_id?: string
+          referrer?: string | null
+          session_id?: string | null
+          user_agent?: string | null
+          viewed_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "blog_views_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "blog_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bookmark_categories: {
         Row: {
           color: string | null
