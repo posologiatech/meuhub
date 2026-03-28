@@ -9,7 +9,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind } from "lucide-react";
+import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind, CalendarX2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import XmlVitalsImporter from "./XmlVitalsImporter";
 import VitalsInsights from "./VitalsInsights";
 import { format, subDays } from "date-fns";
@@ -65,6 +75,11 @@ export default function WearableVitals() {
   const [saving, setSaving] = useState(false);
   const [selectedMetric, setSelectedMetric] = useState("heart_rate");
   const [period, setPeriod] = useState("30");
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleteMode, setBulkDeleteMode] = useState<"all" | "period">("all");
+  const [deleteFrom, setDeleteFrom] = useState("");
+  const [deleteTo, setDeleteTo] = useState("");
+  const [deleting, setDeleting] = useState(false);
 
   const fetchVitals = useCallback(async () => {
     if (!user || !selectedPatientId) return;
@@ -123,6 +138,31 @@ export default function WearableVitals() {
     else { toast({ title: "Removido" }); fetchVitals(); }
   };
 
+  const handleBulkDelete = async () => {
+    if (!user || !selectedPatientId) return;
+    setDeleting(true);
+    let query = supabase
+      .from("wearable_vitals")
+      .delete()
+      .eq("user_id", user.id)
+      .eq("patient_id", selectedPatientId);
+
+    if (bulkDeleteMode === "period") {
+      if (deleteFrom) query = query.gte("recorded_at", new Date(deleteFrom).toISOString());
+      if (deleteTo) query = query.lte("recorded_at", new Date(deleteTo + "T23:59:59").toISOString());
+    }
+
+    const { error } = await query;
+    setDeleting(false);
+    if (error) {
+      toast({ title: "Erro ao excluir", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: bulkDeleteMode === "all" ? "Todos os dados removidos" : "Dados do período removidos" });
+      setBulkDeleteOpen(false);
+      fetchVitals();
+    }
+  };
+
   const chartData = vitals
     .filter(v => v.metric_type === selectedMetric)
     .reverse()
@@ -152,6 +192,11 @@ export default function WearableVitals() {
         </div>
         <div className="flex items-center gap-2">
           <XmlVitalsImporter onImportComplete={fetchVitals} />
+          {vitals.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => { setBulkDeleteMode("all"); setBulkDeleteOpen(true); }} className="text-destructive border-destructive/30 hover:bg-destructive/10">
+              <CalendarX2 className="h-4 w-4 mr-2" /> Excluir Dados
+            </Button>
+          )}
           <Button onClick={() => setDialogOpen(true)} disabled={!selectedPatientId}>
             <Plus className="h-4 w-4 mr-2" /> Novo Registro
           </Button>
@@ -347,6 +392,59 @@ export default function WearableVitals() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Bulk Delete Dialog */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir dados de sinais vitais</AlertDialogTitle>
+            <AlertDialogDescription>
+              Escolha como deseja excluir os dados. Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="flex gap-2">
+              <Button
+                variant={bulkDeleteMode === "all" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setBulkDeleteMode("all")}
+              >
+                Todos os dados
+              </Button>
+              <Button
+                variant={bulkDeleteMode === "period" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setBulkDeleteMode("period")}
+              >
+                Por período
+              </Button>
+            </div>
+            {bulkDeleteMode === "period" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>De</Label>
+                  <Input type="date" value={deleteFrom} onChange={e => setDeleteFrom(e.target.value)} />
+                </div>
+                <div>
+                  <Label>Até</Label>
+                  <Input type="date" value={deleteTo} onChange={e => setDeleteTo(e.target.value)} />
+                </div>
+              </div>
+            )}
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleBulkDelete}
+              disabled={deleting || (bulkDeleteMode === "period" && !deleteFrom && !deleteTo)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Trash2 className="h-4 w-4 mr-2" />}
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

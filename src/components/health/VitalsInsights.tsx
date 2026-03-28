@@ -23,7 +23,8 @@ interface Insight {
 }
 
 interface VitalsAnalysis {
-  sleep_score: number;
+  health_score?: number;
+  sleep_score?: number;
   summary: string;
   indicators: Indicator[];
   insights: Insight[];
@@ -128,6 +129,8 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
 
   if (!analysis) return null;
 
+  const score = analysis.health_score ?? analysis.sleep_score ?? 0;
+
   return (
     <div className="space-y-4 mb-6">
       {/* Score Card */}
@@ -137,18 +140,18 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
             <div className="flex items-center gap-4">
               <div className="relative">
                 <div className="w-16 h-16 rounded-full border-4 border-muted flex items-center justify-center">
-                  <span className={`text-2xl font-bold ${getScoreColor(analysis.sleep_score)}`}>
-                    {analysis.sleep_score}
+                  <span className={`text-2xl font-bold ${getScoreColor(score)}`}>
+                    {score}
                   </span>
                 </div>
                 <Badge className="absolute -bottom-1 -right-1 text-[10px] px-1.5 py-0">
-                  {getScoreLabel(analysis.sleep_score)}
+                  {getScoreLabel(score)}
                 </Badge>
               </div>
               <div>
                 <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
                   <Brain className="h-4 w-4 text-primary" />
-                  Índice de Saúde & Sono
+                  Índice de Saúde Geral
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md leading-relaxed">
                   {analysis.summary}
