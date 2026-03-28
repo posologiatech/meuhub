@@ -15,7 +15,8 @@ import { FileText, Plus, CheckCircle, XCircle, Clock } from "lucide-react";
 import { format } from "date-fns";
 
 export default function TISSAuthorization() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [authorizations, setAuthorizations] = useState<any[]>([]);
   const [beneficiaries, setBeneficiaries] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);

@@ -12,7 +12,8 @@ import { toast } from "@/hooks/use-toast";
 import { Bed, Plus, Building } from "lucide-react";
 
 export default function BedManagement() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [units, setUnits] = useState<any[]>([]);
   const [beds, setBeds] = useState<any[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<string>("");

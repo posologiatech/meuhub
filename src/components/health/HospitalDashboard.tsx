@@ -6,7 +6,8 @@ import { BarChart3, Bed, Building, Users, TrendingUp, Clock } from "lucide-react
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
 
 export default function HospitalDashboard() {
-  const { isOrgUser, userOrg } = usePatient();
+  const isOrgUser = false;
+  const userOrg: any = null;
   const [units, setUnits] = useState<any[]>([]);
   const [beds, setBeds] = useState<any[]>([]);
   const [admissions, setAdmissions] = useState<any[]>([]);
