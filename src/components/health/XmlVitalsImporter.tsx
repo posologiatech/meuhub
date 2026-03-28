@@ -479,7 +479,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       <input
         ref={fileRef}
         type="file"
-        accept=".xml,.csv"
+        accept=".xml,.csv,.zip"
         multiple
         className="hidden"
         onChange={handleFileChange}
