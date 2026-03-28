@@ -342,29 +342,74 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const [parsing, setParsing] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
 
+  const processFileEntries = async (entries: { name: string; getText: () => Promise<string> }[]): Promise<{ names: string[]; records: ParsedVital[] }> => {
+    const names: string[] = [];
+    let allRecords: ParsedVital[] = [];
+
+    for (const entry of entries) {
+      const lower = entry.name.toLowerCase();
+      // Skip non-data files
+      if (lower.endsWith(".gpx") || lower.includes("__macosx") || lower.includes(".ds_store")) continue;
+      // Only process xml and csv
+      if (!lower.endsWith(".xml") && !lower.endsWith(".csv")) continue;
+
+      names.push(entry.name.split("/").pop() || entry.name);
+
+      try {
+        const text = await entry.getText();
+        const records = parseFileContent(text, entry.name);
+        allRecords = allRecords.concat(records);
+      } catch {
+        // Skip individual file errors
+      }
+    }
+
+    return { names, records: allRecords };
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setParsing(true);
-    const names: string[] = [];
-    let allRecords: ParsedVital[] = [];
 
     try {
+      let allNames: string[] = [];
+      let allRecords: ParsedVital[] = [];
+
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        names.push(file.name);
 
-        // Skip GPX files (workout routes – not vital signs)
-        if (file.name.toLowerCase().endsWith(".gpx")) continue;
+        if (file.name.toLowerCase().endsWith(".zip")) {
+          // Extract ZIP and process all files inside
+          const zip = await JSZip.loadAsync(file);
+          const entries: { name: string; getText: () => Promise<string> }[] = [];
 
-        const text = await file.text();
-        const records = parseFileContent(text, file.name);
-        allRecords = allRecords.concat(records);
+          zip.forEach((relativePath, zipEntry) => {
+            if (!zipEntry.dir) {
+              entries.push({
+                name: relativePath,
+                getText: () => zipEntry.async("string"),
+              });
+            }
+          });
+
+          const { names, records } = await processFileEntries(entries);
+          allNames.push(`${file.name} (${names.length} arquivos)`);
+          allRecords = allRecords.concat(records);
+        } else {
+          // Process individual file
+          const { names, records } = await processFileEntries([{
+            name: file.name,
+            getText: () => file.text(),
+          }]);
+          allNames = allNames.concat(names);
+          allRecords = allRecords.concat(records);
+        }
       }
 
       setParsing(false);
-      setFileNames(names);
+      setFileNames(allNames);
 
       if (allRecords.length === 0) {
         toast({ title: "Nenhum registro encontrado", description: "Os arquivos não contêm dados de saúde reconhecidos.", variant: "destructive" });
