@@ -509,9 +509,23 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
   const lines = text.split("\n").filter((l) => l.trim());
   if (lines.length < 2) return vitals;
 
-  // Detect delimiter
-  const delimiter = lines[0].includes(";") ? ";" : ",";
-  const headers = lines[0].split(delimiter).map((h) => h.trim());
+  // Smart delimiter detection: AutoSleep PT uses ";" with "," as decimal
+  // AutoSleep EN uses "," with "." as decimal
+  // Try both and pick the one that gives reasonable column count
+  let delimiter = ";";
+  let headers = lines[0].split(";").map((h) => h.trim());
+  
+  if (headers.length < 5) {
+    // Semicolon didn't work, try tab
+    headers = lines[0].split("\t").map((h) => h.trim());
+    if (headers.length >= 5) {
+      delimiter = "\t";
+    } else {
+      // Fall back to comma
+      delimiter = ",";
+      headers = lines[0].split(",").map((h) => h.trim());
+    }
+  }
 
   // Build column index map supporting multiple aliases (EN + PT)
   const colIndexMulti = (...aliases: string[]): number => {
@@ -558,14 +572,52 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
   // Parse time values like "7:32" (hours:minutes) to decimal hours
   function parseTimeToHours(val: string): number | null {
     const trimmed = val.trim();
-    // "7:32" format
-    const timeMatch = trimmed.match(/^(\d+):(\d{2})$/);
+    // "7:32:15" or "7:32" format (HH:MM:SS or HH:MM)
+    const timeMatch = trimmed.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
     if (timeMatch) {
-      return parseInt(timeMatch[1]) + parseInt(timeMatch[2]) / 60;
+      const h = parseInt(timeMatch[1]);
+      const m = parseInt(timeMatch[2]);
+      const s = timeMatch[3] ? parseInt(timeMatch[3]) : 0;
+      return h + m / 60 + s / 3600;
     }
-    // Plain number
-    const num = toNumber(trimmed);
+    // Handle comma as decimal separator (common in PT locale)
+    const num = toNumber(trimmed.replace(",", "."));
     return num;
+  }
+
+  // Parse numeric values with locale-aware decimal handling
+  function parseLocalNumber(val: string): number | null {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    // Replace comma with dot for decimal
+    const normalized = trimmed.replace(",", ".");
+    const num = parseFloat(normalized);
+    return Number.isFinite(num) ? num : null;
+  }
+
+  // Sanity check for parsed values
+  function sanitizeValue(value: number | null, metric_type: string): number | null {
+    if (value == null) return null;
+    switch (metric_type) {
+      case "sleep_hours":
+      case "sleep_quality":
+      case "sleep_deep":
+      case "sleep_awake":
+        return value >= 0 && value <= 24 ? value : null;
+      case "sleep_efficiency":
+        return value >= 0 && value <= 100 ? value : null;
+      case "sleep_bpm":
+      case "waking_bpm":
+        return value >= 20 && value <= 300 ? value : null;
+      case "hrv":
+        return value >= 0 && value <= 500 ? value : null;
+      case "sleep_spo2":
+        return value >= 50 && value <= 100 ? value : null;
+      case "resp_rate":
+        return value >= 3 && value <= 60 ? value : null;
+      default:
+        return value;
+    }
   }
 
   for (let i = 1; i < lines.length; i++) {
@@ -581,10 +633,10 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
       if (idx < 0 || !cols[idx]) continue;
 
       const isTimeBased = ["h"].includes(m.unit);
-      const value = isTimeBased ? parseTimeToHours(cols[idx]) : toNumber(cols[idx]);
-      if (value == null || value === 0) continue;
+      const rawValue = isTimeBased ? parseTimeToHours(cols[idx]) : (m.unit === "%" ? parseLocalNumber(cols[idx]) : parseLocalNumber(cols[idx]));
+      const value = sanitizeValue(rawValue, m.metric_type);
+      if (value == null) continue;
 
-      // Efficiency comes as 0-100 already from AutoSleep
       vitals.push({
         metric_type: m.metric_type,
         value: Math.round(value * 100) / 100,
@@ -600,8 +652,9 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
       if (idx < 0 || !cols[idx]) continue;
 
       const isTimeBased = ["h"].includes(m.unit);
-      const value = isTimeBased ? parseTimeToHours(cols[idx]) : toNumber(cols[idx]);
-      if (value == null || value === 0) continue;
+      const rawValue = isTimeBased ? parseTimeToHours(cols[idx]) : parseLocalNumber(cols[idx]);
+      const value = sanitizeValue(rawValue, m.metric_type);
+      if (value == null) continue;
 
       vitals.push({
         metric_type: m.metric_type,
