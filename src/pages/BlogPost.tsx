@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { ArrowLeft, Calendar } from "lucide-react";
+import { ArrowLeft, Calendar, Eye } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -21,6 +22,7 @@ interface BlogPostFull {
 
 export default function BlogPost() {
   const { id } = useParams<{ id: string }>();
+  const viewTracked = useRef(false);
 
   const { data: post, isLoading, error } = useQuery({
     queryKey: ["blog_post", id],
@@ -33,6 +35,48 @@ export default function BlogPost() {
         .single();
       if (error) throw error;
       return data as BlogPostFull;
+    },
+    enabled: !!id,
+  });
+
+  // Track view
+  useEffect(() => {
+    if (!id || viewTracked.current) return;
+    viewTracked.current = true;
+
+    const sessionId = (() => {
+      let sid = sessionStorage.getItem("blog_sid");
+      if (!sid) {
+        sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+        sessionStorage.setItem("blog_sid", sid);
+      }
+      return sid;
+    })();
+
+    const ua = navigator.userAgent;
+    const isMobile = /Mobile|Android|iPhone/i.test(ua);
+    const isTablet = /Tablet|iPad/i.test(ua);
+    const deviceType = isMobile ? "mobile" : isTablet ? "tablet" : "desktop";
+
+    supabase.from("blog_views").insert({
+      post_id: id,
+      session_id: sessionId,
+      referrer: document.referrer || null,
+      user_agent: ua.slice(0, 500),
+      device_type: deviceType,
+    } as any).then(() => {});
+  }, [id]);
+
+  // View count for this post
+  const { data: viewCount } = useQuery({
+    queryKey: ["blog_view_count", id],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from("blog_views")
+        .select("*", { count: "exact", head: true })
+        .eq("post_id", id!);
+      if (error) return null;
+      return count;
     },
     enabled: !!id,
   });
@@ -84,6 +128,12 @@ export default function BlogPost() {
                 month: "long",
                 year: "numeric",
               })}
+              {viewCount != null && (
+                <span className="flex items-center gap-1 ml-4">
+                  <Eye className="h-4 w-4" />
+                  {viewCount} {viewCount === 1 ? "visualização" : "visualizações"}
+                </span>
+              )}
             </div>
 
             {/* Cover image */}

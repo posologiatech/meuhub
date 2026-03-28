@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Eye } from "lucide-react";
 
 interface BlogPostListItem {
   id: string;
@@ -35,6 +36,8 @@ function timeSince(dateStr: string) {
 }
 
 export default function Blog() {
+  const listViewTracked = useRef(false);
+
   const { data: posts = [], isLoading } = useQuery({
     queryKey: ["blog_posts_public"],
     queryFn: async () => {
@@ -47,6 +50,28 @@ export default function Blog() {
       if (error) throw error;
       return data as BlogPostListItem[];
     },
+  });
+
+  // Track listing page view (post_id = null not possible, skip)
+
+  // Fetch view counts for all posts
+  const postIds = posts.map(p => p.id);
+  const { data: viewCounts = {} } = useQuery({
+    queryKey: ["blog_view_counts", postIds],
+    queryFn: async () => {
+      if (postIds.length === 0) return {};
+      const { data, error } = await supabase
+        .from("blog_views")
+        .select("post_id")
+        .in("post_id", postIds);
+      if (error) return {};
+      const counts: Record<string, number> = {};
+      (data as any[]).forEach(v => {
+        counts[v.post_id] = (counts[v.post_id] || 0) + 1;
+      });
+      return counts;
+    },
+    enabled: postIds.length > 0,
   });
 
   const featured = posts[0];
@@ -116,6 +141,12 @@ export default function Blog() {
                     <span className="text-xs text-muted-foreground">
                       {timeSince(featured.published_at || featured.created_at)}
                     </span>
+                    {viewCounts[featured.id] != null && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground mt-1">
+                        <Eye className="h-3 w-3" />
+                        {viewCounts[featured.id]} views
+                      </span>
+                    )}
                   </div>
                 </article>
               </Link>
@@ -151,6 +182,12 @@ export default function Blog() {
                         <span className="text-xs text-muted-foreground">
                           {timeSince(post.published_at || post.created_at)}
                         </span>
+                        {viewCounts[post.id] != null && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            <Eye className="h-3 w-3" />
+                            {viewCounts[post.id]}
+                          </span>
+                        )}
                         <span className="flex items-center gap-1 text-xs font-medium text-primary opacity-0 group-hover:opacity-100 transition-opacity">
                           Ler mais <ArrowRight className="h-3 w-3" />
                         </span>
