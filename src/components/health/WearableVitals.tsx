@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "@/hooks/use-toast";
 import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind } from "lucide-react";
 import XmlVitalsImporter from "./XmlVitalsImporter";
+import VitalsInsights from "./VitalsInsights";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -158,6 +159,8 @@ export default function WearableVitals() {
       </div>
 
       {/* Quick stats cards */}
+      <VitalsInsights hasData={vitals.length > 0} />
+
       {latestByMetric.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           {latestByMetric.slice(0, 8).map(m => {
