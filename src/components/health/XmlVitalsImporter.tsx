@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -654,6 +654,13 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const [parsing, setParsing] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
 
+  useEffect(() => {
+    if (folderRef.current) {
+      folderRef.current.setAttribute("webkitdirectory", "");
+      folderRef.current.setAttribute("directory", "");
+    }
+  }, []);
+
   const processFileEntries = async (
     entries: { name: string; getBytes: () => Promise<Uint8Array> }[],
   ): Promise<{ names: string[]; records: ParsedVital[]; parseErrors: string[] }> => {
@@ -671,31 +678,22 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       names.push(shortName);
 
       try {
-        let text: string;
-        try {
-          const bytes = await entry.getBytes();
-          console.log(`[VitalsImporter] Processing: ${shortName} (${(bytes.length / 1024 / 1024).toFixed(1)} MB)`);
+        const bytes = await entry.getBytes();
+        console.log(`[VitalsImporter] Processing: ${shortName} (${(bytes.length / 1024 / 1024).toFixed(1)} MB)`);
 
-          // For very large files (>100MB), try reading as string directly first
-          if (bytes.length > 100 * 1024 * 1024) {
-            console.log(`[VitalsImporter] Large file detected, using chunked decode...`);
-            // Decode in 10MB chunks to avoid OOM
-            const decoder = new TextDecoder("utf-8");
-            const parts: string[] = [];
-            const DECODE_CHUNK = 10 * 1024 * 1024;
-            for (let i = 0; i < bytes.length; i += DECODE_CHUNK) {
-              const slice = bytes.slice(i, Math.min(i + DECODE_CHUNK, bytes.length));
-              parts.push(decoder.decode(slice, { stream: i + DECODE_CHUNK < bytes.length }));
-            }
-            text = parts.join("");
-          } else {
-            text = decodeFileText(bytes);
-          }
-        } catch (decodeErr) {
-          console.warn(`[VitalsImporter] Decode failed for ${shortName}, trying string fallback...`, decodeErr);
-          // This path is for JSZip entries where we can try .async("string")
-          throw decodeErr;
+        const isLikelyAppleMainXml =
+          lower.endsWith(".xml") &&
+          (lower.includes("exportar.xml") || lower.includes("export.xml") || lower.includes("healthdata"));
+
+        if (isLikelyAppleMainXml && bytes.length > 25 * 1024 * 1024) {
+          console.log(`[VitalsImporter] Large Apple Health XML detected. Streaming parse mode enabled.`);
+          const records = parseAppleHealthFromBytes(bytes);
+          console.log(`[VitalsImporter] Found ${records.length} records in ${shortName} (streaming)`);
+          allRecords = allRecords.concat(records);
+          continue;
         }
+
+        const text = decodeFileText(bytes);
 
         if (!text || text.length < 10) {
           console.warn(`[VitalsImporter] Empty or tiny content for ${shortName}`);
@@ -913,10 +911,22 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
         onChange={handleFileChange}
       />
 
+      <input
+        ref={folderRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={handleFolderChange}
+      />
+
       <div className="flex items-center gap-1">
         <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={!selectedPatientId || parsing}>
           {parsing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
           Importar Arquivo
+        </Button>
+        <Button variant="outline" onClick={() => folderRef.current?.click()} disabled={!selectedPatientId || parsing}>
+          {parsing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FolderOpen className="h-4 w-4 mr-2" />}
+          Importar Pasta
         </Button>
         <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setHelpOpen(true)}>
           <HelpCircle className="h-4 w-4" />
@@ -950,14 +960,15 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       <li>Role até o final e toque em <strong className="text-foreground">"Exportar Todos os Dados de Saúde"</strong></li>
                       <li>Confirme tocando em <strong className="text-foreground">"Exportar"</strong></li>
                       <li>Aguarde o processamento (pode levar alguns minutos)</li>
-                      <li>Escolha onde salvar o arquivo <strong className="text-foreground">ZIP</strong></li>
+                      <li>Salve o arquivo e <strong className="text-foreground">descompacte o ZIP</strong> no seu computador</li>
+                      <li>Clique em <strong className="text-foreground">Importar Pasta</strong> e selecione a pasta extraída</li>
                     </ol>
                     <div className="p-3 rounded-lg bg-accent/50 border border-accent space-y-1 my-2">
                       <p className="text-xs font-medium text-foreground flex items-center gap-1">
-                        <Archive className="h-3 w-3" /> Importação direta do ZIP
+                        <Archive className="h-3 w-3" /> Fluxo recomendado
                       </p>
                       <p className="text-xs">
-                        Você pode importar o arquivo <strong>.zip</strong> diretamente — sem precisar descompactar!
+                        Para arquivos grandes, use <strong>Importar Pasta</strong> após descompactar para maior estabilidade.
                       </p>
                     </div>
                     <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
@@ -1057,10 +1068,10 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                         <p className="font-medium text-foreground text-xs">.csv</p>
                         <p className="text-xs">AutoSleep, ECG, dados tabulares</p>
                       </div>
-                      <div className="p-2 rounded bg-muted/50">
-                        <p className="font-medium text-foreground text-xs">.zip</p>
-                        <p className="text-xs">Export completo (Apple Health, etc.)</p>
-                      </div>
+                       <div className="p-2 rounded bg-muted/50">
+                         <p className="font-medium text-foreground text-xs">Pasta extraída</p>
+                         <p className="text-xs">Seleção de diretório completo com XML/CSV</p>
+                       </div>
                     </div>
                     <p className="text-xs">
                       Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV e Respiração.
