@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp } from "lucide-react";
+import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind } from "lucide-react";
 import XmlVitalsImporter from "./XmlVitalsImporter";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -30,6 +30,15 @@ const metricTypes = [
   { value: "steps", label: "Passos", unit: "passos", icon: Footprints },
   { value: "heart_rate", label: "Freq. Cardíaca", unit: "bpm", icon: Heart },
   { value: "sleep_hours", label: "Horas de Sono", unit: "h", icon: Moon },
+  { value: "sleep_quality", label: "Qualidade Sono", unit: "h", icon: Brain },
+  { value: "sleep_deep", label: "Sono Profundo", unit: "h", icon: Moon },
+  { value: "sleep_efficiency", label: "Eficiência Sono", unit: "%", icon: Timer },
+  { value: "sleep_bpm", label: "FC Sono", unit: "bpm", icon: Heart },
+  { value: "waking_bpm", label: "FC Despertar", unit: "bpm", icon: Heart },
+  { value: "sleep_awake", label: "Tempo Acordado", unit: "h", icon: Timer },
+  { value: "sleep_spo2", label: "SpO2 Sono", unit: "%", icon: Droplets },
+  { value: "hrv", label: "HRV", unit: "ms", icon: Waves },
+  { value: "resp_rate", label: "Freq. Respiratória", unit: "brpm", icon: Wind },
   { value: "weight", label: "Peso", unit: "kg", icon: Weight },
   { value: "blood_pressure", label: "Pressão Arterial", unit: "mmHg", icon: Activity },
   { value: "spo2", label: "SpO2", unit: "%", icon: Droplets },

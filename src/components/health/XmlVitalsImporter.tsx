@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive } from "lucide-react";
+import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive, Moon } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -23,7 +23,6 @@ interface ParsedVital {
 
 // Maps Apple Health HK identifiers + generic types to our metric types
 const typeMapping: Record<string, { metric_type: string; unit: string }> = {
-  // Apple Health – quantity types
   "HKQuantityTypeIdentifierHeartRate": { metric_type: "heart_rate", unit: "bpm" },
   "HKQuantityTypeIdentifierRestingHeartRate": { metric_type: "heart_rate", unit: "bpm" },
   "HKQuantityTypeIdentifierWalkingHeartRateAverage": { metric_type: "heart_rate", unit: "bpm" },
@@ -34,9 +33,9 @@ const typeMapping: Record<string, { metric_type: string; unit: string }> = {
   "HKQuantityTypeIdentifierBloodGlucose": { metric_type: "blood_glucose", unit: "mg/dL" },
   "HKQuantityTypeIdentifierBloodPressureSystolic": { metric_type: "blood_pressure_systolic", unit: "mmHg" },
   "HKQuantityTypeIdentifierBloodPressureDiastolic": { metric_type: "blood_pressure_diastolic", unit: "mmHg" },
-  "HKQuantityTypeIdentifierRespiratoryRate": { metric_type: "heart_rate", unit: "bpm" }, // respiratory mapped loosely
+  "HKQuantityTypeIdentifierRespiratoryRate": { metric_type: "resp_rate", unit: "brpm" },
   "HKQuantityTypeIdentifierVO2Max": { metric_type: "spo2", unit: "%" },
-  // Apple Health – category types
+  "HKQuantityTypeIdentifierHeartRateVariabilitySDNN": { metric_type: "hrv", unit: "ms" },
   "HKCategoryTypeIdentifierSleepAnalysis": { metric_type: "sleep_hours", unit: "h" },
   // Generic / Google Fit / Samsung
   "heart_rate": { metric_type: "heart_rate", unit: "bpm" },
@@ -66,6 +65,15 @@ const metricLabels: Record<string, string> = {
   blood_glucose: "Glicemia",
   blood_pressure: "Pressão Arterial",
   sleep_hours: "Horas de Sono",
+  sleep_quality: "Qualidade Sono",
+  sleep_deep: "Sono Profundo",
+  sleep_efficiency: "Eficiência Sono",
+  sleep_bpm: "FC Sono",
+  waking_bpm: "FC Despertar",
+  hrv: "HRV",
+  sleep_spo2: "SpO2 Sono",
+  resp_rate: "Freq. Respiratória",
+  sleep_awake: "Tempo Acordado",
 };
 
 function getXmlAttribute(attrs: string, attribute: string): string | null {
@@ -145,6 +153,7 @@ function resolveMetricMapping(type: string) {
   if (normalized.includes("bloodpressurediastolic") || normalized.includes("diastolic")) {
     return { metric_type: "blood_pressure_diastolic", unit: "mmHg" };
   }
+  if (normalized.includes("heartratevariability") || normalized.includes("hrv")) return { metric_type: "hrv", unit: "ms" };
   if (normalized.includes("heartrate")) return { metric_type: "heart_rate", unit: "bpm" };
   if (normalized.includes("step") || normalized.includes("stepcount")) return { metric_type: "steps", unit: "passos" };
   if (normalized.includes("bodymass") || normalized.includes("weight")) return { metric_type: "weight", unit: "kg" };
@@ -153,89 +162,106 @@ function resolveMetricMapping(type: string) {
     return { metric_type: "spo2", unit: "%" };
   }
   if (normalized.includes("glucose") || normalized.includes("glycemia")) return { metric_type: "blood_glucose", unit: "mg/dL" };
+  if (normalized.includes("respiratory")) return { metric_type: "resp_rate", unit: "brpm" };
   if (normalized.includes("sleep")) return { metric_type: "sleep_hours", unit: "h" };
 
   return null;
 }
 
-/** Parse Apple Health exportar.xml / export.xml – handles very large files via regex streaming */
-function parseAppleHealthText(text: string): ParsedVital[] {
+// =================== CHUNKED APPLE HEALTH PARSER ===================
+// Process large XML text in overlapping chunks to avoid memory issues
+
+const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per chunk
+const OVERLAP = 2000; // overlap chars to avoid splitting records at boundaries
+
+function parseAppleHealthChunked(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
+  const seenKeys = new Set<string>();
 
-  // Parse opening tag attributes for both <Record .../> and <Record ...>
-  const recordRegex = /<record\b([^>]*?)\/?>/gi;
-  let match: RegExpExecArray | null;
+  const totalLength = text.length;
+  let offset = 0;
 
-  while ((match = recordRegex.exec(text)) !== null) {
-    const attrs = match[1];
+  while (offset < totalLength) {
+    const end = Math.min(offset + CHUNK_SIZE, totalLength);
+    const chunkStart = offset === 0 ? 0 : offset - OVERLAP;
+    const chunk = text.slice(chunkStart, end);
 
-    const type = getXmlAttribute(attrs, "type");
-    if (!type) continue;
+    const recordRegex = /<record\b([^>]*?)\/?>/gi;
+    let match: RegExpExecArray | null;
 
-    const mapping = resolveMetricMapping(type);
-    if (!mapping) continue;
+    while ((match = recordRegex.exec(chunk)) !== null) {
+      // Skip matches in overlap zone (already processed in previous chunk)
+      if (offset > 0 && (chunkStart + match.index) < offset) continue;
 
-    const value = toNumber(getXmlAttribute(attrs, "value"));
-    if (value == null) continue;
+      const attrs = match[1];
+      const type = getXmlAttribute(attrs, "type");
+      if (!type) continue;
 
-    const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
-    const recorded_at = toIsoDate(
-      getXmlAttribute(attrs, "startDate") ||
-        getXmlAttribute(attrs, "creationDate") ||
-        getXmlAttribute(attrs, "date"),
-    );
+      const mapping = resolveMetricMapping(type);
+      if (!mapping) continue;
 
-    // Blood pressure – pair systolic/diastolic
-    if (mapping.metric_type === "blood_pressure_systolic") {
-      const key = recorded_at.slice(0, 16);
-      const entry = bpMap.get(key) || { date: recorded_at, source };
-      entry.systolic = value;
-      bpMap.set(key, entry);
-      continue;
+      const value = toNumber(getXmlAttribute(attrs, "value"));
+      if (value == null) continue;
+
+      const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
+      const recorded_at = toIsoDate(
+        getXmlAttribute(attrs, "startDate") ||
+          getXmlAttribute(attrs, "creationDate") ||
+          getXmlAttribute(attrs, "date"),
+      );
+
+      // Dedup key within the parse
+      const dedupeKey = `${mapping.metric_type}|${recorded_at}|${value}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      if (mapping.metric_type === "blood_pressure_systolic") {
+        const key = recorded_at.slice(0, 16);
+        const entry = bpMap.get(key) || { date: recorded_at, source };
+        entry.systolic = value;
+        bpMap.set(key, entry);
+        continue;
+      }
+      if (mapping.metric_type === "blood_pressure_diastolic") {
+        const key = recorded_at.slice(0, 16);
+        const entry = bpMap.get(key) || { date: recorded_at, source };
+        entry.diastolic = value;
+        bpMap.set(key, entry);
+        continue;
+      }
+
+      // Sleep duration from startDate/endDate
+      if (type.toLowerCase().includes("sleepanalysis")) {
+        const start = parseDateFlexible(getXmlAttribute(attrs, "startDate") || undefined);
+        const endD = parseDateFlexible(getXmlAttribute(attrs, "endDate") || undefined);
+        if (start && endD) {
+          const hours = (endD.getTime() - start.getTime()) / (1000 * 60 * 60);
+          if (hours > 0 && hours < 24) {
+            vitals.push({
+              metric_type: "sleep_hours",
+              value: Math.round(hours * 100) / 100,
+              unit: "h",
+              recorded_at: start.toISOString(),
+              source,
+            });
+            continue;
+          }
+        }
+      }
+
+      const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
+
+      vitals.push({
+        metric_type: mapping.metric_type,
+        value: finalValue,
+        unit: mapping.unit,
+        recorded_at,
+        source,
+      });
     }
-    if (mapping.metric_type === "blood_pressure_diastolic") {
-      const key = recorded_at.slice(0, 16);
-      const entry = bpMap.get(key) || { date: recorded_at, source };
-      entry.diastolic = value;
-      bpMap.set(key, entry);
-      continue;
-    }
 
-    // SpO2 in Apple Health comes as 0-1
-    const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
-
-    vitals.push({
-      metric_type: mapping.metric_type,
-      value: finalValue,
-      unit: mapping.unit,
-      recorded_at,
-      source,
-    });
-  }
-
-  // Sleep analysis – calculate duration from startDate/endDate
-  const sleepRegex = /<record\b([^>]*?)\/?>/gi;
-  let sleepMatch: RegExpExecArray | null;
-  while ((sleepMatch = sleepRegex.exec(text)) !== null) {
-    const attrs = sleepMatch[1];
-    const type = getXmlAttribute(attrs, "type")?.toLowerCase() || "";
-    if (!type.includes("sleepanalysis")) continue;
-
-    const start = parseDateFlexible(getXmlAttribute(attrs, "startDate") || undefined);
-    const end = parseDateFlexible(getXmlAttribute(attrs, "endDate") || undefined);
-    if (!start || !end) continue;
-
-    const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-    if (hours <= 0 || hours >= 24) continue;
-
-    vitals.push({
-      metric_type: "sleep_hours",
-      value: Math.round(hours * 100) / 100,
-      unit: "h",
-      recorded_at: start.toISOString(),
-      source: getXmlAttribute(attrs, "sourceName") || "Apple Health",
-    });
+    offset = end;
   }
 
   // Merge blood pressure pairs
@@ -255,12 +281,9 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   return vitals;
 }
 
-/** Parse CDA (export_cda.xml) – extract observations with vital sign codes */
+/** Parse CDA (export_cda.xml) */
 function parseCdaXml(doc: Document): ParsedVital[] {
   const vitals: ParsedVital[] = [];
-  const ns = doc.documentElement.namespaceURI || "";
-
-  // CDA vital signs are typically in <observation> elements
   const observations = doc.querySelectorAll("observation");
   observations.forEach((obs) => {
     const codeEl = obs.querySelector("code");
@@ -278,7 +301,6 @@ function parseCdaXml(doc: Document): ParsedVital[] {
     const dateStr = timeEl?.getAttribute("value") || "";
     const recorded_at = toIsoDate(dateStr);
 
-    // Map LOINC codes or display names to our types
     let metric_type = "";
     if (code === "8867-4" || displayName.includes("heart rate") || displayName.includes("frequência cardíaca")) {
       metric_type = "heart_rate";
@@ -310,103 +332,27 @@ function parseCdaXml(doc: Document): ParsedVital[] {
   return vitals;
 }
 
-function parseAppleHealthTextFallback(text: string): ParsedVital[] {
-  const vitals: ParsedVital[] = [];
-  const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
-  const recordRegex = /<record\b([^>]*?)>/gi;
-  let match: RegExpExecArray | null;
-
-  while ((match = recordRegex.exec(text)) !== null) {
-    const attrs = match[1] || "";
-    const type = getXmlAttribute(attrs, "type");
-    if (!type) continue;
-
-    const mapping = resolveMetricMapping(type);
-    if (!mapping) continue;
-
-    const value = toNumber(getXmlAttribute(attrs, "value"));
-    if (value == null) continue;
-
-    const recorded_at = toIsoDate(
-      getXmlAttribute(attrs, "startDate") ||
-        getXmlAttribute(attrs, "creationDate") ||
-        getXmlAttribute(attrs, "date"),
-    );
-    const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
-
-    if (mapping.metric_type === "blood_pressure_systolic") {
-      const key = recorded_at.slice(0, 16);
-      const entry = bpMap.get(key) || { date: recorded_at, source };
-      entry.systolic = value;
-      bpMap.set(key, entry);
-      continue;
-    }
-
-    if (mapping.metric_type === "blood_pressure_diastolic") {
-      const key = recorded_at.slice(0, 16);
-      const entry = bpMap.get(key) || { date: recorded_at, source };
-      entry.diastolic = value;
-      bpMap.set(key, entry);
-      continue;
-    }
-
-    const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
-    vitals.push({
-      metric_type: mapping.metric_type,
-      value: finalValue,
-      unit: mapping.unit,
-      recorded_at,
-      source,
-    });
-  }
-
-  bpMap.forEach((entry) => {
-    if (entry.systolic != null) {
-      vitals.push({
-        metric_type: "blood_pressure",
-        value: entry.systolic,
-        value_secondary: entry.diastolic ?? null,
-        unit: "mmHg",
-        recorded_at: entry.date,
-        source: entry.source,
-      });
-    }
-  });
-
-  return vitals;
-}
-
-/** Parse ECG CSV files – extract heart rate average */
+/** Parse ECG CSV files */
 function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const lines = text.split("\n").filter((l) => l.trim());
 
-  // Apple Health ECG CSVs typically have a header section with metadata
-  // then columns of voltage samples. The average HR is in the header.
   let avgHr: number | null = null;
   let dateStr = "";
 
   for (const line of lines.slice(0, 20)) {
-    // Look for average heart rate in header
     const hrMatch = line.match(/(?:Average Heart Rate|Frequência Cardíaca Média|averageHeartRate)[,:]?\s*(\d+)/i);
-    if (hrMatch) {
-      avgHr = parseFloat(hrMatch[1]);
-    }
-    // Look for date
+    if (hrMatch) avgHr = parseFloat(hrMatch[1]);
     const dateMatch = line.match(/(\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2})/);
-    if (dateMatch && !dateStr) {
-      dateStr = dateMatch[1];
-    }
+    if (dateMatch && !dateStr) dateStr = dateMatch[1];
   }
 
-  // Fallback: ECG CSV com coluna explícita de frequência cardíaca
   if (!avgHr && lines.length >= 2) {
     const delimiter = lines[0].includes(";") ? ";" : ",";
     const headers = lines[0].split(delimiter).map((h) => h.trim().toLowerCase());
     const hrIndex = headers.findIndex((h) =>
       /(heart.?rate|average.?heart.?rate|frequ[eê]ncia.?card[ií]aca)/i.test(h),
     );
-
     if (hrIndex >= 0) {
       for (let i = 1; i < Math.min(lines.length, 200); i++) {
         const cols = lines[i].split(delimiter);
@@ -419,7 +365,6 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
     }
   }
 
-  // Try extracting date from filename: ecg_2024-01-15_1.csv
   if (!dateStr) {
     const fnMatch = fileName.match(/ecg_(\d{4}-\d{2}-\d{2})/);
     if (fnMatch) dateStr = fnMatch[1] + "T00:00";
@@ -438,17 +383,136 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
   return vitals;
 }
 
+// =================== AUTOSLEEP CSV PARSER ===================
+
+function isAutoSleepCsv(headerLine: string): boolean {
+  const lower = headerLine.toLowerCase();
+  return (
+    lower.includes("asleep") &&
+    lower.includes("efficiency") &&
+    (lower.includes("quality") || lower.includes("sleepbpm") || lower.includes("deep"))
+  );
+}
+
+function parseAutoSleepCsv(text: string): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const lines = text.split("\n").filter((l) => l.trim());
+  if (lines.length < 2) return vitals;
+
+  // Detect delimiter
+  const delimiter = lines[0].includes(";") ? ";" : ",";
+  const headers = lines[0].split(delimiter).map((h) => h.trim());
+
+  // Build column index map (case-insensitive)
+  const colIndex = (name: string): number =>
+    headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
+
+  // Column definitions: csvColumn -> { metric_type, unit }
+  const mappings: Array<{ col: string; metric_type: string; unit: string }> = [
+    { col: "Asleep", metric_type: "sleep_hours", unit: "h" },
+    { col: "Quality", metric_type: "sleep_quality", unit: "h" },
+    { col: "Deep", metric_type: "sleep_deep", unit: "h" },
+    { col: "Efficiency", metric_type: "sleep_efficiency", unit: "%" },
+    { col: "SleepBPM", metric_type: "sleep_bpm", unit: "bpm" },
+    { col: "WakingBPM", metric_type: "waking_bpm", unit: "bpm" },
+    { col: "HRV", metric_type: "hrv", unit: "ms" },
+    { col: "SpO2Avg", metric_type: "sleep_spo2", unit: "%" },
+    { col: "RespAvg", metric_type: "resp_rate", unit: "brpm" },
+    { col: "Awake", metric_type: "sleep_awake", unit: "h" },
+  ];
+
+  // Also capture Avg7 columns
+  const avg7Mappings: Array<{ col: string; metric_type: string; unit: string }> = [
+    { col: "AsleepAvg7", metric_type: "sleep_hours", unit: "h" },
+    { col: "QualityAvg7", metric_type: "sleep_quality", unit: "h" },
+    { col: "DeepAvg7", metric_type: "sleep_deep", unit: "h" },
+    { col: "EfficiencyAvg7", metric_type: "sleep_efficiency", unit: "%" },
+    { col: "SleepBPMAvg7", metric_type: "sleep_bpm", unit: "bpm" },
+    { col: "WakingBPMAvg7", metric_type: "waking_bpm", unit: "bpm" },
+    { col: "HRVAvg7", metric_type: "hrv", unit: "ms" },
+  ];
+
+  const dateColIdx = colIndex("FromDate") >= 0 ? colIndex("FromDate") : colIndex("ISO8601");
+  if (dateColIdx < 0) return vitals;
+
+  // Parse time values like "7:32" (hours:minutes) to decimal hours
+  function parseTimeToHours(val: string): number | null {
+    const trimmed = val.trim();
+    // "7:32" format
+    const timeMatch = trimmed.match(/^(\d+):(\d{2})$/);
+    if (timeMatch) {
+      return parseInt(timeMatch[1]) + parseInt(timeMatch[2]) / 60;
+    }
+    // Plain number
+    const num = toNumber(trimmed);
+    return num;
+  }
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(delimiter).map((c) => c.trim());
+    const dateRaw = cols[dateColIdx];
+    if (!dateRaw) continue;
+
+    const recorded_at = toIsoDate(dateRaw);
+
+    // Process main metrics
+    for (const m of mappings) {
+      const idx = colIndex(m.col);
+      if (idx < 0 || !cols[idx]) continue;
+
+      const isTimeBased = ["h"].includes(m.unit);
+      const value = isTimeBased ? parseTimeToHours(cols[idx]) : toNumber(cols[idx]);
+      if (value == null || value === 0) continue;
+
+      // Efficiency comes as 0-100 already from AutoSleep
+      vitals.push({
+        metric_type: m.metric_type,
+        value: Math.round(value * 100) / 100,
+        unit: m.unit,
+        recorded_at,
+        source: "AutoSleep",
+      });
+    }
+
+    // Process Avg7 metrics
+    for (const m of avg7Mappings) {
+      const idx = colIndex(m.col);
+      if (idx < 0 || !cols[idx]) continue;
+
+      const isTimeBased = ["h"].includes(m.unit);
+      const value = isTimeBased ? parseTimeToHours(cols[idx]) : toNumber(cols[idx]);
+      if (value == null || value === 0) continue;
+
+      vitals.push({
+        metric_type: m.metric_type,
+        value: Math.round(value * 100) / 100,
+        unit: m.unit,
+        recorded_at,
+        source: "AutoSleep Avg7",
+      });
+    }
+  }
+
+  return vitals;
+}
+
+// =================== FILE CONTENT ROUTER ===================
+
 function parseFileContent(text: string, fileName: string): ParsedVital[] {
   const lower = fileName.toLowerCase();
 
-  // CSV files (ECG)
+  // CSV files
   if (lower.endsWith(".csv")) {
+    // Check if AutoSleep CSV first
+    const firstLine = text.split("\n")[0] || "";
+    if (isAutoSleepCsv(firstLine)) {
+      return parseAutoSleepCsv(text);
+    }
     return parseEcgCsv(text, fileName);
   }
 
   // XML files
   if (lower.endsWith(".xml")) {
-    // Check if it's CDA
     if (text.includes("ClinicalDocument") || lower.includes("cda")) {
       try {
         const parser = new DOMParser();
@@ -456,17 +520,19 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
         if (!doc.querySelector("parsererror")) {
           return parseCdaXml(doc);
         }
-      } catch {}
+      } catch { /* fall through */ }
     }
 
-    // Check if it's Apple Health (use regex parser for large files)
     const sample = text.slice(0, 20000).toLowerCase();
-    if (sample.includes("<healthdata") || sample.includes("hkquantitytypeidentifier") || sample.includes("hkcategorytypeidentifier") || sample.includes("<record") || lower.includes("exportar.xml") || lower.includes("export.xml")) {
-      try {
-        return parseAppleHealthText(text);
-      } catch {
-        return parseAppleHealthTextFallback(text);
-      }
+    if (
+      sample.includes("<healthdata") ||
+      sample.includes("hkquantitytypeidentifier") ||
+      sample.includes("hkcategorytypeidentifier") ||
+      sample.includes("<record") ||
+      lower.includes("exportar.xml") ||
+      lower.includes("export.xml")
+    ) {
+      return parseAppleHealthChunked(text);
     }
 
     // Generic XML via DOM
@@ -501,7 +567,7 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
           }
         }
       }
-    } catch {}
+    } catch { /* fall through */ }
   }
 
   throw new Error("Formato de arquivo não reconhecido");
@@ -532,34 +598,63 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
 
     for (const entry of entries) {
       const lower = entry.name.toLowerCase();
-      // Skip non-data files and directories
       if (lower.includes("__macosx") || lower.includes(".ds_store") || lower.includes("metadata") || lower.endsWith(".gpx") || lower.endsWith(".json")) continue;
-      // Only process xml and csv
       if (!lower.endsWith(".xml") && !lower.endsWith(".csv")) continue;
-      // Skip workout route files (large GPX-like XML files with no vitals)
       if (lower.includes("workout-routes") || lower.includes("route_")) continue;
 
-      names.push(entry.name.split("/").pop() || entry.name);
+      const shortName = entry.name.split("/").pop() || entry.name;
+      names.push(shortName);
 
       try {
-        const bytes = await entry.getBytes();
-        const text = decodeFileText(bytes);
-        let records: ParsedVital[] = [];
+        let text: string;
+        try {
+          const bytes = await entry.getBytes();
+          console.log(`[VitalsImporter] Processing: ${shortName} (${(bytes.length / 1024 / 1024).toFixed(1)} MB)`);
 
+          // For very large files (>100MB), try reading as string directly first
+          if (bytes.length > 100 * 1024 * 1024) {
+            console.log(`[VitalsImporter] Large file detected, using chunked decode...`);
+            // Decode in 10MB chunks to avoid OOM
+            const decoder = new TextDecoder("utf-8");
+            const parts: string[] = [];
+            const DECODE_CHUNK = 10 * 1024 * 1024;
+            for (let i = 0; i < bytes.length; i += DECODE_CHUNK) {
+              const slice = bytes.slice(i, Math.min(i + DECODE_CHUNK, bytes.length));
+              parts.push(decoder.decode(slice, { stream: i + DECODE_CHUNK < bytes.length }));
+            }
+            text = parts.join("");
+          } else {
+            text = decodeFileText(bytes);
+          }
+        } catch (decodeErr) {
+          console.warn(`[VitalsImporter] Decode failed for ${shortName}, trying string fallback...`, decodeErr);
+          // This path is for JSZip entries where we can try .async("string")
+          throw decodeErr;
+        }
+
+        if (!text || text.length < 10) {
+          console.warn(`[VitalsImporter] Empty or tiny content for ${shortName}`);
+          parseErrors.push(shortName);
+          continue;
+        }
+
+        console.log(`[VitalsImporter] Text length: ${(text.length / 1024 / 1024).toFixed(1)} MB for ${shortName}`);
+
+        let records: ParsedVital[] = [];
         try {
           records = parseFileContent(text, entry.name);
         } catch {
-          // Fallback extra para exportações Apple Health com variações de estrutura/encoding
-          if (lower.includes("exportar.xml") || lower.includes("export.xml") || text.toLowerCase().includes("<healthdata")) {
-            records = parseAppleHealthTextFallback(text);
-          } else {
-            throw new Error("parse_failed");
+          if (lower.includes("exportar") || lower.includes("export") || text.slice(0, 5000).toLowerCase().includes("<healthdata")) {
+            console.log(`[VitalsImporter] Primary parse failed, trying chunked fallback for ${shortName}`);
+            records = parseAppleHealthChunked(text);
           }
         }
 
+        console.log(`[VitalsImporter] Found ${records.length} records in ${shortName}`);
         allRecords = allRecords.concat(records);
-      } catch {
-        parseErrors.push(entry.name.split("/").pop() || entry.name);
+      } catch (err) {
+        console.warn(`[VitalsImporter] Error processing ${shortName}:`, err);
+        parseErrors.push(shortName);
       }
     }
 
@@ -579,27 +674,43 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
+        console.log(`[VitalsImporter] File: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
 
         if (file.name.toLowerCase().endsWith(".zip")) {
-          // Extract ZIP and process all files inside
           const zip = await JSZip.loadAsync(file);
           const entries: { name: string; getBytes: () => Promise<Uint8Array> }[] = [];
+          const zipEntryMap = new Map<string, JSZip.JSZipObject>();
 
           zip.forEach((relativePath, zipEntry) => {
             if (!zipEntry.dir) {
+              zipEntryMap.set(relativePath, zipEntry);
               entries.push({
                 name: relativePath,
-                getBytes: () => zipEntry.async("uint8array"),
+                getBytes: async () => {
+                  try {
+                    return await zipEntry.async("uint8array");
+                  } catch (e) {
+                    console.warn(`[VitalsImporter] uint8array failed for ${relativePath}, trying string...`);
+                    const str = await zipEntry.async("string");
+                    return new TextEncoder().encode(str);
+                  }
+                },
               });
             }
           });
+
+          console.log(`[VitalsImporter] ZIP contains ${entries.length} entries`);
+          const xmlEntries = entries.filter(e => {
+            const l = e.name.toLowerCase();
+            return (l.endsWith(".xml") || l.endsWith(".csv")) && !l.includes("__macosx");
+          });
+          console.log(`[VitalsImporter] Processable files: ${xmlEntries.length}`);
 
           const { names, records, parseErrors: fileErrors } = await processFileEntries(entries);
           allNames.push(`${file.name} (${names.length} arquivos)`);
           allRecords = allRecords.concat(records);
           parseErrors = parseErrors.concat(fileErrors);
         } else {
-          // Process individual file
           const { names, records, parseErrors: fileErrors } = await processFileEntries([{
             name: file.name,
             getBytes: async () => new Uint8Array(await file.arrayBuffer()),
@@ -613,9 +724,11 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       setParsing(false);
       setFileNames(allNames);
 
+      console.log(`[VitalsImporter] Total records found: ${allRecords.length}, errors: ${parseErrors.length}`);
+
       if (allRecords.length === 0) {
         const failedHint = parseErrors.length > 0 ? ` (${parseErrors.slice(0, 3).join(", ")}${parseErrors.length > 3 ? ", ..." : ""})` : "";
-        toast({ title: "Nenhum registro encontrado", description: `Os arquivos não contêm dados de saúde reconhecidos${failedHint}.`, variant: "destructive" });
+        toast({ title: "Nenhum registro encontrado", description: `Os arquivos não contêm dados de saúde reconhecidos${failedHint}. Verifique o console para detalhes.`, variant: "destructive" });
         return;
       }
 
@@ -623,19 +736,54 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       setDialogOpen(true);
     } catch (err: any) {
       setParsing(false);
+      console.error("[VitalsImporter] Fatal error:", err);
       toast({ title: "Erro ao processar arquivo", description: err.message, variant: "destructive" });
     }
 
     if (fileRef.current) fileRef.current.value = "";
   };
 
+  // =================== DEDUPLICATION + IMPORT ===================
   const handleImport = async () => {
     if (!user || !selectedPatientId || parsed.length === 0) return;
 
     setImporting(true);
     setImportProgress(0);
 
-    const rows = parsed.map((v) => ({
+    // Deduplicate: fetch existing recorded_at + metric_type combos
+    let existingKeys = new Set<string>();
+    try {
+      const { data: existing } = await supabase
+        .from("wearable_vitals")
+        .select("metric_type, recorded_at")
+        .eq("user_id", user.id)
+        .eq("patient_id", selectedPatientId);
+
+      if (existing) {
+        existingKeys = new Set(
+          existing.map((r: any) => `${r.metric_type}|${r.recorded_at}`)
+        );
+      }
+    } catch {
+      console.warn("[VitalsImporter] Could not fetch existing records for dedup");
+    }
+
+    const dedupedParsed = parsed.filter((v) => {
+      const key = `${v.metric_type}|${v.recorded_at}`;
+      return !existingKeys.has(key);
+    });
+
+    if (dedupedParsed.length === 0) {
+      setImporting(false);
+      toast({ title: "Todos os registros já existem", description: "Nenhum novo registro para importar.", variant: "default" });
+      setDialogOpen(false);
+      setParsed([]);
+      return;
+    }
+
+    const skipped = parsed.length - dedupedParsed.length;
+
+    const rows = dedupedParsed.map((v) => ({
       user_id: user.id,
       patient_id: selectedPatientId,
       metric_type: v.metric_type,
@@ -666,7 +814,8 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     if (errorCount > 0) {
       toast({ title: "Importação parcial", description: `Alguns lotes falharam (${errorCount} erros)`, variant: "destructive" });
     } else {
-      toast({ title: "Importação concluída!", description: `${rows.length} registros importados com sucesso.` });
+      const skipMsg = skipped > 0 ? ` (${skipped} duplicados ignorados)` : "";
+      toast({ title: "Importação concluída!", description: `${rows.length} registros importados com sucesso${skipMsg}.` });
     }
 
     onImportComplete();
@@ -698,7 +847,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
         </Button>
       </div>
 
-      {/* Help dialog – how to export from apps */}
+      {/* Help dialog */}
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
@@ -732,21 +881,53 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                         <Archive className="h-3 w-3" /> Importação direta do ZIP
                       </p>
                       <p className="text-xs">
-                        Você pode importar o arquivo <strong>.zip</strong> diretamente — sem precisar descompactar! O sistema lê automaticamente todos os arquivos dentro do ZIP.
+                        Você pode importar o arquivo <strong>.zip</strong> diretamente — sem precisar descompactar!
                       </p>
                     </div>
                     <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
                       <p className="text-xs font-medium text-foreground">Arquivos na pasta exportada:</p>
                       <ul className="text-xs space-y-1">
-                        <li>📄 <strong>exportar.xml</strong> — Arquivo principal com todos os sinais vitais (selecione este)</li>
-                        <li>📄 <strong>export_cda.xml</strong> — Dados clínicos em formato CDA (também suportado)</li>
-                        <li>📁 <strong>electrocardiograms/</strong> — CSVs de ECG do Apple Watch (suportado)</li>
-                        <li>📁 <strong>workout-routes/</strong> — Rotas GPS de exercícios (.gpx, ignorado)</li>
+                        <li>📄 <strong>exportar.xml</strong> — Arquivo principal com todos os sinais vitais</li>
+                        <li>📄 <strong>export_cda.xml</strong> — Dados clínicos em formato CDA</li>
+                        <li>📁 <strong>electrocardiograms/</strong> — CSVs de ECG do Apple Watch</li>
+                        <li>📁 <strong>workout-routes/</strong> — Rotas GPS (ignorado)</li>
                       </ul>
                     </div>
-                    <p className="text-xs">
-                      <strong className="text-foreground">Dica:</strong> Você pode selecionar múltiplos arquivos ao mesmo tempo (ex: exportar.xml + vários ECGs).
-                    </p>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="autosleep">
+                <AccordionTrigger className="text-sm font-medium">
+                  <span className="flex items-center gap-2">
+                    <Moon className="h-4 w-4" /> AutoSleep (Monitoramento de Sono)
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-3 text-sm text-muted-foreground">
+                    <ol className="list-decimal pl-4 space-y-2">
+                      <li>Abra o app <strong className="text-foreground">AutoSleep</strong> no iPhone</li>
+                      <li>Toque no ícone de <strong className="text-foreground">Configurações</strong> (engrenagem)</li>
+                      <li>Selecione <strong className="text-foreground">"Export Data"</strong> ou <strong className="text-foreground">"Exportar Dados"</strong></li>
+                      <li>Escolha <strong className="text-foreground">"History"</strong> para exportar todo o histórico</li>
+                      <li>Selecione o período desejado e exporte como <strong className="text-foreground">CSV</strong></li>
+                      <li>Importe o arquivo <strong className="text-foreground">.csv</strong> aqui no sistema</li>
+                    </ol>
+                    <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
+                      <p className="text-xs font-medium text-foreground">Métricas importadas:</p>
+                      <ul className="text-xs space-y-1">
+                        <li>😴 Horas de Sono, Qualidade, Sono Profundo, Eficiência</li>
+                        <li>❤️ FC durante o sono, FC ao despertar, HRV</li>
+                        <li>🫁 SpO2 médio, Frequência Respiratória</li>
+                        <li>📊 Médias de 7 dias (quando disponíveis)</li>
+                      </ul>
+                    </div>
+                    <div className="p-3 rounded-lg bg-accent/50 border border-accent space-y-1">
+                      <p className="text-xs font-medium text-foreground">💡 Duplicados são ignorados</p>
+                      <p className="text-xs">
+                        Se você importar o mesmo CSV novamente, os registros já existentes serão ignorados automaticamente.
+                      </p>
+                    </div>
                   </div>
                 </AccordionContent>
               </AccordionItem>
@@ -798,7 +979,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       </div>
                       <div className="p-2 rounded bg-muted/50">
                         <p className="font-medium text-foreground text-xs">.csv</p>
-                        <p className="text-xs">Eletrocardiogramas (ECG)</p>
+                        <p className="text-xs">AutoSleep, ECG, dados tabulares</p>
                       </div>
                       <div className="p-2 rounded bg-muted/50">
                         <p className="font-medium text-foreground text-xs">.zip</p>
@@ -806,7 +987,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       </div>
                     </div>
                     <p className="text-xs">
-                      Dados lidos: Freq. Cardíaca, Passos, Peso, Pressão Arterial, SpO2, Temperatura, Glicemia e Sono.
+                      Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV e Respiração.
                     </p>
                   </div>
                 </AccordionContent>
