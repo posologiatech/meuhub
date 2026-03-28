@@ -2531,6 +2531,56 @@ export type Database = {
           },
         ]
       }
+      wearable_vitals: {
+        Row: {
+          created_at: string
+          id: string
+          metric_type: string
+          notes: string | null
+          patient_id: string
+          recorded_at: string
+          source: string
+          unit: string
+          user_id: string
+          value: number
+          value_secondary: number | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          metric_type: string
+          notes?: string | null
+          patient_id: string
+          recorded_at?: string
+          source?: string
+          unit?: string
+          user_id: string
+          value: number
+          value_secondary?: number | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          metric_type?: string
+          notes?: string | null
+          patient_id?: string
+          recorded_at?: string
+          source?: string
+          unit?: string
+          user_id?: string
+          value?: number
+          value_secondary?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wearable_vitals_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       webhook_logs: {
         Row: {
           created_at: string

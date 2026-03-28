@@ -49,6 +49,7 @@ const healthNav = [
   { to: "/health/exams", icon: TestTubes, label: "Exames" },
   { to: "/health/imaging", icon: ScanLine, label: "Imagem" },
   { to: "/health/prescriptions", icon: Pill, label: "Prescrições" },
+  { to: "/health/vitals", icon: Activity, label: "Sinais Vitais" },
   { to: "/health/triage", icon: HeartHandshake, label: "Triagem" },
 ];
 
