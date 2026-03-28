@@ -9,23 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp } from "lucide-react";
-import XmlVitalsImporter from "./XmlVitalsImporter";
-import { format, subDays } from "date-fns";
-import { ptBR } from "date-fns/locale";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-
-interface Vital {
-  id: string;
-  metric_type: string;
-  value: number;
-  value_secondary: number | null;
-  unit: string;
-  recorded_at: string;
-  source: string;
-  notes: string;
-}
-
 import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind } from "lucide-react";
 import XmlVitalsImporter from "./XmlVitalsImporter";
 import { format, subDays } from "date-fns";
