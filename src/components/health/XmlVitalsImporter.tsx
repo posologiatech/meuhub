@@ -452,9 +452,9 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
 function isAutoSleepCsv(headerLine: string): boolean {
   const lower = headerLine.toLowerCase();
   return (
-    lower.includes("asleep") &&
-    lower.includes("efficiency") &&
-    (lower.includes("quality") || lower.includes("sleepbpm") || lower.includes("deep"))
+    (lower.includes("asleep") || lower.includes("temposono")) &&
+    (lower.includes("efficiency") || lower.includes("efici")) &&
+    (lower.includes("quality") || lower.includes("qualid") || lower.includes("sleepbpm") || lower.includes("bpmsono") || lower.includes("deep") || lower.includes("sonoprofundo"))
   );
 }
 
@@ -467,36 +467,46 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
   const delimiter = lines[0].includes(";") ? ";" : ",";
   const headers = lines[0].split(delimiter).map((h) => h.trim());
 
-  // Build column index map (case-insensitive)
-  const colIndex = (name: string): number =>
-    headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
+  // Build column index map supporting multiple aliases (EN + PT)
+  const colIndexMulti = (...aliases: string[]): number => {
+    for (const alias of aliases) {
+      const idx = headers.findIndex((h) => h.toLowerCase() === alias.toLowerCase());
+      if (idx >= 0) return idx;
+    }
+    // Fuzzy: check if header contains the alias
+    for (const alias of aliases) {
+      const idx = headers.findIndex((h) => h.toLowerCase().includes(alias.toLowerCase()));
+      if (idx >= 0) return idx;
+    }
+    return -1;
+  };
 
   // Column definitions: csvColumn -> { metric_type, unit }
-  const mappings: Array<{ col: string; metric_type: string; unit: string }> = [
-    { col: "Asleep", metric_type: "sleep_hours", unit: "h" },
-    { col: "Quality", metric_type: "sleep_quality", unit: "h" },
-    { col: "Deep", metric_type: "sleep_deep", unit: "h" },
-    { col: "Efficiency", metric_type: "sleep_efficiency", unit: "%" },
-    { col: "SleepBPM", metric_type: "sleep_bpm", unit: "bpm" },
-    { col: "WakingBPM", metric_type: "waking_bpm", unit: "bpm" },
-    { col: "HRV", metric_type: "hrv", unit: "ms" },
-    { col: "SpO2Avg", metric_type: "sleep_spo2", unit: "%" },
-    { col: "RespAvg", metric_type: "resp_rate", unit: "brpm" },
-    { col: "Awake", metric_type: "sleep_awake", unit: "h" },
+  const mappings: Array<{ aliases: string[]; metric_type: string; unit: string }> = [
+    { aliases: ["Asleep", "TempoSono"], metric_type: "sleep_hours", unit: "h" },
+    { aliases: ["Quality", "Qualid"], metric_type: "sleep_quality", unit: "h" },
+    { aliases: ["Deep", "SonoProfundo"], metric_type: "sleep_deep", unit: "h" },
+    { aliases: ["Efficiency", "Eficiência", "Eficiencia"], metric_type: "sleep_efficiency", unit: "%" },
+    { aliases: ["SleepBPM", "BPMsono"], metric_type: "sleep_bpm", unit: "bpm" },
+    { aliases: ["WakingBPM", "BPMdia"], metric_type: "waking_bpm", unit: "bpm" },
+    { aliases: ["HRV"], metric_type: "hrv", unit: "ms" },
+    { aliases: ["SpO2Avg", "SpO2Méd", "SpO2Med"], metric_type: "sleep_spo2", unit: "%" },
+    { aliases: ["RespAvg", "RespMéd", "RespMed"], metric_type: "resp_rate", unit: "brpm" },
+    { aliases: ["Awake", "TempoDeEsperto", "TempoDeSperto", "TempoAcordado"], metric_type: "sleep_awake", unit: "h" },
   ];
 
   // Also capture Avg7 columns
-  const avg7Mappings: Array<{ col: string; metric_type: string; unit: string }> = [
-    { col: "AsleepAvg7", metric_type: "sleep_hours", unit: "h" },
-    { col: "QualityAvg7", metric_type: "sleep_quality", unit: "h" },
-    { col: "DeepAvg7", metric_type: "sleep_deep", unit: "h" },
-    { col: "EfficiencyAvg7", metric_type: "sleep_efficiency", unit: "%" },
-    { col: "SleepBPMAvg7", metric_type: "sleep_bpm", unit: "bpm" },
-    { col: "WakingBPMAvg7", metric_type: "waking_bpm", unit: "bpm" },
-    { col: "HRVAvg7", metric_type: "hrv", unit: "ms" },
+  const avg7Mappings: Array<{ aliases: string[]; metric_type: string; unit: string }> = [
+    { aliases: ["AsleepAvg7", "MédTempoSono7", "MedTempoSono7"], metric_type: "sleep_hours", unit: "h" },
+    { aliases: ["QualityAvg7", "MédQualid7", "MedQualid7"], metric_type: "sleep_quality", unit: "h" },
+    { aliases: ["DeepAvg7", "MédSonoProfundo7", "MedSonoProfundo7"], metric_type: "sleep_deep", unit: "h" },
+    { aliases: ["EfficiencyAvg7", "MédEficiência7", "MedEficiencia7"], metric_type: "sleep_efficiency", unit: "%" },
+    { aliases: ["SleepBPMAvg7", "MédBPMsono7", "MedBPMsono7"], metric_type: "sleep_bpm", unit: "bpm" },
+    { aliases: ["WakingBPMAvg7", "MédBPMdia7", "MedBPMdia7"], metric_type: "waking_bpm", unit: "bpm" },
+    { aliases: ["HRVAvg7", "MédHRV7", "MedHRV7"], metric_type: "hrv", unit: "ms" },
   ];
 
-  const dateColIdx = colIndex("FromDate") >= 0 ? colIndex("FromDate") : colIndex("ISO8601");
+  const dateColIdx = colIndexMulti("ISO8601", "FromDate", "DataInício", "DataInicio");
   if (dateColIdx < 0) return vitals;
 
   // Parse time values like "7:32" (hours:minutes) to decimal hours
@@ -521,7 +531,7 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
 
     // Process main metrics
     for (const m of mappings) {
-      const idx = colIndex(m.col);
+      const idx = colIndexMulti(...m.aliases);
       if (idx < 0 || !cols[idx]) continue;
 
       const isTimeBased = ["h"].includes(m.unit);
@@ -540,7 +550,7 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
 
     // Process Avg7 metrics
     for (const m of avg7Mappings) {
-      const idx = colIndex(m.col);
+      const idx = colIndexMulti(...m.aliases);
       if (idx < 0 || !cols[idx]) continue;
 
       const isTimeBased = ["h"].includes(m.unit);
