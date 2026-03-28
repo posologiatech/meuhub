@@ -20,7 +20,6 @@ import {
 import ExamFilters, { FilterConfig } from "./ExamFilters";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
-import { useUserRole } from "@/hooks/useUserRole";
 
 interface Prescription {
   id: string;
@@ -47,7 +46,6 @@ interface Patient { id: string; full_name: string; }
 export default function Prescriptions() {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
-  const { permissions } = useUserRole();
   const [prescriptions, setPrescriptions] = useState<Prescription[]>([]);
   const [items, setItems] = useState<PrescriptionItem[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
@@ -185,11 +183,9 @@ export default function Prescriptions() {
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Prescrições</h1>
           <p className="text-muted-foreground text-sm">Upload, extração e análise farmacêutica</p>
         </div>
-        {permissions.canUploadExams && (
-          <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId }); setDialogOpen(true); }} disabled={!selectedPatientId}>
-            <Plus className="h-4 w-4 mr-2" /> Nova Prescrição
-          </Button>
-        )}
+        <Button onClick={() => { setNewPrescription({ prescription_date: new Date().toISOString().slice(0, 10), professional_id: "", patient_id: selectedPatientId }); setDialogOpen(true); }} disabled={!selectedPatientId}>
+          <Plus className="h-4 w-4 mr-2" /> Nova Prescrição
+        </Button>
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -236,11 +232,9 @@ export default function Prescriptions() {
                         {p.health_professionals && <span className="text-sm text-muted-foreground">— Dr(a). {p.health_professionals.full_name}</span>}
                         {analysis && <Badge variant="outline" className="text-[9px] bg-primary/10 text-primary border-primary/20">Análise IA</Badge>}
                       </div>
-                      {!permissions.readOnly && (
-                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
-                          <Trash2 className="h-4 w-4 text-destructive" />
-                        </Button>
-                      )}
+                      <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDelete(p.id); }}>
+                        <Trash2 className="h-4 w-4 text-destructive" />
+                      </Button>
                     </div>
 
                     {isExpanded && (

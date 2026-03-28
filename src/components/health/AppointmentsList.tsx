@@ -13,7 +13,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "@/hooks/use-toast";
 import { Plus, Pencil, Trash2, Loader2, CalendarDays, MapPin, Stethoscope, X, Filter, Calendar, HeartHandshake } from "lucide-react";
 import TriageChatDialog from "./TriageChatDialog";
-import { useUserRole } from "@/hooks/useUserRole";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 
@@ -43,7 +42,6 @@ const emptyAppointment = {
 export default function AppointmentsList() {
   const { user, session } = useAuth();
   const { selectedPatientId } = usePatient();
-  const { permissions } = useUserRole();
   const [list, setList] = useState<Appointment[]>([]);
   const [professionals, setProfessionals] = useState<Professional[]>([]);
   const [loading, setLoading] = useState(true);
@@ -248,11 +246,9 @@ export default function AppointmentsList() {
         </div>
         <div className="flex items-center gap-2">
           <TriageChatDialog onComplete={fetchAll} />
-          {permissions.canScheduleAppointments && (
-            <Button onClick={openNew} disabled={!selectedPatientId}>
-              <Plus className="h-4 w-4 mr-2" /> Nova Consulta
-            </Button>
-          )}
+          <Button onClick={openNew} disabled={!selectedPatientId}>
+            <Plus className="h-4 w-4 mr-2" /> Nova Consulta
+          </Button>
         </div>
       </div>
 
@@ -382,12 +378,10 @@ export default function AppointmentsList() {
                     </div>
                   )}
                 </div>
-                {!permissions.readOnly && (
-                  <div className="flex gap-1 ml-3 shrink-0">
-                    <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                  </div>
-                )}
+                <div className="flex gap-1 ml-3 shrink-0">
+                  <Button variant="ghost" size="icon" onClick={() => openEdit(a)}><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" onClick={() => handleDelete(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                </div>
               </div>
             );
           }}

@@ -25,7 +25,7 @@ interface PatientContextType {
   loading: boolean;
   isOrgUser: boolean;
   userOrg: UserOrg | null;
-  userProfile: { display_name: string | null; avatar_url: string | null; user_type?: string | null } | null;
+  userProfile: { display_name: string | null; avatar_url: string | null } | null;
 }
 
 const PatientContext = createContext<PatientContextType>({
@@ -46,7 +46,7 @@ export function PatientProvider({ children }: { children: ReactNode }) {
   const [selectedPatientId, setSelectedPatientId] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [userOrg, setUserOrg] = useState<UserOrg | null>(null);
-  const [userProfile, setUserProfile] = useState<{ display_name: string | null; avatar_url: string | null; user_type?: string | null } | null>(null);
+  const [userProfile, setUserProfile] = useState<{ display_name: string | null; avatar_url: string | null } | null>(null);
 
   const isOrgUser = !!userOrg;
 
@@ -73,7 +73,7 @@ export function PatientProvider({ children }: { children: ReactNode }) {
       // Fetch profile
       const { data: profileData } = await supabase
         .from("profiles")
-        .select("display_name, avatar_url, user_type")
+        .select("display_name, avatar_url")
         .eq("user_id", user.id)
         .maybeSingle();
       setUserProfile(profileData || null);

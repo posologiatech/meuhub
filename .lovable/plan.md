@@ -1,88 +1,84 @@
 
 
-## Reestruturação de Acessos por Perfil
+## Chatbot de Triagem - Plano de Implementação
 
-### Hierarquia e Fluxo de Cadastro
+### Visão Geral
+
+Criar um assistente de IA para triagem inicial de sintomas que o paciente pode usar antes de uma consulta. O chatbot guia o paciente por perguntas estruturadas sobre sintomas, gera uma classificação de urgência (verde/amarelo/vermelho) e salva o resultado vinculado à consulta agendada.
+
+### Arquitetura
 
 ```text
-CLÍNICA (cadastra médicos)
-   └── MÉDICO (cadastra pacientes, atende)
-         └── PACIENTE (somente visualiza seus dados)
+┌─────────────────────┐     ┌──────────────────────┐     ┌──────────────┐
+│  TriageChatDialog    │────▶│  Edge Function        │────▶│  Lovable AI  │
+│  (componente React)  │◀────│  symptom-triage       │◀────│  Gateway     │
+└─────────────────────┘     └──────────────────────┘     └──────────────┘
+         │                           │
+         ▼                           ▼
+   Salva resultado            Usa dados do paciente
+   em triage_results          (idade, condições crônicas)
 ```
 
-### O que cada perfil vê (exclusivamente)
+### 1. Migração de Banco de Dados
 
-**Paciente** -- Somente leitura, sem cadastro de nada:
-- Dashboard de saúde (Health Score, Avatar, Alertas IA)
-- Consultas (visualizar + agendar)
-- Exames laboratoriais (visualizar + IA analisa)
-- Exames de imagem (visualizar + IA analisa)
-- Prescrições (visualizar + IA orienta)
-- Triagem IA
-- Chat IA
+Nova tabela `triage_results`:
 
-**Médico (Profissional)** -- Somente atendimento clínico:
-- Agenda
-- Fila de atendimento
-- Prontuário eletrônico
-- Prescrição eletrônica
-- Cadastro de pacientes
-- Documentos clínicos (atestados, laudos)
-- Calculadoras médicas
-- Exames (upload/visualização)
-- Triagem
+| Coluna | Tipo | Descrição |
+|--------|------|-----------|
+| id | uuid PK | |
+| user_id | uuid | Dono do registro |
+| patient_id | uuid | Paciente triado |
+| appointment_id | uuid (nullable) | Consulta vinculada |
+| symptoms | text | Sintomas relatados |
+| conversation | jsonb | Histórico do chat |
+| urgency_level | text | green / yellow / red |
+| ai_summary | text | Resumo da IA |
+| recommendations | text | Orientações |
+| created_at | timestamptz | |
 
-**Clínica (Admin)** -- Somente gestão, sem ferramentas clínicas:
-- Dashboard de gestão (métricas, ocupação)
-- Cadastro de médicos/equipe
-- Lista de espera
-- Analytics / Relatórios
-- Configurações da clínica
-- LGPD / Compliance
-- Planos e faturamento
+RLS: usuário lê/insere/deleta os próprios registros.
 
-### Mudanças Necessárias
+### 2. Edge Function `symptom-triage`
 
-#### 1. Refatorar `HealthLayout.tsx`
-- Remover itens compartilhados entre perfis (Plataforma, Integrações, etc.)
-- Cada perfil terá sidebar 100% distinta
-- **Paciente**: sem seletor de paciente (ele é o paciente), sem botões de edição
-- **Médico**: seletor de paciente para atendimento, ferramentas clínicas apenas
-- **Clínica**: sem seletor de paciente, apenas gestão
+- Recebe `{ messages, patient_id }` com JWT do usuário
+- Busca dados do paciente (idade, condições crônicas, alergias) via service_role
+- System prompt especializado em triagem com protocolo de Manchester simplificado
+- Instrui a IA a sempre classificar urgência ao final (verde/amarelo/vermelho)
+- Usa streaming SSE como o `health-chat` existente
+- Ao receber flag `{ finalize: true }`, a IA retorna JSON estruturado via tool calling com: `urgency_level`, `summary`, `recommendations`
 
-#### 2. Refatorar `useUserRole.ts`
-- Atualizar permissões do `clinic_admin` para remover capacidades clínicas diretas (canPrescribe=false, canEditRecords=false)
-- Adicionar novas permissões: `canManageClinic`, `canRegisterProfessionals`, `canRegisterPatients` (médico only)
+### 3. Componente `TriageChatDialog`
 
-#### 3. Criar dashboards específicos por perfil
-- **Paciente**: Dashboard atual (Health Score + resumo saúde)
-- **Médico**: Dashboard com agenda do dia, próximos pacientes, atendimentos pendentes
-- **Clínica**: Dashboard com métricas de gestão (total pacientes, consultas do dia, ocupação, faturamento)
+- Dialog/Sheet que abre a partir da tela de consultas ou do dashboard
+- Fluxo guiado: a IA inicia perguntando "Quais sintomas você está sentindo?"
+- Chat com streaming (mesmo padrão do `HealthChatBubble`)
+- Botão "Finalizar Triagem" que solicita o resumo estruturado da IA
+- Exibe card de resultado com badge colorido de urgência
+- Salva resultado na tabela `triage_results`
+- Opção de vincular a uma consulta existente ou criar nova
 
-#### 4. Refatorar rotas (`Health.tsx`)
-- Adicionar guard de permissão por rota (redirecionar para dashboard se acessar rota não autorizada)
-- Remover rotas desnecessárias por perfil
+### 4. Integração na Interface
 
-#### 5. Ajustar componentes existentes
-- `PatientForm.tsx`: visível apenas para médico (cadastro)
-- `ProfessionalsList.tsx`: visível apenas para clínica (cadastro de médicos)
-- `AppointmentsList.tsx`: paciente vê read-only; médico gerencia
-- `LabExams/ImagingExams`: paciente sem upload/edição; médico com tudo
-- `HealthDashboard.tsx`: renderizar conteúdo diferente por perfil
+- Botão "Triagem de Sintomas" na lista de consultas (`AppointmentsList`)
+- Card de triagem no `HealthDashboard` mostrando últimas triagens
+- Badge de urgência visível na consulta quando há triagem vinculada
+- Item no menu lateral do HealthLayout
 
-#### 6. Remover seções genéricas do sidebar
-- Remover "Plataforma" (Portal Profissional, Planos, Documentação) do sidebar padrão
-- Remover "Integrações" do sidebar (mover para admin da clínica se necessário)
-- Remover "Hospital" que aparece para todos (mover para clínica enterprise)
+### 5. Detalhes Técnicos
+
+- Modelo: `google/gemini-3-flash-preview` (já usado no health-chat)
+- Autenticação: JWT validado na edge function (mesmo padrão existente)
+- O prompt incluirá protocolo de triagem com perguntas sobre: localização da dor, intensidade (0-10), duração, sintomas associados, histórico relevante
+- A classificação final usa tool calling para garantir formato estruturado
 
 ### Arquivos Impactados
 
-- **Editar**: `src/hooks/useUserRole.ts` (permissões distintas)
-- **Editar**: `src/components/health/HealthLayout.tsx` (sidebars 100% separadas)
-- **Editar**: `src/components/health/HealthDashboard.tsx` (3 dashboards por perfil)
-- **Editar**: `src/pages/Health.tsx` (route guards)
-- **Editar**: `src/components/health/AppointmentsList.tsx` (read-only para paciente)
-- **Editar**: `src/components/health/LabExams.tsx` (read-only para paciente)
-- **Editar**: `src/components/health/ImagingExams.tsx` (read-only para paciente)
-- **Editar**: `src/components/health/Prescriptions.tsx` (read-only para paciente)
+- **Criar**: `supabase/functions/symptom-triage/index.ts`
+- **Criar**: `src/components/health/TriageChatDialog.tsx`
+- **Criar**: migração SQL para tabela `triage_results`
+- **Editar**: `src/components/health/AppointmentsList.tsx` (botão de triagem)
+- **Editar**: `src/components/health/HealthDashboard.tsx` (card de triagens recentes)
+- **Editar**: `src/components/health/HealthLayout.tsx` (nav item)
+- **Editar**: `src/integrations/supabase/types.ts` (auto-atualizado)
+- **Editar**: `supabase/config.toml` (nova function)
 
