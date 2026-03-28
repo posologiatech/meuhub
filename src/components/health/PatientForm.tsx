@@ -424,7 +424,7 @@ export default function PatientForm() {
           </Card>
 
           {/* Delete */}
-          {data.id && patients.length > 1 && (
+          {data.id && (
             <div className="flex justify-end">
               <Button variant="destructive" size="sm" onClick={handleDeletePatient}>
                 <Trash2 className="h-4 w-4 mr-2" />
