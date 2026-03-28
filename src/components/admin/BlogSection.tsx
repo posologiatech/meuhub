@@ -6,8 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Play, Clock, FileText, Loader2, RefreshCw } from "lucide-react";
+import { Plus, Pencil, Trash2, Play, Clock, FileText, Loader2, RefreshCw, BarChart3, Eye, Monitor, Smartphone, Tablet, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { format, subDays, startOfDay } from "date-fns";
 
 interface BlogTopic {
   id: string;
@@ -64,6 +66,7 @@ export function BlogSection() {
   const [editingTopic, setEditingTopic] = useState<BlogTopic | null>(null);
   const [generating, setGenerating] = useState<string | null>(null);
   const [tab, setTab] = useState<"topics" | "posts">("topics");
+  const [analyticsTab, setAnalyticsTab] = useState<"topics" | "posts" | "analytics">("topics");
 
   const [name, setName] = useState("");
   const [pubmedQuery, setPubmedQuery] = useState("");
@@ -153,13 +156,19 @@ export function BlogSection() {
     <div className="space-y-6">
       {/* Tabs */}
       <div className="flex gap-2">
-        <button onClick={() => setTab("topics")} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "topics" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+        <button onClick={() => { setTab("topics"); setAnalyticsTab("topics"); }} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "topics" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
           Tópicos
         </button>
-        <button onClick={() => setTab("posts")} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "posts" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+        <button onClick={() => { setTab("posts"); setAnalyticsTab("posts"); }} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === "posts" ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
           Posts ({posts.length})
         </button>
+        <button onClick={() => setTab("analytics" as any)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === ("analytics" as any) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground"}`}>
+          <BarChart3 className="h-3.5 w-3.5 inline mr-1.5" />
+          Analytics
+        </button>
       </div>
+
+      {tab === ("analytics" as any) && <BlogAnalytics posts={posts} />}
 
       {tab === "topics" && (
         <div className="space-y-4">
@@ -314,6 +323,213 @@ export function BlogSection() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function BlogAnalytics({ posts }: { posts: BlogPost[] }) {
+  const { data: views = [], isLoading } = useQuery({
+    queryKey: ["blog_views_analytics"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("blog_views")
+        .select("post_id, viewed_at, device_type, referrer, session_id")
+        .order("viewed_at", { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+      return data as { post_id: string; viewed_at: string; device_type: string | null; referrer: string | null; session_id: string | null }[];
+    },
+  });
+
+  if (isLoading) return <p className="text-sm text-muted-foreground">Carregando analytics...</p>;
+
+  const totalViews = views.length;
+  const uniqueSessions = new Set(views.map(v => v.session_id).filter(Boolean)).size;
+
+  // Views per post
+  const viewsByPost = new Map<string, number>();
+  views.forEach(v => viewsByPost.set(v.post_id, (viewsByPost.get(v.post_id) || 0) + 1));
+
+  const postRanking = [...viewsByPost.entries()]
+    .map(([postId, count]) => {
+      const post = posts.find(p => p.id === postId);
+      return { postId, count, title: post?.title || "Post removido", topic: (post as any)?.blog_topics?.name || "—" };
+    })
+    .sort((a, b) => b.count - a.count);
+
+  // Views by topic
+  const viewsByTopic = new Map<string, number>();
+  views.forEach(v => {
+    const post = posts.find(p => p.id === v.post_id);
+    const topic = (post as any)?.blog_topics?.name || "Sem tópico";
+    viewsByTopic.set(topic, (viewsByTopic.get(topic) || 0) + 1);
+  });
+  const topicRanking = [...viewsByTopic.entries()].sort((a, b) => b[1] - a[1]);
+
+  // Device breakdown
+  const devices = { desktop: 0, mobile: 0, tablet: 0 };
+  views.forEach(v => {
+    const d = v.device_type as keyof typeof devices;
+    if (d in devices) devices[d]++;
+  });
+
+  // Views per day (last 30 days)
+  const last30 = Array.from({ length: 30 }, (_, i) => {
+    const day = startOfDay(subDays(new Date(), 29 - i));
+    return { date: format(day, "dd/MM"), count: 0, dayTs: day.getTime() };
+  });
+  views.forEach(v => {
+    const dayTs = startOfDay(new Date(v.viewed_at)).getTime();
+    const entry = last30.find(d => d.dayTs === dayTs);
+    if (entry) entry.count++;
+  });
+
+  // Top referrers
+  const refMap = new Map<string, number>();
+  views.forEach(v => {
+    if (!v.referrer) return;
+    try {
+      const host = new URL(v.referrer).hostname;
+      refMap.set(host, (refMap.get(host) || 0) + 1);
+    } catch { refMap.set(v.referrer.slice(0, 50), (refMap.get(v.referrer.slice(0, 50)) || 0) + 1); }
+  });
+  const topReferrers = [...refMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+  const DeviceIcon = ({ type }: { type: string }) => {
+    if (type === "mobile") return <Smartphone className="h-4 w-4" />;
+    if (type === "tablet") return <Tablet className="h-4 w-4" />;
+    return <Monitor className="h-4 w-4" />;
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Summary cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card><CardContent className="p-4 text-center">
+          <Eye className="h-5 w-5 text-primary mx-auto mb-1" />
+          <p className="text-2xl font-bold text-foreground">{totalViews}</p>
+          <p className="text-[10px] text-muted-foreground">Total de Views</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4 text-center">
+          <TrendingUp className="h-5 w-5 text-primary mx-auto mb-1" />
+          <p className="text-2xl font-bold text-foreground">{uniqueSessions}</p>
+          <p className="text-[10px] text-muted-foreground">Sessões Únicas</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4 text-center">
+          <FileText className="h-5 w-5 text-primary mx-auto mb-1" />
+          <p className="text-2xl font-bold text-foreground">{postRanking.length}</p>
+          <p className="text-[10px] text-muted-foreground">Posts Visitados</p>
+        </CardContent></Card>
+        <Card><CardContent className="p-4 text-center">
+          <BarChart3 className="h-5 w-5 text-primary mx-auto mb-1" />
+          <p className="text-2xl font-bold text-foreground">{totalViews > 0 ? (totalViews / Math.max(postRanking.length, 1)).toFixed(1) : "0"}</p>
+          <p className="text-[10px] text-muted-foreground">Média/Post</p>
+        </CardContent></Card>
+      </div>
+
+      {/* Daily chart (text-based bar) */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm">Views nos últimos 30 dias</CardTitle>
+        </CardHeader>
+        <CardContent className="p-4">
+          {last30.every(d => d.count === 0) ? (
+            <p className="text-sm text-muted-foreground text-center py-4">Nenhuma view registrada nos últimos 30 dias.</p>
+          ) : (
+            <div className="space-y-1">
+              {last30.filter(d => d.count > 0).map(d => {
+                const maxCount = Math.max(...last30.map(x => x.count));
+                const pct = maxCount > 0 ? (d.count / maxCount) * 100 : 0;
+                return (
+                  <div key={d.date} className="flex items-center gap-2 text-xs">
+                    <span className="w-12 text-muted-foreground shrink-0">{d.date}</span>
+                    <div className="flex-1 h-4 bg-muted rounded-sm overflow-hidden">
+                      <div className="h-full bg-primary/70 rounded-sm transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="w-8 text-right font-mono text-muted-foreground">{d.count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Ranking by post */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Ranking por Post</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2">
+            {postRanking.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhuma view ainda.</p>
+            ) : postRanking.map((p, i) => (
+              <div key={p.postId} className="flex items-start gap-2 text-sm">
+                <span className="text-xs font-bold text-muted-foreground w-5 shrink-0 mt-0.5">{i + 1}.</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-foreground font-medium truncate">{p.title}</p>
+                  <p className="text-[10px] text-muted-foreground">{p.topic}</p>
+                </div>
+                <span className="text-xs font-mono text-primary font-bold shrink-0">{p.count}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Ranking by topic */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Views por Tópico</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2">
+            {topicRanking.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhuma view ainda.</p>
+            ) : topicRanking.map(([topic, count]) => (
+              <div key={topic} className="flex items-center justify-between text-sm">
+                <span className="text-foreground font-medium">{topic}</span>
+                <span className="text-xs font-mono text-primary font-bold">{count}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Device breakdown */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Dispositivos</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2">
+            {Object.entries(devices).map(([type, count]) => (
+              <div key={type} className="flex items-center gap-3 text-sm">
+                <DeviceIcon type={type} />
+                <span className="text-foreground capitalize flex-1">{type}</span>
+                <span className="text-xs font-mono text-muted-foreground">{count}</span>
+                <span className="text-xs text-muted-foreground w-10 text-right">
+                  {totalViews > 0 ? ((count / totalViews) * 100).toFixed(0) : 0}%
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Top referrers */}
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm">Origem do Tráfego</CardTitle>
+          </CardHeader>
+          <CardContent className="p-4 space-y-2">
+            {topReferrers.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Sem dados de referrer ainda.</p>
+            ) : topReferrers.map(([host, count]) => (
+              <div key={host} className="flex items-center justify-between text-sm">
+                <span className="text-foreground truncate">{host}</span>
+                <span className="text-xs font-mono text-primary font-bold">{count}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
