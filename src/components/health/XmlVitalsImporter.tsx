@@ -5,11 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle } from "lucide-react";
+import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import JSZip from "jszip";
 
 interface ParsedVital {
   metric_type: string;
@@ -341,29 +342,74 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const [parsing, setParsing] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
 
+  const processFileEntries = async (entries: { name: string; getText: () => Promise<string> }[]): Promise<{ names: string[]; records: ParsedVital[] }> => {
+    const names: string[] = [];
+    let allRecords: ParsedVital[] = [];
+
+    for (const entry of entries) {
+      const lower = entry.name.toLowerCase();
+      // Skip non-data files
+      if (lower.endsWith(".gpx") || lower.includes("__macosx") || lower.includes(".ds_store")) continue;
+      // Only process xml and csv
+      if (!lower.endsWith(".xml") && !lower.endsWith(".csv")) continue;
+
+      names.push(entry.name.split("/").pop() || entry.name);
+
+      try {
+        const text = await entry.getText();
+        const records = parseFileContent(text, entry.name);
+        allRecords = allRecords.concat(records);
+      } catch {
+        // Skip individual file errors
+      }
+    }
+
+    return { names, records: allRecords };
+  };
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setParsing(true);
-    const names: string[] = [];
-    let allRecords: ParsedVital[] = [];
 
     try {
+      let allNames: string[] = [];
+      let allRecords: ParsedVital[] = [];
+
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        names.push(file.name);
 
-        // Skip GPX files (workout routes – not vital signs)
-        if (file.name.toLowerCase().endsWith(".gpx")) continue;
+        if (file.name.toLowerCase().endsWith(".zip")) {
+          // Extract ZIP and process all files inside
+          const zip = await JSZip.loadAsync(file);
+          const entries: { name: string; getText: () => Promise<string> }[] = [];
 
-        const text = await file.text();
-        const records = parseFileContent(text, file.name);
-        allRecords = allRecords.concat(records);
+          zip.forEach((relativePath, zipEntry) => {
+            if (!zipEntry.dir) {
+              entries.push({
+                name: relativePath,
+                getText: () => zipEntry.async("string"),
+              });
+            }
+          });
+
+          const { names, records } = await processFileEntries(entries);
+          allNames.push(`${file.name} (${names.length} arquivos)`);
+          allRecords = allRecords.concat(records);
+        } else {
+          // Process individual file
+          const { names, records } = await processFileEntries([{
+            name: file.name,
+            getText: () => file.text(),
+          }]);
+          allNames = allNames.concat(names);
+          allRecords = allRecords.concat(records);
+        }
       }
 
       setParsing(false);
-      setFileNames(names);
+      setFileNames(allNames);
 
       if (allRecords.length === 0) {
         toast({ title: "Nenhum registro encontrado", description: "Os arquivos não contêm dados de saúde reconhecidos.", variant: "destructive" });
@@ -433,7 +479,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       <input
         ref={fileRef}
         type="file"
-        accept=".xml,.csv"
+        accept=".xml,.csv,.zip"
         multiple
         className="hidden"
         onChange={handleFileChange}
@@ -476,9 +522,16 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       <li>Role até o final e toque em <strong className="text-foreground">"Exportar Todos os Dados de Saúde"</strong></li>
                       <li>Confirme tocando em <strong className="text-foreground">"Exportar"</strong></li>
                       <li>Aguarde o processamento (pode levar alguns minutos)</li>
-                      <li>Escolha onde salvar o arquivo ZIP</li>
-                      <li>Descompacte o ZIP — você terá a pasta <code className="bg-muted px-1 py-0.5 rounded text-xs">apple_health_export</code></li>
+                      <li>Escolha onde salvar o arquivo <strong className="text-foreground">ZIP</strong></li>
                     </ol>
+                    <div className="p-3 rounded-lg bg-accent/50 border border-accent space-y-1 my-2">
+                      <p className="text-xs font-medium text-foreground flex items-center gap-1">
+                        <Archive className="h-3 w-3" /> Importação direta do ZIP
+                      </p>
+                      <p className="text-xs">
+                        Você pode importar o arquivo <strong>.zip</strong> diretamente — sem precisar descompactar! O sistema lê automaticamente todos os arquivos dentro do ZIP.
+                      </p>
+                    </div>
                     <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
                       <p className="text-xs font-medium text-foreground">Arquivos na pasta exportada:</p>
                       <ul className="text-xs space-y-1">
@@ -543,6 +596,10 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       <div className="p-2 rounded bg-muted/50">
                         <p className="font-medium text-foreground text-xs">.csv</p>
                         <p className="text-xs">Eletrocardiogramas (ECG)</p>
+                      </div>
+                      <div className="p-2 rounded bg-muted/50">
+                        <p className="font-medium text-foreground text-xs">.zip</p>
+                        <p className="text-xs">Export completo (Apple Health, etc.)</p>
                       </div>
                     </div>
                     <p className="text-xs">
