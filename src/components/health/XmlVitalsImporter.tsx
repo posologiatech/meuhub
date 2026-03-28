@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive, Moon } from "lucide-react";
+import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive, Moon, FolderOpen } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -168,6 +168,99 @@ function resolveMetricMapping(type: string) {
   return null;
 }
 
+type BloodPressureBucket = {
+  systolic?: number;
+  diastolic?: number;
+  date: string;
+  source: string;
+};
+
+function parseAppleHealthRecordAttrs(
+  attrs: string,
+  seenKeys: Set<string>,
+  bpMap: Map<string, BloodPressureBucket>,
+  vitals: ParsedVital[],
+) {
+  const type = getXmlAttribute(attrs, "type");
+  if (!type) return;
+
+  const mapping = resolveMetricMapping(type);
+  if (!mapping) return;
+
+  const value = toNumber(getXmlAttribute(attrs, "value"));
+  if (value == null) return;
+
+  const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
+  const recorded_at = toIsoDate(
+    getXmlAttribute(attrs, "startDate") ||
+      getXmlAttribute(attrs, "creationDate") ||
+      getXmlAttribute(attrs, "date"),
+  );
+
+  const dedupeKey = `${mapping.metric_type}|${recorded_at}|${value}`;
+  if (seenKeys.has(dedupeKey)) return;
+  seenKeys.add(dedupeKey);
+
+  if (mapping.metric_type === "blood_pressure_systolic") {
+    const key = recorded_at.slice(0, 16);
+    const entry = bpMap.get(key) || { date: recorded_at, source };
+    entry.systolic = value;
+    bpMap.set(key, entry);
+    return;
+  }
+
+  if (mapping.metric_type === "blood_pressure_diastolic") {
+    const key = recorded_at.slice(0, 16);
+    const entry = bpMap.get(key) || { date: recorded_at, source };
+    entry.diastolic = value;
+    bpMap.set(key, entry);
+    return;
+  }
+
+  if (type.toLowerCase().includes("sleepanalysis")) {
+    const start = parseDateFlexible(getXmlAttribute(attrs, "startDate") || undefined);
+    const endD = parseDateFlexible(getXmlAttribute(attrs, "endDate") || undefined);
+    if (start && endD) {
+      const hours = (endD.getTime() - start.getTime()) / (1000 * 60 * 60);
+      if (hours > 0 && hours < 24) {
+        vitals.push({
+          metric_type: "sleep_hours",
+          value: Math.round(hours * 100) / 100,
+          unit: "h",
+          recorded_at: start.toISOString(),
+          source,
+        });
+      }
+    }
+    return;
+  }
+
+  const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
+
+  vitals.push({
+    metric_type: mapping.metric_type,
+    value: finalValue,
+    unit: mapping.unit,
+    recorded_at,
+    source,
+  });
+}
+
+function pushMergedBloodPressure(bpMap: Map<string, BloodPressureBucket>, vitals: ParsedVital[]) {
+  bpMap.forEach((entry) => {
+    if (entry.systolic != null) {
+      vitals.push({
+        metric_type: "blood_pressure",
+        value: entry.systolic,
+        value_secondary: entry.diastolic ?? null,
+        unit: "mmHg",
+        recorded_at: entry.date,
+        source: entry.source,
+      });
+    }
+  });
+}
+
 // =================== CHUNKED APPLE HEALTH PARSER ===================
 // Process large XML text in overlapping chunks to avoid memory issues
 
@@ -176,7 +269,7 @@ const OVERLAP = 2000; // overlap chars to avoid splitting records at boundaries
 
 function parseAppleHealthChunked(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
-  const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
+  const bpMap = new Map<string, BloodPressureBucket>();
   const seenKeys = new Set<string>();
 
   const totalLength = text.length;
@@ -194,89 +287,60 @@ function parseAppleHealthChunked(text: string): ParsedVital[] {
       // Skip matches in overlap zone (already processed in previous chunk)
       if (offset > 0 && (chunkStart + match.index) < offset) continue;
 
-      const attrs = match[1];
-      const type = getXmlAttribute(attrs, "type");
-      if (!type) continue;
-
-      const mapping = resolveMetricMapping(type);
-      if (!mapping) continue;
-
-      const value = toNumber(getXmlAttribute(attrs, "value"));
-      if (value == null) continue;
-
-      const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
-      const recorded_at = toIsoDate(
-        getXmlAttribute(attrs, "startDate") ||
-          getXmlAttribute(attrs, "creationDate") ||
-          getXmlAttribute(attrs, "date"),
-      );
-
-      // Dedup key within the parse
-      const dedupeKey = `${mapping.metric_type}|${recorded_at}|${value}`;
-      if (seenKeys.has(dedupeKey)) continue;
-      seenKeys.add(dedupeKey);
-
-      if (mapping.metric_type === "blood_pressure_systolic") {
-        const key = recorded_at.slice(0, 16);
-        const entry = bpMap.get(key) || { date: recorded_at, source };
-        entry.systolic = value;
-        bpMap.set(key, entry);
-        continue;
-      }
-      if (mapping.metric_type === "blood_pressure_diastolic") {
-        const key = recorded_at.slice(0, 16);
-        const entry = bpMap.get(key) || { date: recorded_at, source };
-        entry.diastolic = value;
-        bpMap.set(key, entry);
-        continue;
-      }
-
-      // Sleep duration from startDate/endDate
-      if (type.toLowerCase().includes("sleepanalysis")) {
-        const start = parseDateFlexible(getXmlAttribute(attrs, "startDate") || undefined);
-        const endD = parseDateFlexible(getXmlAttribute(attrs, "endDate") || undefined);
-        if (start && endD) {
-          const hours = (endD.getTime() - start.getTime()) / (1000 * 60 * 60);
-          if (hours > 0 && hours < 24) {
-            vitals.push({
-              metric_type: "sleep_hours",
-              value: Math.round(hours * 100) / 100,
-              unit: "h",
-              recorded_at: start.toISOString(),
-              source,
-            });
-            continue;
-          }
-        }
-      }
-
-      const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
-
-      vitals.push({
-        metric_type: mapping.metric_type,
-        value: finalValue,
-        unit: mapping.unit,
-        recorded_at,
-        source,
-      });
+      parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
     }
 
     offset = end;
   }
 
-  // Merge blood pressure pairs
-  bpMap.forEach((entry) => {
-    if (entry.systolic != null) {
-      vitals.push({
-        metric_type: "blood_pressure",
-        value: entry.systolic,
-        value_secondary: entry.diastolic ?? null,
-        unit: "mmHg",
-        recorded_at: entry.date,
-        source: entry.source,
-      });
+  pushMergedBloodPressure(bpMap, vitals);
+
+  return vitals;
+}
+
+function parseAppleHealthFromBytes(bytes: Uint8Array): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const bpMap = new Map<string, BloodPressureBucket>();
+  const seenKeys = new Set<string>();
+  const decoder = new TextDecoder("utf-8");
+  const BYTE_CHUNK_SIZE = 2 * 1024 * 1024;
+  let carry = "";
+
+  for (let offset = 0; offset < bytes.length; offset += BYTE_CHUNK_SIZE) {
+    const end = Math.min(offset + BYTE_CHUNK_SIZE, bytes.length);
+    const isLast = end >= bytes.length;
+    const decoded = decoder.decode(bytes.slice(offset, end), { stream: !isLast });
+    let chunk = carry + decoded;
+
+    if (!isLast) {
+      const splitAt = chunk.lastIndexOf("/>");
+      if (splitAt >= 0) {
+        carry = chunk.slice(splitAt + 2);
+        chunk = chunk.slice(0, splitAt + 2);
+      } else {
+        carry = chunk.slice(-OVERLAP);
+        chunk = chunk.slice(0, -OVERLAP);
+      }
+    } else {
+      carry = "";
     }
-  });
+
+    const recordRegex = /<record\b([^>]*?)\/?>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = recordRegex.exec(chunk)) !== null) {
+      parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
+    }
+  }
+
+  if (carry) {
+    const recordRegex = /<record\b([^>]*?)\/?>/gi;
+    let match: RegExpExecArray | null;
+    while ((match = recordRegex.exec(carry)) !== null) {
+      parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
+    }
+  }
+
+  pushMergedBloodPressure(bpMap, vitals);
 
   return vitals;
 }
@@ -581,6 +645,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
   const fileRef = useRef<HTMLInputElement>(null);
+  const folderRef = useRef<HTMLInputElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [parsed, setParsed] = useState<ParsedVital[]>([]);
@@ -661,10 +726,8 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     return { names, records: allRecords, parseErrors };
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
+  const processSelectedFiles = async (selectedFiles: File[]) => {
+    if (!selectedFiles.length) return;
     setParsing(true);
 
     try {
@@ -672,8 +735,8 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       let allRecords: ParsedVital[] = [];
       let parseErrors: string[] = [];
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+      for (const file of selectedFiles) {
+        const relativeName = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
         console.log(`[VitalsImporter] File: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
 
         if (file.name.toLowerCase().endsWith(".zip")) {
@@ -712,7 +775,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
           parseErrors = parseErrors.concat(fileErrors);
         } else {
           const { names, records, parseErrors: fileErrors } = await processFileEntries([{
-            name: file.name,
+            name: relativeName,
             getBytes: async () => new Uint8Array(await file.arrayBuffer()),
           }]);
           allNames = allNames.concat(names);
@@ -741,6 +804,19 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     }
 
     if (fileRef.current) fileRef.current.value = "";
+    if (folderRef.current) folderRef.current.value = "";
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    await processSelectedFiles(Array.from(files));
+  };
+
+  const handleFolderChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    await processSelectedFiles(Array.from(files));
   };
 
   // =================== DEDUPLICATION + IMPORT ===================
