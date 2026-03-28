@@ -65,15 +65,36 @@ serve(async (req) => {
       .single();
 
     // Group vitals by metric type and compute aggregates
-    const grouped: Record<string, { values: number[]; dates: string[]; latest: number; unit: string }> = {};
+    const grouped: Record<string, { values: number[]; dates: string[]; latest: number; unit: string; secondaryValues: (number | null)[] }> = {};
     for (const v of vitals) {
       if (!grouped[v.metric_type]) {
-        grouped[v.metric_type] = { values: [], dates: [], latest: v.value, unit: v.unit };
+        grouped[v.metric_type] = { values: [], dates: [], latest: v.value, unit: v.unit, secondaryValues: [] };
       }
       grouped[v.metric_type].values.push(v.value);
       grouped[v.metric_type].dates.push(v.recorded_at);
       grouped[v.metric_type].latest = v.value;
+      grouped[v.metric_type].secondaryValues.push(v.value_secondary);
     }
+
+    const metricLabels: Record<string, string> = {
+      heart_rate: "Frequência Cardíaca",
+      steps: "Passos",
+      sleep_hours: "Horas de Sono",
+      sleep_quality: "Qualidade do Sono",
+      sleep_deep: "Sono Profundo",
+      sleep_efficiency: "Eficiência do Sono",
+      sleep_bpm: "FC durante Sono",
+      waking_bpm: "FC ao Despertar",
+      sleep_awake: "Tempo Acordado (sono)",
+      sleep_spo2: "SpO2 durante Sono",
+      hrv: "Variabilidade da Frequência Cardíaca (HRV)",
+      resp_rate: "Frequência Respiratória",
+      weight: "Peso",
+      blood_pressure: "Pressão Arterial",
+      spo2: "Saturação de Oxigênio (SpO2)",
+      temperature: "Temperatura Corporal",
+      blood_glucose: "Glicemia",
+    };
 
     const metricSummaries = Object.entries(grouped).map(([type, data]) => {
       const avg = data.values.reduce((a, b) => a + b, 0) / data.values.length;
@@ -81,21 +102,51 @@ serve(async (req) => {
       const max = Math.max(...data.values);
       const recent7 = data.values.slice(-7);
       const avg7 = recent7.length > 0 ? recent7.reduce((a, b) => a + b, 0) / recent7.length : avg;
-      return `${type} (${data.unit}): ${data.values.length} registros, Média geral: ${avg.toFixed(2)}, Média 7 dias: ${avg7.toFixed(2)}, Mín: ${min.toFixed(2)}, Máx: ${max.toFixed(2)}, Último: ${data.latest}`;
+      const label = metricLabels[type] || type;
+      let summary = `${label} (${data.unit}): ${data.values.length} registros, Média geral: ${avg.toFixed(2)}, Média 7 dias: ${avg7.toFixed(2)}, Mín: ${min.toFixed(2)}, Máx: ${max.toFixed(2)}, Último: ${data.latest}`;
+      
+      // Add secondary values for blood pressure
+      if (type === "blood_pressure") {
+        const secVals = data.secondaryValues.filter((v): v is number => v != null);
+        if (secVals.length > 0) {
+          const secAvg = secVals.reduce((a, b) => a + b, 0) / secVals.length;
+          summary += ` | Diastólica - Média: ${secAvg.toFixed(0)}, Última: ${secVals[secVals.length - 1]}`;
+        }
+      }
+      return summary;
     }).join("\n");
+
+    // Determine which categories of data are available
+    const availableCategories: string[] = [];
+    const sleepMetrics = ["sleep_hours", "sleep_quality", "sleep_deep", "sleep_efficiency", "sleep_bpm", "sleep_awake", "sleep_spo2", "waking_bpm"];
+    const heartMetrics = ["heart_rate", "hrv", "resp_rate"];
+    const activityMetrics = ["steps"];
+    const bodyMetrics = ["weight", "blood_pressure", "spo2", "temperature", "blood_glucose"];
+
+    const metricKeys = Object.keys(grouped);
+    if (metricKeys.some(k => sleepMetrics.includes(k))) availableCategories.push("sono");
+    if (metricKeys.some(k => heartMetrics.includes(k))) availableCategories.push("cardiovascular");
+    if (metricKeys.some(k => activityMetrics.includes(k))) availableCategories.push("atividade física");
+    if (metricKeys.some(k => bodyMetrics.includes(k))) availableCategories.push("sinais vitais gerais");
 
     const patientContext = patient
       ? `Paciente: ${patient.full_name}, Nascimento: ${patient.birth_date || "N/I"}, Sexo: ${patient.gender || "N/I"}, Condições: ${patient.chronic_conditions || "Nenhuma"}, Alergias: ${patient.allergies || "Nenhuma"}`
       : "Paciente não identificado";
 
-    const systemPrompt = `Você é um especialista em medicina do sono e saúde digital. Analise os dados de sinais vitais e wearables do paciente e gere um relatório conciso e acionável.
+    const systemPrompt = `Você é um especialista em medicina e saúde digital. Analise TODOS os dados de saúde do paciente (não apenas sono) e gere um relatório conciso e acionável.
 
-IMPORTANTE: Você NÃO é um médico. Suas análises são informativas e não substituem consulta médica.
+Os dados disponíveis incluem as seguintes categorias: ${availableCategories.join(", ")}.
+
+IMPORTANTE: 
+- Você NÃO é um médico. Suas análises são informativas e não substituem consulta médica.
+- Analise TODAS as métricas disponíveis, não apenas sono.
+- Identifique correlações entre diferentes métricas (ex: relação entre passos/atividade e qualidade do sono, FC e exercício).
+- Para dados do Apple Health (passos, FC, SpO2, etc), gere insights específicos sobre atividade física, saúde cardiovascular e tendências gerais.
 
 Responda EXATAMENTE no seguinte formato JSON (sem markdown, sem code blocks):
 {
-  "sleep_score": <número 0-100 representando a qualidade geral do sono>,
-  "summary": "<resumo de 2-3 frases sobre a saúde geral baseada nos dados>",
+  "health_score": <número 0-100 representando a saúde geral baseada em TODOS os dados disponíveis>,
+  "summary": "<resumo de 2-3 frases sobre a saúde geral baseada em todos os dados>",
   "indicators": [
     {
       "label": "<nome do indicador>",
@@ -114,7 +165,12 @@ Responda EXATAMENTE no seguinte formato JSON (sem markdown, sem code blocks):
   "recommendations": ["<recomendação prática 1>", "<recomendação prática 2>", "<recomendação prática 3>"]
 }
 
-Gere entre 3-6 indicadores e 3-5 insights relevantes. Foque em padrões, tendências e anomalias nos dados. Use linguagem acessível e empática.`;
+Gere entre 4-8 indicadores cobrindo todas as categorias de dados disponíveis e 4-6 insights relevantes. 
+Use a categoria "activity" para insights sobre passos e exercícios.
+Use a categoria "heart" para FC, HRV, pressão arterial.
+Use a categoria "sleep" para dados de sono.
+Use a categoria "general" para peso, temperatura, SpO2, glicemia e correlações entre métricas.
+Foque em padrões, tendências e anomalias nos dados. Use linguagem acessível e empática.`;
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
@@ -126,7 +182,7 @@ Gere entre 3-6 indicadores e 3-5 insights relevantes. Foque em padrões, tendên
         model: "google/gemini-3-flash-preview",
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: `${patientContext}\n\nDADOS DOS ÚLTIMOS 90 DIAS:\n${metricSummaries}\n\nTotal de registros: ${vitals.length}` },
+          { role: "user", content: `${patientContext}\n\nCATEGORIAS DISPONÍVEIS: ${availableCategories.join(", ")}\n\nDADOS DOS ÚLTIMOS 90 DIAS:\n${metricSummaries}\n\nTotal de registros: ${vitals.length}` },
         ],
       }),
     });
@@ -150,11 +206,14 @@ Gere entre 3-6 indicadores e 3-5 insights relevantes. Foque em padrões, tendên
     const aiData = await aiResponse.json();
     const content = aiData.choices?.[0]?.message?.content || "";
 
-    // Extract JSON from the response (handle possible markdown wrapping)
     let insights;
     try {
       const jsonMatch = content.match(/\{[\s\S]*\}/);
       insights = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
+      // Normalize: support both health_score and sleep_score for backwards compat
+      if (insights && !insights.health_score && insights.sleep_score) {
+        insights.health_score = insights.sleep_score;
+      }
     } catch {
       console.error("Failed to parse AI response:", content);
       insights = null;
