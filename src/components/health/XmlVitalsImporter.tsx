@@ -68,13 +68,42 @@ const metricLabels: Record<string, string> = {
   sleep_hours: "Horas de Sono",
 };
 
+function decodeFileText(bytes: Uint8Array): string {
+  const looksLikeHealthData = (text: string) => {
+    const sample = text.slice(0, 10000).toLowerCase();
+    return (
+      sample.includes("<healthdata") ||
+      sample.includes("<clinicaldocument") ||
+      sample.includes("<record") ||
+      sample.includes("hkquantitytypeidentifier") ||
+      sample.includes("hkcategorytypeidentifier") ||
+      sample.includes("average heart rate")
+    );
+  };
+
+  const encodings = ["utf-8", "utf-16le", "utf-16be", "windows-1252"];
+  let fallback = "";
+
+  for (const encoding of encodings) {
+    try {
+      const decoded = new TextDecoder(encoding).decode(bytes);
+      if (!fallback) fallback = decoded;
+      if (looksLikeHealthData(decoded)) return decoded;
+    } catch {
+      // Try next encoding
+    }
+  }
+
+  return fallback;
+}
+
 /** Parse Apple Health exportar.xml / export.xml – handles very large files via regex streaming */
 function parseAppleHealthText(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
 
-  // Use regex to extract <Record .../> AND <Record ...>...</Record> entries
-  const recordRegex = /<Record\s+([^>]+?)(?:\/>|>[\s\S]*?<\/Record>)/g;
+  // Parse opening tag attributes for both <Record .../> and <Record ...>
+  const recordRegex = /<Record\s+([^>]*?)\/?>/g;
   let match: RegExpExecArray | null;
 
   while ((match = recordRegex.exec(text)) !== null) {
@@ -126,10 +155,10 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   }
 
   // Sleep analysis – calculate duration from startDate/endDate
-  const sleepRegex = /<Record\s+[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?(?:\/>|>[\s\S]*?<\/Record>)/g;
+  const sleepRegex = /<Record\s+([^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?)\/?>/g;
   let sleepMatch: RegExpExecArray | null;
   while ((sleepMatch = sleepRegex.exec(text)) !== null) {
-    const attrs = sleepMatch[0];
+    const attrs = sleepMatch[1];
     const startMatch = attrs.match(/startDate="([^"]+)"/);
     const endMatch = attrs.match(/endDate="([^"]+)"/);
     const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
@@ -285,7 +314,8 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     }
 
     // Check if it's Apple Health (use regex parser for large files)
-    if (text.includes("HealthData") || text.includes("HKQuantityTypeIdentifier") || text.includes("HKCategoryTypeIdentifier") || text.includes("<Record") || text.includes("apple_health_export")) {
+    const sample = text.slice(0, 20000).toLowerCase();
+    if (sample.includes("<healthdata") || sample.includes("hkquantitytypeidentifier") || sample.includes("hkcategorytypeidentifier") || sample.includes("<record") || lower.includes("exportar.xml") || lower.includes("export.xml")) {
       return parseAppleHealthText(text);
     }
 
@@ -342,9 +372,12 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const [parsing, setParsing] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
 
-  const processFileEntries = async (entries: { name: string; getText: () => Promise<string> }[]): Promise<{ names: string[]; records: ParsedVital[] }> => {
+  const processFileEntries = async (
+    entries: { name: string; getBytes: () => Promise<Uint8Array> }[],
+  ): Promise<{ names: string[]; records: ParsedVital[]; parseErrors: string[] }> => {
     const names: string[] = [];
     let allRecords: ParsedVital[] = [];
+    const parseErrors: string[] = [];
 
     for (const entry of entries) {
       const lower = entry.name.toLowerCase();
@@ -358,15 +391,16 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       names.push(entry.name.split("/").pop() || entry.name);
 
       try {
-        const text = await entry.getText();
+        const bytes = await entry.getBytes();
+        const text = decodeFileText(bytes);
         const records = parseFileContent(text, entry.name);
         allRecords = allRecords.concat(records);
       } catch {
-        // Skip individual file errors
+        parseErrors.push(entry.name.split("/").pop() || entry.name);
       }
     }
 
-    return { names, records: allRecords };
+    return { names, records: allRecords, parseErrors };
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -378,6 +412,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     try {
       let allNames: string[] = [];
       let allRecords: ParsedVital[] = [];
+      let parseErrors: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -385,28 +420,30 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
         if (file.name.toLowerCase().endsWith(".zip")) {
           // Extract ZIP and process all files inside
           const zip = await JSZip.loadAsync(file);
-          const entries: { name: string; getText: () => Promise<string> }[] = [];
+          const entries: { name: string; getBytes: () => Promise<Uint8Array> }[] = [];
 
           zip.forEach((relativePath, zipEntry) => {
             if (!zipEntry.dir) {
               entries.push({
                 name: relativePath,
-                getText: () => zipEntry.async("string"),
+                getBytes: () => zipEntry.async("uint8array"),
               });
             }
           });
 
-          const { names, records } = await processFileEntries(entries);
+          const { names, records, parseErrors: fileErrors } = await processFileEntries(entries);
           allNames.push(`${file.name} (${names.length} arquivos)`);
           allRecords = allRecords.concat(records);
+          parseErrors = parseErrors.concat(fileErrors);
         } else {
           // Process individual file
-          const { names, records } = await processFileEntries([{
+          const { names, records, parseErrors: fileErrors } = await processFileEntries([{
             name: file.name,
-            getText: () => file.text(),
+            getBytes: async () => new Uint8Array(await file.arrayBuffer()),
           }]);
           allNames = allNames.concat(names);
           allRecords = allRecords.concat(records);
+          parseErrors = parseErrors.concat(fileErrors);
         }
       }
 
