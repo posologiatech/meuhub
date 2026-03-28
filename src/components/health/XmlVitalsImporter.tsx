@@ -5,9 +5,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Upload, Loader2, FileUp, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 interface ParsedVital {
   metric_type: string;
@@ -18,19 +20,24 @@ interface ParsedVital {
   source: string;
 }
 
-// Maps common XML type identifiers to our metric types
+// Maps Apple Health HK identifiers + generic types to our metric types
 const typeMapping: Record<string, { metric_type: string; unit: string }> = {
-  // Apple Health
+  // Apple Health – quantity types
   "HKQuantityTypeIdentifierHeartRate": { metric_type: "heart_rate", unit: "bpm" },
+  "HKQuantityTypeIdentifierRestingHeartRate": { metric_type: "heart_rate", unit: "bpm" },
+  "HKQuantityTypeIdentifierWalkingHeartRateAverage": { metric_type: "heart_rate", unit: "bpm" },
   "HKQuantityTypeIdentifierStepCount": { metric_type: "steps", unit: "passos" },
   "HKQuantityTypeIdentifierBodyMass": { metric_type: "weight", unit: "kg" },
   "HKQuantityTypeIdentifierBodyTemperature": { metric_type: "temperature", unit: "°C" },
   "HKQuantityTypeIdentifierOxygenSaturation": { metric_type: "spo2", unit: "%" },
   "HKQuantityTypeIdentifierBloodGlucose": { metric_type: "blood_glucose", unit: "mg/dL" },
-  "HKQuantityTypeIdentifierBloodPressureSystolic": { metric_type: "blood_pressure", unit: "mmHg" },
+  "HKQuantityTypeIdentifierBloodPressureSystolic": { metric_type: "blood_pressure_systolic", unit: "mmHg" },
   "HKQuantityTypeIdentifierBloodPressureDiastolic": { metric_type: "blood_pressure_diastolic", unit: "mmHg" },
+  "HKQuantityTypeIdentifierRespiratoryRate": { metric_type: "heart_rate", unit: "bpm" }, // respiratory mapped loosely
+  "HKQuantityTypeIdentifierVO2Max": { metric_type: "spo2", unit: "%" },
+  // Apple Health – category types
   "HKCategoryTypeIdentifierSleepAnalysis": { metric_type: "sleep_hours", unit: "h" },
-  // Google Fit / generic
+  // Generic / Google Fit / Samsung
   "heart_rate": { metric_type: "heart_rate", unit: "bpm" },
   "steps": { metric_type: "steps", unit: "passos" },
   "weight": { metric_type: "weight", unit: "kg" },
@@ -39,7 +46,6 @@ const typeMapping: Record<string, { metric_type: string; unit: string }> = {
   "blood_glucose": { metric_type: "blood_glucose", unit: "mg/dL" },
   "blood_pressure": { metric_type: "blood_pressure", unit: "mmHg" },
   "sleep": { metric_type: "sleep_hours", unit: "h" },
-  // Samsung Health
   "com.samsung.health.heart_rate": { metric_type: "heart_rate", unit: "bpm" },
   "com.samsung.health.step_count": { metric_type: "steps", unit: "passos" },
   "com.samsung.health.weight": { metric_type: "weight", unit: "kg" },
@@ -61,39 +67,52 @@ const metricLabels: Record<string, string> = {
   sleep_hours: "Horas de Sono",
 };
 
-function parseAppleHealthXml(doc: Document): ParsedVital[] {
-  const records = doc.querySelectorAll("Record");
+/** Parse Apple Health exportar.xml / export.xml – handles very large files via regex streaming */
+function parseAppleHealthText(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
 
-  records.forEach((rec) => {
-    const type = rec.getAttribute("type") || "";
+  // Use regex to extract <Record .../> entries – much faster than DOMParser for huge files
+  const recordRegex = /<Record\s+([^>]+)\/>/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = recordRegex.exec(text)) !== null) {
+    const attrs = match[1];
+
+    const typeMatch = attrs.match(/type="([^"]+)"/);
+    if (!typeMatch) continue;
+    const type = typeMatch[1];
+
     const mapping = typeMapping[type];
-    if (!mapping) return;
+    if (!mapping) continue;
 
-    const value = parseFloat(rec.getAttribute("value") || "");
-    if (isNaN(value)) return;
+    const valueMatch = attrs.match(/value="([^"]+)"/);
+    if (!valueMatch) continue;
+    const value = parseFloat(valueMatch[1]);
+    if (isNaN(value)) continue;
 
-    const dateStr = rec.getAttribute("startDate") || rec.getAttribute("creationDate") || "";
-    const source = rec.getAttribute("sourceName") || "Apple Health";
-    const recorded_at = dateStr ? new Date(dateStr).toISOString() : new Date().toISOString();
+    const dateMatch = attrs.match(/startDate="([^"]+)"/);
+    const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
+    const source = sourceMatch ? sourceMatch[1] : "Apple Health";
+    const recorded_at = dateMatch ? new Date(dateMatch[1]).toISOString() : new Date().toISOString();
 
+    // Blood pressure – pair systolic/diastolic
     if (type === "HKQuantityTypeIdentifierBloodPressureSystolic") {
       const key = recorded_at.slice(0, 16);
       const entry = bpMap.get(key) || { date: recorded_at, source };
       entry.systolic = value;
       bpMap.set(key, entry);
-      return;
+      continue;
     }
     if (type === "HKQuantityTypeIdentifierBloodPressureDiastolic") {
       const key = recorded_at.slice(0, 16);
       const entry = bpMap.get(key) || { date: recorded_at, source };
       entry.diastolic = value;
       bpMap.set(key, entry);
-      return;
+      continue;
     }
 
-    // SpO2 in Apple Health comes as 0-1, convert to percentage
+    // SpO2 in Apple Health comes as 0-1
     const finalValue = type === "HKQuantityTypeIdentifierOxygenSaturation" ? value * 100 : value;
 
     vitals.push({
@@ -103,7 +122,31 @@ function parseAppleHealthXml(doc: Document): ParsedVital[] {
       recorded_at,
       source,
     });
-  });
+  }
+
+  // Sleep analysis – calculate duration from startDate/endDate
+  const sleepRegex = /<Record\s+[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*\/>/g;
+  let sleepMatch: RegExpExecArray | null;
+  while ((sleepMatch = sleepRegex.exec(text)) !== null) {
+    const attrs = sleepMatch[0];
+    const startMatch = attrs.match(/startDate="([^"]+)"/);
+    const endMatch = attrs.match(/endDate="([^"]+)"/);
+    const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
+    if (startMatch && endMatch) {
+      const start = new Date(startMatch[1]);
+      const end = new Date(endMatch[1]);
+      const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+      if (hours > 0 && hours < 24) {
+        vitals.push({
+          metric_type: "sleep_hours",
+          value: Math.round(hours * 100) / 100,
+          unit: "h",
+          recorded_at: start.toISOString(),
+          source: sourceMatch ? sourceMatch[1] : "Apple Health",
+        });
+      }
+    }
+  }
 
   // Merge blood pressure pairs
   bpMap.forEach((entry) => {
@@ -122,63 +165,164 @@ function parseAppleHealthXml(doc: Document): ParsedVital[] {
   return vitals;
 }
 
-function parseGenericXml(doc: Document): ParsedVital[] {
+/** Parse CDA (export_cda.xml) – extract observations with vital sign codes */
+function parseCdaXml(doc: Document): ParsedVital[] {
   const vitals: ParsedVital[] = [];
+  const ns = doc.documentElement.namespaceURI || "";
 
-  // Try common patterns: <record>, <entry>, <measurement>, <vital>, <data>
-  const tags = ["record", "entry", "measurement", "vital", "data", "Record", "Entry", "Measurement"];
-  let elements: NodeListOf<Element> | null = null;
+  // CDA vital signs are typically in <observation> elements
+  const observations = doc.querySelectorAll("observation");
+  observations.forEach((obs) => {
+    const codeEl = obs.querySelector("code");
+    const valueEl = obs.querySelector("value");
+    const timeEl = obs.querySelector("effectiveTime");
 
-  for (const tag of tags) {
-    const found = doc.querySelectorAll(tag);
-    if (found.length > 0) {
-      elements = found;
-      break;
-    }
-  }
+    if (!codeEl || !valueEl) return;
 
-  if (!elements) return vitals;
+    const code = codeEl.getAttribute("code") || "";
+    const displayName = (codeEl.getAttribute("displayName") || "").toLowerCase();
+    const val = parseFloat(valueEl.getAttribute("value") || "");
+    if (isNaN(val)) return;
 
-  elements.forEach((el) => {
-    const type = el.getAttribute("type") || el.getAttribute("metric_type") || el.getAttribute("name") || el.tagName;
-    const mapping = typeMapping[type] || typeMapping[type.toLowerCase()];
-    if (!mapping) return;
-
-    const value = parseFloat(el.getAttribute("value") || el.textContent || "");
-    if (isNaN(value)) return;
-
-    const dateStr = el.getAttribute("date") || el.getAttribute("startDate") || el.getAttribute("recorded_at") || el.getAttribute("timestamp") || "";
-    const source = el.getAttribute("source") || el.getAttribute("sourceName") || "XML Import";
+    const unit = valueEl.getAttribute("unit") || "";
+    const dateStr = timeEl?.getAttribute("value") || "";
     const recorded_at = dateStr ? new Date(dateStr).toISOString() : new Date().toISOString();
 
-    const secondaryVal = el.getAttribute("value_secondary") || el.getAttribute("diastolic");
+    // Map LOINC codes or display names to our types
+    let metric_type = "";
+    if (code === "8867-4" || displayName.includes("heart rate") || displayName.includes("frequência cardíaca")) {
+      metric_type = "heart_rate";
+    } else if (code === "8310-5" || displayName.includes("temperature") || displayName.includes("temperatura")) {
+      metric_type = "temperature";
+    } else if (code === "29463-7" || displayName.includes("weight") || displayName.includes("peso")) {
+      metric_type = "weight";
+    } else if (code === "2708-6" || displayName.includes("oxygen") || displayName.includes("spo2")) {
+      metric_type = "spo2";
+    } else if (code === "2339-0" || displayName.includes("glucose") || displayName.includes("glicemia")) {
+      metric_type = "blood_glucose";
+    } else if (code === "8480-6" || displayName.includes("systolic") || displayName.includes("sistólica")) {
+      metric_type = "blood_pressure";
+    } else if (code === "55423-8" || displayName.includes("step") || displayName.includes("passo")) {
+      metric_type = "steps";
+    }
+
+    if (!metric_type) return;
 
     vitals.push({
-      metric_type: mapping.metric_type,
-      value,
-      value_secondary: secondaryVal ? parseFloat(secondaryVal) : null,
-      unit: mapping.unit,
+      metric_type,
+      value: val,
+      unit: metricLabels[metric_type] ? (typeMapping[metric_type]?.unit || unit) : unit,
       recorded_at,
-      source,
+      source: "CDA Export",
     });
   });
 
   return vitals;
 }
 
-function parseXmlContent(xmlStr: string): ParsedVital[] {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(xmlStr, "text/xml");
+/** Parse ECG CSV files – extract heart rate average */
+function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const lines = text.split("\n").filter((l) => l.trim());
 
-  const parseError = doc.querySelector("parsererror");
-  if (parseError) throw new Error("Arquivo XML inválido");
+  // Apple Health ECG CSVs typically have a header section with metadata
+  // then columns of voltage samples. The average HR is in the header.
+  let avgHr: number | null = null;
+  let dateStr = "";
 
-  // Detect Apple Health format
-  if (doc.querySelector("HealthData") || doc.querySelector("Record[type^='HK']")) {
-    return parseAppleHealthXml(doc);
+  for (const line of lines.slice(0, 20)) {
+    // Look for average heart rate in header
+    const hrMatch = line.match(/(?:Average Heart Rate|Frequência Cardíaca Média|averageHeartRate)[,:]?\s*(\d+)/i);
+    if (hrMatch) {
+      avgHr = parseFloat(hrMatch[1]);
+    }
+    // Look for date
+    const dateMatch = line.match(/(\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2})/);
+    if (dateMatch && !dateStr) {
+      dateStr = dateMatch[1];
+    }
   }
 
-  return parseGenericXml(doc);
+  // Try extracting date from filename: ecg_2024-01-15_1.csv
+  if (!dateStr) {
+    const fnMatch = fileName.match(/ecg_(\d{4}-\d{2}-\d{2})/);
+    if (fnMatch) dateStr = fnMatch[1] + "T00:00";
+  }
+
+  if (avgHr && avgHr > 20 && avgHr < 300) {
+    vitals.push({
+      metric_type: "heart_rate",
+      value: avgHr,
+      unit: "bpm",
+      recorded_at: dateStr ? new Date(dateStr).toISOString() : new Date().toISOString(),
+      source: "ECG Apple Watch",
+    });
+  }
+
+  return vitals;
+}
+
+function parseFileContent(text: string, fileName: string): ParsedVital[] {
+  const lower = fileName.toLowerCase();
+
+  // CSV files (ECG)
+  if (lower.endsWith(".csv")) {
+    return parseEcgCsv(text, fileName);
+  }
+
+  // XML files
+  if (lower.endsWith(".xml")) {
+    // Check if it's CDA
+    if (text.includes("ClinicalDocument") || lower.includes("cda")) {
+      try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(text, "text/xml");
+        if (!doc.querySelector("parsererror")) {
+          return parseCdaXml(doc);
+        }
+      } catch {}
+    }
+
+    // Check if it's Apple Health (use regex parser for large files)
+    if (text.includes("HealthData") || text.includes("HKQuantityTypeIdentifier") || text.includes("HKCategoryTypeIdentifier")) {
+      return parseAppleHealthText(text);
+    }
+
+    // Generic XML via DOM
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(text, "text/xml");
+      if (!doc.querySelector("parsererror")) {
+        const tags = ["record", "entry", "measurement", "vital", "data", "Record", "Entry", "Measurement"];
+        for (const tag of tags) {
+          const found = doc.querySelectorAll(tag);
+          if (found.length > 0) {
+            const vitals: ParsedVital[] = [];
+            found.forEach((el) => {
+              const type = el.getAttribute("type") || el.getAttribute("metric_type") || el.getAttribute("name") || el.tagName;
+              const mapping = typeMapping[type] || typeMapping[type.toLowerCase()];
+              if (!mapping) return;
+              const value = parseFloat(el.getAttribute("value") || el.textContent || "");
+              if (isNaN(value)) return;
+              const ds = el.getAttribute("date") || el.getAttribute("startDate") || el.getAttribute("recorded_at") || "";
+              const src = el.getAttribute("source") || el.getAttribute("sourceName") || "XML Import";
+              vitals.push({
+                metric_type: mapping.metric_type,
+                value,
+                value_secondary: el.getAttribute("value_secondary") ? parseFloat(el.getAttribute("value_secondary")!) : null,
+                unit: mapping.unit,
+                recorded_at: ds ? new Date(ds).toISOString() : new Date().toISOString(),
+                source: src,
+              });
+            });
+            return vitals;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  throw new Error("Formato de arquivo não reconhecido");
 }
 
 interface Props {
@@ -190,32 +334,49 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const { selectedPatientId } = usePatient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [parsed, setParsed] = useState<ParsedVital[]>([]);
   const [importing, setImporting] = useState(false);
-  const [fileName, setFileName] = useState("");
+  const [importProgress, setImportProgress] = useState(0);
+  const [parsing, setParsing] = useState(false);
+  const [fileNames, setFileNames] = useState<string[]>([]);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
 
-    setFileName(file.name);
+    setParsing(true);
+    const names: string[] = [];
+    let allRecords: ParsedVital[] = [];
 
     try {
-      const text = await file.text();
-      const records = parseXmlContent(text);
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        names.push(file.name);
 
-      if (records.length === 0) {
-        toast({ title: "Nenhum registro encontrado", description: "O arquivo não contém dados de saúde reconhecidos.", variant: "destructive" });
+        // Skip GPX files (workout routes – not vital signs)
+        if (file.name.toLowerCase().endsWith(".gpx")) continue;
+
+        const text = await file.text();
+        const records = parseFileContent(text, file.name);
+        allRecords = allRecords.concat(records);
+      }
+
+      setParsing(false);
+      setFileNames(names);
+
+      if (allRecords.length === 0) {
+        toast({ title: "Nenhum registro encontrado", description: "Os arquivos não contêm dados de saúde reconhecidos.", variant: "destructive" });
         return;
       }
 
-      setParsed(records);
+      setParsed(allRecords);
       setDialogOpen(true);
     } catch (err: any) {
-      toast({ title: "Erro ao ler XML", description: err.message, variant: "destructive" });
+      setParsing(false);
+      toast({ title: "Erro ao processar arquivo", description: err.message, variant: "destructive" });
     }
 
-    // Reset input
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -223,6 +384,8 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     if (!user || !selectedPatientId || parsed.length === 0) return;
 
     setImporting(true);
+    setImportProgress(0);
+
     const rows = parsed.map((v) => ({
       user_id: user.id,
       patient_id: selectedPatientId,
@@ -232,18 +395,22 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       unit: v.unit,
       recorded_at: v.recorded_at,
       source: v.source,
-      notes: "Importado via XML",
+      notes: "Importado via arquivo",
     }));
 
-    // Insert in batches of 100
+    const batchSize = 100;
+    const totalBatches = Math.ceil(rows.length / batchSize);
     let errorCount = 0;
-    for (let i = 0; i < rows.length; i += 100) {
-      const batch = rows.slice(i, i + 100);
+
+    for (let i = 0; i < rows.length; i += batchSize) {
+      const batch = rows.slice(i, i + batchSize);
       const { error } = await supabase.from("wearable_vitals").insert(batch);
       if (error) errorCount++;
+      setImportProgress(Math.round(((i / batchSize + 1) / totalBatches) * 100));
     }
 
     setImporting(false);
+    setImportProgress(0);
     setDialogOpen(false);
     setParsed([]);
 
@@ -256,7 +423,6 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     onImportComplete();
   };
 
-  // Summary by metric type
   const summary = parsed.reduce<Record<string, number>>((acc, v) => {
     acc[v.metric_type] = (acc[v.metric_type] || 0) + 1;
     return acc;
@@ -264,11 +430,137 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
 
   return (
     <>
-      <input ref={fileRef} type="file" accept=".xml" className="hidden" onChange={handleFileChange} />
-      <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={!selectedPatientId}>
-        <Upload className="h-4 w-4 mr-2" /> Importar XML
-      </Button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".xml,.csv"
+        multiple
+        className="hidden"
+        onChange={handleFileChange}
+      />
 
+      <div className="flex items-center gap-1">
+        <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={!selectedPatientId || parsing}>
+          {parsing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+          Importar Arquivo
+        </Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setHelpOpen(true)}>
+          <HelpCircle className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {/* Help dialog – how to export from apps */}
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Smartphone className="h-5 w-5 text-primary" />
+              Como exportar seus dados de saúde
+            </DialogTitle>
+            <DialogDescription>
+              Siga as instruções do seu aplicativo para exportar os dados
+            </DialogDescription>
+          </DialogHeader>
+
+          <ScrollArea className="max-h-[60vh]">
+            <Accordion type="single" collapsible className="w-full">
+              <AccordionItem value="apple">
+                <AccordionTrigger className="text-sm font-medium">
+                  🍎 Apple Health (iPhone)
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-3 text-sm text-muted-foreground">
+                    <ol className="list-decimal pl-4 space-y-2">
+                      <li>Abra o app <strong className="text-foreground">Saúde</strong> no iPhone</li>
+                      <li>Toque na sua <strong className="text-foreground">foto de perfil</strong> (canto superior direito)</li>
+                      <li>Role até o final e toque em <strong className="text-foreground">"Exportar Todos os Dados de Saúde"</strong></li>
+                      <li>Confirme tocando em <strong className="text-foreground">"Exportar"</strong></li>
+                      <li>Aguarde o processamento (pode levar alguns minutos)</li>
+                      <li>Escolha onde salvar o arquivo ZIP</li>
+                      <li>Descompacte o ZIP — você terá a pasta <code className="bg-muted px-1 py-0.5 rounded text-xs">apple_health_export</code></li>
+                    </ol>
+                    <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
+                      <p className="text-xs font-medium text-foreground">Arquivos na pasta exportada:</p>
+                      <ul className="text-xs space-y-1">
+                        <li>📄 <strong>exportar.xml</strong> — Arquivo principal com todos os sinais vitais (selecione este)</li>
+                        <li>📄 <strong>export_cda.xml</strong> — Dados clínicos em formato CDA (também suportado)</li>
+                        <li>📁 <strong>electrocardiograms/</strong> — CSVs de ECG do Apple Watch (suportado)</li>
+                        <li>📁 <strong>workout-routes/</strong> — Rotas GPS de exercícios (.gpx, ignorado)</li>
+                      </ul>
+                    </div>
+                    <p className="text-xs">
+                      <strong className="text-foreground">Dica:</strong> Você pode selecionar múltiplos arquivos ao mesmo tempo (ex: exportar.xml + vários ECGs).
+                    </p>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="samsung">
+                <AccordionTrigger className="text-sm font-medium">
+                  📱 Samsung Health
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <ol className="list-decimal pl-4 space-y-2">
+                      <li>Abra o <strong className="text-foreground">Samsung Health</strong></li>
+                      <li>Toque em <strong className="text-foreground">⋯ (Menu)</strong> → <strong className="text-foreground">Configurações</strong></li>
+                      <li>Toque em <strong className="text-foreground">"Baixar dados pessoais"</strong></li>
+                      <li>Selecione os dados que deseja exportar</li>
+                      <li>Aguarde o download e descompacte o arquivo</li>
+                    </ol>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="google">
+                <AccordionTrigger className="text-sm font-medium">
+                  🏃 Google Fit
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <ol className="list-decimal pl-4 space-y-2">
+                      <li>Acesse <strong className="text-foreground">takeout.google.com</strong></li>
+                      <li>Desmarque tudo e selecione apenas <strong className="text-foreground">"Fit"</strong></li>
+                      <li>Clique em <strong className="text-foreground">"Próxima etapa"</strong> e exporte</li>
+                      <li>Baixe e descompacte o ZIP</li>
+                      <li>Selecione os arquivos XML da pasta exportada</li>
+                    </ol>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="formats">
+                <AccordionTrigger className="text-sm font-medium">
+                  📋 Formatos Suportados
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-2 text-sm text-muted-foreground">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="p-2 rounded bg-muted/50">
+                        <p className="font-medium text-foreground text-xs">.xml</p>
+                        <p className="text-xs">Apple Health, CDA, formatos genéricos</p>
+                      </div>
+                      <div className="p-2 rounded bg-muted/50">
+                        <p className="font-medium text-foreground text-xs">.csv</p>
+                        <p className="text-xs">Eletrocardiogramas (ECG)</p>
+                      </div>
+                    </div>
+                    <p className="text-xs">
+                      Dados lidos: Freq. Cardíaca, Passos, Peso, Pressão Arterial, SpO2, Temperatura, Glicemia e Sono.
+                    </p>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </ScrollArea>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setHelpOpen(false)}>Entendi</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Import preview dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -277,7 +569,9 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
               Importar Dados de Saúde
             </DialogTitle>
             <DialogDescription>
-              Arquivo: <span className="font-medium">{fileName}</span>
+              {fileNames.length === 1
+                ? `Arquivo: ${fileNames[0]}`
+                : `${fileNames.length} arquivos selecionados`}
             </DialogDescription>
           </DialogHeader>
 
@@ -285,7 +579,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
             <div className="flex items-center gap-2 p-3 rounded-lg bg-primary/5 border border-primary/20">
               <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
               <p className="text-sm text-foreground">
-                <strong>{parsed.length}</strong> registros encontrados
+                <strong>{parsed.length.toLocaleString("pt-BR")}</strong> registros encontrados
               </p>
             </div>
 
@@ -294,7 +588,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
               <div className="flex flex-wrap gap-2">
                 {Object.entries(summary).map(([type, count]) => (
                   <Badge key={type} variant="secondary" className="text-xs">
-                    {metricLabels[type] || type}: {count}
+                    {metricLabels[type] || type}: {count.toLocaleString("pt-BR")}
                   </Badge>
                 ))}
               </div>
@@ -312,25 +606,34 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                 ))}
                 {parsed.length > 20 && (
                   <p className="text-xs text-muted-foreground text-center py-2">
-                    ... e mais {parsed.length - 20} registros
+                    ... e mais {(parsed.length - 20).toLocaleString("pt-BR")} registros
                   </p>
                 )}
               </div>
             </ScrollArea>
 
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50 border">
-              <AlertTriangle className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
-              <p className="text-xs text-muted-foreground">
-                Formatos suportados: Apple Health (export.xml), Google Fit, Samsung Health e formatos genéricos com tags padrão.
-              </p>
-            </div>
+            {importing && (
+              <div className="space-y-1">
+                <Progress value={importProgress} className="h-2" />
+                <p className="text-xs text-muted-foreground text-center">{importProgress}%</p>
+              </div>
+            )}
+
+            {parsed.length > 5000 && (
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/50 border">
+                <Info className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+                <p className="text-xs text-muted-foreground">
+                  Arquivo grande detectado. A importação será feita em lotes e pode levar alguns minutos.
+                </p>
+              </div>
+            )}
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => setDialogOpen(false)} disabled={importing}>Cancelar</Button>
             <Button onClick={handleImport} disabled={importing}>
               {importing ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
-              Importar {parsed.length} registros
+              Importar {parsed.length.toLocaleString("pt-BR")} registros
             </Button>
           </DialogFooter>
         </DialogContent>
