@@ -295,6 +295,70 @@ function parseCdaXml(doc: Document): ParsedVital[] {
   return vitals;
 }
 
+function parseAppleHealthTextFallback(text: string): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
+  const recordRegex = /<Record\b[^>]*>/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = recordRegex.exec(text)) !== null) {
+    const tag = match[0];
+    const type = tag.match(/type="([^"]+)"/)?.[1];
+    if (!type) continue;
+
+    const mapping = resolveMetricMapping(type);
+    if (!mapping) continue;
+
+    const rawValue = tag.match(/value="([^"]+)"/)?.[1];
+    if (!rawValue) continue;
+    const value = parseFloat(rawValue.replace(",", "."));
+    if (isNaN(value)) continue;
+
+    const recorded_at = toIsoDate(tag.match(/startDate="([^"]+)"/)?.[1]);
+    const source = tag.match(/sourceName="([^"]+)"/)?.[1] || "Apple Health";
+
+    if (mapping.metric_type === "blood_pressure_systolic") {
+      const key = recorded_at.slice(0, 16);
+      const entry = bpMap.get(key) || { date: recorded_at, source };
+      entry.systolic = value;
+      bpMap.set(key, entry);
+      continue;
+    }
+
+    if (mapping.metric_type === "blood_pressure_diastolic") {
+      const key = recorded_at.slice(0, 16);
+      const entry = bpMap.get(key) || { date: recorded_at, source };
+      entry.diastolic = value;
+      bpMap.set(key, entry);
+      continue;
+    }
+
+    const finalValue = type.toLowerCase().includes("oxygensaturation") ? value * 100 : value;
+    vitals.push({
+      metric_type: mapping.metric_type,
+      value: finalValue,
+      unit: mapping.unit,
+      recorded_at,
+      source,
+    });
+  }
+
+  bpMap.forEach((entry) => {
+    if (entry.systolic != null) {
+      vitals.push({
+        metric_type: "blood_pressure",
+        value: entry.systolic,
+        value_secondary: entry.diastolic ?? null,
+        unit: "mmHg",
+        recorded_at: entry.date,
+        source: entry.source,
+      });
+    }
+  });
+
+  return vitals;
+}
+
 /** Parse ECG CSV files – extract heart rate average */
 function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
@@ -361,7 +425,11 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     // Check if it's Apple Health (use regex parser for large files)
     const sample = text.slice(0, 20000).toLowerCase();
     if (sample.includes("<healthdata") || sample.includes("hkquantitytypeidentifier") || sample.includes("hkcategorytypeidentifier") || sample.includes("<record") || lower.includes("exportar.xml") || lower.includes("export.xml")) {
-      return parseAppleHealthText(text);
+      try {
+        return parseAppleHealthText(text);
+      } catch {
+        return parseAppleHealthTextFallback(text);
+      }
     }
 
     // Generic XML via DOM
