@@ -11,25 +11,13 @@ import LabExams from "@/components/health/LabExams";
 import ImagingExams from "@/components/health/ImagingExams";
 import Prescriptions from "@/components/health/Prescriptions";
 import ProfessionalPortal from "@/pages/ProfessionalPortal";
-import Pricing from "@/pages/Pricing";
 import Docs from "@/pages/Docs";
 import Admin from "@/pages/Admin";
 import LgpdDashboard from "@/pages/LgpdDashboard";
 import ApiDocs from "@/pages/ApiDocs";
-import PopulationAnalytics from "@/pages/PopulationAnalytics";
 import HealthIntegration from "@/pages/HealthIntegration";
-import ClinicAgenda from "@/components/health/ClinicAgenda";
-import ClinicQueue from "@/components/health/ClinicQueue";
-import DigitalPrescription from "@/components/health/DigitalPrescription";
-import BedManagement from "@/components/health/BedManagement";
-import MultiUnit from "@/components/health/MultiUnit";
-import HospitalDashboard from "@/components/health/HospitalDashboard";
-import BeneficiaryManagement from "@/components/health/BeneficiaryManagement";
-import TISSAuthorization from "@/components/health/TISSAuthorization";
-import AuditPanel from "@/components/health/AuditPanel";
-import ProviderNetwork from "@/components/health/ProviderNetwork";
-import TriagePage from "@/components/health/TriagePage";
 import WearableVitals from "@/components/health/WearableVitals";
+import TriagePage from "@/components/health/TriagePage";
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -63,26 +51,11 @@ export default function Health() {
           <Route path="triage" element={<TriagePage />} />
           <Route path="vitals" element={<WearableVitals />} />
           <Route path="professional" element={<ProfessionalPortal />} />
-          <Route path="pricing" element={<Pricing />} />
           <Route path="docs" element={<Docs />} />
           <Route path="admin" element={<Admin />} />
           <Route path="lgpd" element={<LgpdDashboard />} />
           <Route path="api-docs" element={<ApiDocs />} />
-          <Route path="analytics" element={<PopulationAnalytics />} />
           <Route path="integrations/:type" element={<HealthIntegration />} />
-          {/* Clinic features */}
-          <Route path="clinic-agenda" element={<ClinicAgenda />} />
-          <Route path="clinic-queue" element={<ClinicQueue />} />
-          <Route path="digital-prescription" element={<DigitalPrescription />} />
-          {/* Hospital features */}
-          <Route path="bed-management" element={<BedManagement />} />
-          <Route path="multi-unit" element={<MultiUnit />} />
-          <Route path="hospital-dashboard" element={<HospitalDashboard />} />
-          {/* Insurer features */}
-          <Route path="beneficiaries" element={<BeneficiaryManagement />} />
-          <Route path="tiss-auth" element={<TISSAuthorization />} />
-          <Route path="audit" element={<AuditPanel />} />
-          <Route path="provider-network" element={<ProviderNetwork />} />
           <Route path="*" element={<Navigate to="/health" replace />} />
         </Routes>
       </HealthLayout>
