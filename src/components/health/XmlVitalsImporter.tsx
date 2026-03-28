@@ -5,11 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle } from "lucide-react";
+import { Upload, Loader2, FileUp, CheckCircle2, Info, Smartphone, HelpCircle, Archive } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import JSZip from "jszip";
 
 interface ParsedVital {
   metric_type: string;
