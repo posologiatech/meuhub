@@ -522,9 +522,16 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       <li>Role até o final e toque em <strong className="text-foreground">"Exportar Todos os Dados de Saúde"</strong></li>
                       <li>Confirme tocando em <strong className="text-foreground">"Exportar"</strong></li>
                       <li>Aguarde o processamento (pode levar alguns minutos)</li>
-                      <li>Escolha onde salvar o arquivo ZIP</li>
-                      <li>Descompacte o ZIP — você terá a pasta <code className="bg-muted px-1 py-0.5 rounded text-xs">apple_health_export</code></li>
+                      <li>Escolha onde salvar o arquivo <strong className="text-foreground">ZIP</strong></li>
                     </ol>
+                    <div className="p-3 rounded-lg bg-accent/50 border border-accent space-y-1 my-2">
+                      <p className="text-xs font-medium text-foreground flex items-center gap-1">
+                        <Archive className="h-3 w-3" /> Importação direta do ZIP
+                      </p>
+                      <p className="text-xs">
+                        Você pode importar o arquivo <strong>.zip</strong> diretamente — sem precisar descompactar! O sistema lê automaticamente todos os arquivos dentro do ZIP.
+                      </p>
+                    </div>
                     <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-1">
                       <p className="text-xs font-medium text-foreground">Arquivos na pasta exportada:</p>
                       <ul className="text-xs space-y-1">
