@@ -1,61 +1,118 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User, Session } from "@supabase/supabase-js";
 
-export function useAuth() {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminChecked, setAdminChecked] = useState(false);
+type AuthState = {
+  user: User | null;
+  session: Session | null;
+  loading: boolean;
+  isAdmin: boolean;
+  adminChecked: boolean;
+};
 
-  const checkAdmin = useCallback(async (userId: string): Promise<boolean> => {
-    try {
-      const { data, error } = await supabase.rpc("has_role", {
-        _user_id: userId,
-        _role: "admin",
-      });
-      if (error) {
-        console.error("has_role error:", error.message);
-        return false;
-      }
-      return !!data;
-    } catch (err) {
-      console.error("checkAdmin exception:", err);
+const INITIAL_STATE: AuthState = {
+  user: null,
+  session: null,
+  loading: true,
+  isAdmin: false,
+  adminChecked: false,
+};
+
+let authState: AuthState = INITIAL_STATE;
+let authInitialized = false;
+let authTimeout: ReturnType<typeof setTimeout> | null = null;
+const authListeners = new Set<(state: AuthState) => void>();
+const adminCache = new Map<string, boolean>();
+
+const emitAuthState = () => {
+  authListeners.forEach((listener) => listener(authState));
+};
+
+const setAuthState = (next: Partial<AuthState>) => {
+  authState = { ...authState, ...next };
+  emitAuthState();
+};
+
+const checkAdmin = async (userId: string): Promise<boolean> => {
+  const cached = adminCache.get(userId);
+  if (cached !== undefined) return cached;
+
+  try {
+    const { data, error } = await supabase.rpc("has_role", {
+      _user_id: userId,
+      _role: "admin",
+    });
+    if (error) {
+      console.error("has_role error:", error.message);
+      adminCache.set(userId, false);
       return false;
     }
-  }, []);
+    const isAdmin = !!data;
+    adminCache.set(userId, isAdmin);
+    return isAdmin;
+  } catch (err) {
+    console.error("checkAdmin exception:", err);
+    adminCache.set(userId, false);
+    return false;
+  }
+};
+
+const resolveSession = async (session: Session | null) => {
+  setAuthState({ session, user: session?.user ?? null });
+
+  if (!session?.user) {
+    setAuthState({ isAdmin: false, adminChecked: true, loading: false });
+    if (authTimeout) {
+      clearTimeout(authTimeout);
+      authTimeout = null;
+    }
+    return;
+  }
+
+  const expectedUserId = session.user.id;
+  const isAdmin = await checkAdmin(expectedUserId);
+
+  if (authState.user?.id !== expectedUserId) return;
+
+  setAuthState({ isAdmin, adminChecked: true, loading: false });
+  if (authTimeout) {
+    clearTimeout(authTimeout);
+    authTimeout = null;
+  }
+};
+
+const initializeAuth = () => {
+  if (authInitialized) return;
+  authInitialized = true;
+
+  authTimeout = setTimeout(() => {
+    setAuthState({ loading: false, adminChecked: true });
+  }, 5000);
+
+  void supabase.auth
+    .getSession()
+    .then(({ data: { session } }) => resolveSession(session))
+    .catch(() => setAuthState({ loading: false, adminChecked: true, isAdmin: false }));
+
+  supabase.auth.onAuthStateChange((_event, session) => {
+    void resolveSession(session);
+  });
+};
+
+export function useAuth() {
+  const [localState, setLocalState] = useState<AuthState>(authState);
 
   useEffect(() => {
-    let mounted = true;
+    initializeAuth();
 
-    const timeout = setTimeout(() => {
-      if (mounted) { setLoading(false); setAdminChecked(true); }
-    }, 5000);
+    const listener = (state: AuthState) => setLocalState(state);
+    authListeners.add(listener);
+    setLocalState(authState);
 
-    const resolve = async (s: Session | null) => {
-      if (!mounted) return;
-      setSession(s);
-      setUser(s?.user ?? null);
-      if (s?.user) {
-        const admin = await checkAdmin(s.user.id);
-        if (mounted) setIsAdmin(admin);
-      } else {
-        setIsAdmin(false);
-      }
-      if (mounted) { setAdminChecked(true); setLoading(false); clearTimeout(timeout); }
+    return () => {
+      authListeners.delete(listener);
     };
-
-    supabase.auth.getSession()
-      .then(({ data: { session: s } }) => resolve(s))
-      .catch(() => { if (mounted) { setLoading(false); setAdminChecked(true); } });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, s) => { resolve(s); }
-    );
-
-    return () => { mounted = false; clearTimeout(timeout); subscription.unsubscribe(); };
-  }, [checkAdmin]);
+  }, []);
 
   const signIn = async (email: string, password: string) => {
     try {
@@ -91,11 +148,23 @@ export function useAuth() {
 
   const signOut = async () => {
     await supabase.auth.signOut();
-    setIsAdmin(false);
-    setAdminChecked(false);
-    setUser(null);
-    setSession(null);
+    setAuthState({
+      user: null,
+      session: null,
+      isAdmin: false,
+      adminChecked: true,
+      loading: false,
+    });
   };
 
-  return { user, session, loading, isAdmin, adminChecked, signIn, signInWithGoogle, signOut };
+  return {
+    user: localState.user,
+    session: localState.session,
+    loading: localState.loading,
+    isAdmin: localState.isAdmin,
+    adminChecked: localState.adminChecked,
+    signIn,
+    signInWithGoogle,
+    signOut,
+  };
 }
