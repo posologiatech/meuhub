@@ -73,8 +73,8 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
 
-  // Use regex to extract <Record .../> entries – much faster than DOMParser for huge files
-  const recordRegex = /<Record\s+([^>]+)\/>/g;
+  // Use regex to extract <Record .../> AND <Record ...>...</Record> entries
+  const recordRegex = /<Record\s+([^>]+?)(?:\/>|>[\s\S]*?<\/Record>)/g;
   let match: RegExpExecArray | null;
 
   while ((match = recordRegex.exec(text)) !== null) {
@@ -126,7 +126,7 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   }
 
   // Sleep analysis – calculate duration from startDate/endDate
-  const sleepRegex = /<Record\s+[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*\/>/g;
+  const sleepRegex = /<Record\s+[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?(?:\/>|>[\s\S]*?<\/Record>)/g;
   let sleepMatch: RegExpExecArray | null;
   while ((sleepMatch = sleepRegex.exec(text)) !== null) {
     const attrs = sleepMatch[0];
@@ -285,7 +285,7 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     }
 
     // Check if it's Apple Health (use regex parser for large files)
-    if (text.includes("HealthData") || text.includes("HKQuantityTypeIdentifier") || text.includes("HKCategoryTypeIdentifier")) {
+    if (text.includes("HealthData") || text.includes("HKQuantityTypeIdentifier") || text.includes("HKCategoryTypeIdentifier") || text.includes("<Record") || text.includes("apple_health_export")) {
       return parseAppleHealthText(text);
     }
 
@@ -348,10 +348,12 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
 
     for (const entry of entries) {
       const lower = entry.name.toLowerCase();
-      // Skip non-data files
-      if (lower.endsWith(".gpx") || lower.includes("__macosx") || lower.includes(".ds_store")) continue;
+      // Skip non-data files and directories
+      if (lower.includes("__macosx") || lower.includes(".ds_store") || lower.includes("metadata") || lower.endsWith(".gpx") || lower.endsWith(".json")) continue;
       // Only process xml and csv
       if (!lower.endsWith(".xml") && !lower.endsWith(".csv")) continue;
+      // Skip workout route files (large GPX-like XML files with no vitals)
+      if (lower.includes("workout-routes") || lower.includes("route_")) continue;
 
       names.push(entry.name.split("/").pop() || entry.name);
 
