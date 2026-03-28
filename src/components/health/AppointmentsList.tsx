@@ -103,45 +103,18 @@ export default function AppointmentsList() {
     };
 
     let error;
-    let appointmentId = editing.id;
-    let existingGoogleEventId: string | null = null;
 
     if (editing.id) {
-      // Get existing google_event_id for update
-      const existing = list.find(a => a.id === editing.id);
-      existingGoogleEventId = existing?.google_event_id || null;
       ({ error } = await supabase.from("appointments").update(payload).eq("id", editing.id));
     } else {
-      const { data, error: insertError } = await supabase.from("appointments").insert(payload).select("id").single();
+      const { error: insertError } = await supabase.from("appointments").insert(payload).select("id").single();
       error = insertError;
-      if (data) appointmentId = data.id;
     }
 
     if (error) {
       setSaving(false);
       toast({ title: "Erro", description: error.message, variant: "destructive" });
       return;
-    }
-
-    // Find professional name for calendar event
-    const prof = professionals.find(p => p.id === editing.professional_id);
-    const calendarAppointment = {
-      date_time: new Date(editing.date_time).toISOString(),
-      professional_name: prof?.full_name || "",
-      specialty: prof?.specialty || "",
-      clinic_name: editing.clinic_name,
-      clinic_address: editing.clinic_address,
-      clinic_phone: editing.clinic_phone,
-      chief_complaint: editing.chief_complaint,
-      notes: editing.notes,
-    };
-
-    const action = editing.id ? "update" : "create";
-    const calResult = await syncGoogleCalendar(action, calendarAppointment, existingGoogleEventId);
-
-    // Save google_event_id if we got one
-    if (calResult?.event_id && appointmentId) {
-      await supabase.from("appointments").update({ google_event_id: calResult.event_id } as any).eq("id", appointmentId);
     }
 
     setSaving(false);
@@ -151,15 +124,10 @@ export default function AppointmentsList() {
   };
 
   const handleDelete = async (id: string) => {
-    const appointment = list.find(a => a.id === id);
     const { error } = await supabase.from("appointments").delete().eq("id", id);
     if (error) {
       toast({ title: "Erro", description: error.message, variant: "destructive" });
     } else {
-      // Try to remove from Google Calendar
-      if (appointment?.google_event_id) {
-        await syncGoogleCalendar("delete", {}, appointment.google_event_id);
-      }
       toast({ title: "Consulta removida" });
       fetchAll();
     }
