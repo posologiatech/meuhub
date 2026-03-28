@@ -246,7 +246,7 @@ export default function LgpdDashboard() {
           <TabsTrigger value="portability">
             <Download className="h-3.5 w-3.5 mr-1.5" />Meus Dados
           </TabsTrigger>
-        </Tabs>
+        </TabsList>
 
         {/* Consents */}
         <TabsContent value="consents" className="space-y-3">
