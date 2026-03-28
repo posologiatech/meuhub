@@ -1,23 +1,33 @@
-import { useEffect } from "react";
+import { useEffect, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { PatientProvider } from "@/contexts/PatientContext";
 import HealthLayout from "@/components/health/HealthLayout";
-import HealthDashboard from "@/components/health/HealthDashboard";
-import PatientForm from "@/components/health/PatientForm";
-import ProfessionalsList from "@/components/health/ProfessionalsList";
-import AppointmentsList from "@/components/health/AppointmentsList";
-import LabExams from "@/components/health/LabExams";
-import ImagingExams from "@/components/health/ImagingExams";
-import Prescriptions from "@/components/health/Prescriptions";
-import ProfessionalPortal from "@/pages/ProfessionalPortal";
-import Docs from "@/pages/Docs";
-import Admin from "@/pages/Admin";
-import LgpdDashboard from "@/pages/LgpdDashboard";
-import ApiDocs from "@/pages/ApiDocs";
-import HealthIntegration from "@/pages/HealthIntegration";
-import WearableVitals from "@/components/health/WearableVitals";
-import TriagePage from "@/components/health/TriagePage";
+import { Loader2 } from "lucide-react";
+
+const HealthDashboard = lazy(() => import("@/components/health/HealthDashboard"));
+const PatientForm = lazy(() => import("@/components/health/PatientForm"));
+const ProfessionalsList = lazy(() => import("@/components/health/ProfessionalsList"));
+const AppointmentsList = lazy(() => import("@/components/health/AppointmentsList"));
+const LabExams = lazy(() => import("@/components/health/LabExams"));
+const ImagingExams = lazy(() => import("@/components/health/ImagingExams"));
+const Prescriptions = lazy(() => import("@/components/health/Prescriptions"));
+const ProfessionalPortal = lazy(() => import("@/pages/ProfessionalPortal"));
+const Docs = lazy(() => import("@/pages/Docs"));
+const Admin = lazy(() => import("@/pages/Admin"));
+const LgpdDashboard = lazy(() => import("@/pages/LgpdDashboard"));
+const ApiDocs = lazy(() => import("@/pages/ApiDocs"));
+const HealthIntegration = lazy(() => import("@/pages/HealthIntegration"));
+const WearableVitals = lazy(() => import("@/components/health/WearableVitals"));
+const TriagePage = lazy(() => import("@/components/health/TriagePage"));
+
+function PageLoader() {
+  return (
+    <div className="flex items-center justify-center py-20">
+      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+    </div>
+  );
+}
 
 export default function Health() {
   const { user, loading } = useAuth();
@@ -40,24 +50,26 @@ export default function Health() {
   return (
     <PatientProvider>
       <HealthLayout>
-        <Routes>
-          <Route index element={<HealthDashboard />} />
-          <Route path="patient" element={<PatientForm />} />
-          <Route path="professionals" element={<ProfessionalsList />} />
-          <Route path="appointments" element={<AppointmentsList />} />
-          <Route path="exams" element={<LabExams />} />
-          <Route path="imaging" element={<ImagingExams />} />
-          <Route path="prescriptions" element={<Prescriptions />} />
-          <Route path="triage" element={<TriagePage />} />
-          <Route path="vitals" element={<WearableVitals />} />
-          <Route path="professional" element={<ProfessionalPortal />} />
-          <Route path="docs" element={<Docs />} />
-          <Route path="admin" element={<Admin />} />
-          <Route path="lgpd" element={<LgpdDashboard />} />
-          <Route path="api-docs" element={<ApiDocs />} />
-          <Route path="integrations/:type" element={<HealthIntegration />} />
-          <Route path="*" element={<Navigate to="/health" replace />} />
-        </Routes>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route index element={<HealthDashboard />} />
+            <Route path="patient" element={<PatientForm />} />
+            <Route path="professionals" element={<ProfessionalsList />} />
+            <Route path="appointments" element={<AppointmentsList />} />
+            <Route path="exams" element={<LabExams />} />
+            <Route path="imaging" element={<ImagingExams />} />
+            <Route path="prescriptions" element={<Prescriptions />} />
+            <Route path="triage" element={<TriagePage />} />
+            <Route path="vitals" element={<WearableVitals />} />
+            <Route path="professional" element={<ProfessionalPortal />} />
+            <Route path="docs" element={<Docs />} />
+            <Route path="admin" element={<Admin />} />
+            <Route path="lgpd" element={<LgpdDashboard />} />
+            <Route path="api-docs" element={<ApiDocs />} />
+            <Route path="integrations/:type" element={<HealthIntegration />} />
+            <Route path="*" element={<Navigate to="/health" replace />} />
+          </Routes>
+        </Suspense>
       </HealthLayout>
     </PatientProvider>
   );
