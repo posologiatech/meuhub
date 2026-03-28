@@ -68,13 +68,86 @@ const metricLabels: Record<string, string> = {
   sleep_hours: "Horas de Sono",
 };
 
+function decodeFileText(bytes: Uint8Array): string {
+  const looksLikeHealthData = (text: string) => {
+    const sample = text.slice(0, 10000).toLowerCase();
+    return (
+      sample.includes("<healthdata") ||
+      sample.includes("<clinicaldocument") ||
+      sample.includes("<record") ||
+      sample.includes("hkquantitytypeidentifier") ||
+      sample.includes("hkcategorytypeidentifier") ||
+      sample.includes("average heart rate")
+    );
+  };
+
+  const encodings = ["utf-8", "utf-16le", "utf-16be", "windows-1252"];
+  let fallback = "";
+
+  for (const encoding of encodings) {
+    try {
+      const decoded = new TextDecoder(encoding).decode(bytes);
+      if (!fallback) fallback = decoded;
+      if (looksLikeHealthData(decoded)) return decoded;
+    } catch {
+      // Try next encoding
+    }
+  }
+
+  return fallback;
+}
+
+function parseDateFlexible(value?: string): Date | null {
+  if (!value) return null;
+  const raw = value.trim();
+  const normalized = raw
+    .replace(/^([0-9]{4}-[0-9]{2}-[0-9]{2})\s+/, "$1T")
+    .replace(/\sGMT([+-][0-9]{4})$/, "$1")
+    .replace(/([+-][0-9]{2})([0-9]{2})$/, "$1:$2");
+
+  const candidates = [raw, normalized];
+  for (const candidate of candidates) {
+    const date = new Date(candidate);
+    if (!isNaN(date.getTime())) return date;
+  }
+  return null;
+}
+
+function toIsoDate(value?: string): string {
+  return parseDateFlexible(value)?.toISOString() || new Date().toISOString();
+}
+
+function resolveMetricMapping(type: string) {
+  const direct = typeMapping[type] || typeMapping[type.toLowerCase()];
+  if (direct) return direct;
+
+  const normalized = type.toLowerCase();
+  if (normalized.includes("bloodpressuresystolic") || normalized.includes("systolic")) {
+    return { metric_type: "blood_pressure_systolic", unit: "mmHg" };
+  }
+  if (normalized.includes("bloodpressurediastolic") || normalized.includes("diastolic")) {
+    return { metric_type: "blood_pressure_diastolic", unit: "mmHg" };
+  }
+  if (normalized.includes("heartrate")) return { metric_type: "heart_rate", unit: "bpm" };
+  if (normalized.includes("step") || normalized.includes("stepcount")) return { metric_type: "steps", unit: "passos" };
+  if (normalized.includes("bodymass") || normalized.includes("weight")) return { metric_type: "weight", unit: "kg" };
+  if (normalized.includes("temperature")) return { metric_type: "temperature", unit: "°C" };
+  if (normalized.includes("oxygen") || normalized.includes("spo2") || normalized.includes("saturation")) {
+    return { metric_type: "spo2", unit: "%" };
+  }
+  if (normalized.includes("glucose") || normalized.includes("glycemia")) return { metric_type: "blood_glucose", unit: "mg/dL" };
+  if (normalized.includes("sleep")) return { metric_type: "sleep_hours", unit: "h" };
+
+  return null;
+}
+
 /** Parse Apple Health exportar.xml / export.xml – handles very large files via regex streaming */
 function parseAppleHealthText(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
 
-  // Use regex to extract <Record .../> AND <Record ...>...</Record> entries
-  const recordRegex = /<Record\s+([^>]+?)(?:\/>|>[\s\S]*?<\/Record>)/g;
+  // Parse opening tag attributes for both <Record .../> and <Record ...>
+  const recordRegex = /<Record\s+([^>]*?)\/?>/g;
   let match: RegExpExecArray | null;
 
   while ((match = recordRegex.exec(text)) !== null) {
@@ -84,18 +157,18 @@ function parseAppleHealthText(text: string): ParsedVital[] {
     if (!typeMatch) continue;
     const type = typeMatch[1];
 
-    const mapping = typeMapping[type];
+    const mapping = resolveMetricMapping(type);
     if (!mapping) continue;
 
     const valueMatch = attrs.match(/value="([^"]+)"/);
     if (!valueMatch) continue;
-    const value = parseFloat(valueMatch[1]);
+    const value = parseFloat(valueMatch[1].replace(",", "."));
     if (isNaN(value)) continue;
 
     const dateMatch = attrs.match(/startDate="([^"]+)"/);
     const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
     const source = sourceMatch ? sourceMatch[1] : "Apple Health";
-    const recorded_at = dateMatch ? new Date(dateMatch[1]).toISOString() : new Date().toISOString();
+    const recorded_at = toIsoDate(dateMatch?.[1]);
 
     // Blood pressure – pair systolic/diastolic
     if (type === "HKQuantityTypeIdentifierBloodPressureSystolic") {
@@ -126,16 +199,17 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   }
 
   // Sleep analysis – calculate duration from startDate/endDate
-  const sleepRegex = /<Record\s+[^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?(?:\/>|>[\s\S]*?<\/Record>)/g;
+  const sleepRegex = /<Record\s+([^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?)\/?>/g;
   let sleepMatch: RegExpExecArray | null;
   while ((sleepMatch = sleepRegex.exec(text)) !== null) {
-    const attrs = sleepMatch[0];
+    const attrs = sleepMatch[1];
     const startMatch = attrs.match(/startDate="([^"]+)"/);
     const endMatch = attrs.match(/endDate="([^"]+)"/);
     const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
     if (startMatch && endMatch) {
-      const start = new Date(startMatch[1]);
-      const end = new Date(endMatch[1]);
+      const start = parseDateFlexible(startMatch[1]);
+      const end = parseDateFlexible(endMatch[1]);
+      if (!start || !end) continue;
       const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
       if (hours > 0 && hours < 24) {
         vitals.push({
@@ -187,7 +261,7 @@ function parseCdaXml(doc: Document): ParsedVital[] {
 
     const unit = valueEl.getAttribute("unit") || "";
     const dateStr = timeEl?.getAttribute("value") || "";
-    const recorded_at = dateStr ? new Date(dateStr).toISOString() : new Date().toISOString();
+    const recorded_at = toIsoDate(dateStr);
 
     // Map LOINC codes or display names to our types
     let metric_type = "";
@@ -255,7 +329,7 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
       metric_type: "heart_rate",
       value: avgHr,
       unit: "bpm",
-      recorded_at: dateStr ? new Date(dateStr).toISOString() : new Date().toISOString(),
+      recorded_at: toIsoDate(dateStr),
       source: "ECG Apple Watch",
     });
   }
@@ -285,7 +359,8 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     }
 
     // Check if it's Apple Health (use regex parser for large files)
-    if (text.includes("HealthData") || text.includes("HKQuantityTypeIdentifier") || text.includes("HKCategoryTypeIdentifier") || text.includes("<Record") || text.includes("apple_health_export")) {
+    const sample = text.slice(0, 20000).toLowerCase();
+    if (sample.includes("<healthdata") || sample.includes("hkquantitytypeidentifier") || sample.includes("hkcategorytypeidentifier") || sample.includes("<record") || lower.includes("exportar.xml") || lower.includes("export.xml")) {
       return parseAppleHealthText(text);
     }
 
@@ -301,9 +376,10 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
             const vitals: ParsedVital[] = [];
             found.forEach((el) => {
               const type = el.getAttribute("type") || el.getAttribute("metric_type") || el.getAttribute("name") || el.tagName;
-              const mapping = typeMapping[type] || typeMapping[type.toLowerCase()];
+              const mapping = resolveMetricMapping(type);
               if (!mapping) return;
-              const value = parseFloat(el.getAttribute("value") || el.textContent || "");
+              const rawValue = el.getAttribute("value") || el.textContent || "";
+              const value = parseFloat(rawValue.replace(",", "."));
               if (isNaN(value)) return;
               const ds = el.getAttribute("date") || el.getAttribute("startDate") || el.getAttribute("recorded_at") || "";
               const src = el.getAttribute("source") || el.getAttribute("sourceName") || "XML Import";
@@ -312,7 +388,7 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
                 value,
                 value_secondary: el.getAttribute("value_secondary") ? parseFloat(el.getAttribute("value_secondary")!) : null,
                 unit: mapping.unit,
-                recorded_at: ds ? new Date(ds).toISOString() : new Date().toISOString(),
+                recorded_at: toIsoDate(ds),
                 source: src,
               });
             });
@@ -342,9 +418,12 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
   const [parsing, setParsing] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
 
-  const processFileEntries = async (entries: { name: string; getText: () => Promise<string> }[]): Promise<{ names: string[]; records: ParsedVital[] }> => {
+  const processFileEntries = async (
+    entries: { name: string; getBytes: () => Promise<Uint8Array> }[],
+  ): Promise<{ names: string[]; records: ParsedVital[]; parseErrors: string[] }> => {
     const names: string[] = [];
     let allRecords: ParsedVital[] = [];
+    const parseErrors: string[] = [];
 
     for (const entry of entries) {
       const lower = entry.name.toLowerCase();
@@ -358,15 +437,16 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       names.push(entry.name.split("/").pop() || entry.name);
 
       try {
-        const text = await entry.getText();
+        const bytes = await entry.getBytes();
+        const text = decodeFileText(bytes);
         const records = parseFileContent(text, entry.name);
         allRecords = allRecords.concat(records);
       } catch {
-        // Skip individual file errors
+        parseErrors.push(entry.name.split("/").pop() || entry.name);
       }
     }
 
-    return { names, records: allRecords };
+    return { names, records: allRecords, parseErrors };
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -378,6 +458,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
     try {
       let allNames: string[] = [];
       let allRecords: ParsedVital[] = [];
+      let parseErrors: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
@@ -385,28 +466,30 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
         if (file.name.toLowerCase().endsWith(".zip")) {
           // Extract ZIP and process all files inside
           const zip = await JSZip.loadAsync(file);
-          const entries: { name: string; getText: () => Promise<string> }[] = [];
+          const entries: { name: string; getBytes: () => Promise<Uint8Array> }[] = [];
 
           zip.forEach((relativePath, zipEntry) => {
             if (!zipEntry.dir) {
               entries.push({
                 name: relativePath,
-                getText: () => zipEntry.async("string"),
+                getBytes: () => zipEntry.async("uint8array"),
               });
             }
           });
 
-          const { names, records } = await processFileEntries(entries);
+          const { names, records, parseErrors: fileErrors } = await processFileEntries(entries);
           allNames.push(`${file.name} (${names.length} arquivos)`);
           allRecords = allRecords.concat(records);
+          parseErrors = parseErrors.concat(fileErrors);
         } else {
           // Process individual file
-          const { names, records } = await processFileEntries([{
+          const { names, records, parseErrors: fileErrors } = await processFileEntries([{
             name: file.name,
-            getText: () => file.text(),
+            getBytes: async () => new Uint8Array(await file.arrayBuffer()),
           }]);
           allNames = allNames.concat(names);
           allRecords = allRecords.concat(records);
+          parseErrors = parseErrors.concat(fileErrors);
         }
       }
 
@@ -414,7 +497,8 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       setFileNames(allNames);
 
       if (allRecords.length === 0) {
-        toast({ title: "Nenhum registro encontrado", description: "Os arquivos não contêm dados de saúde reconhecidos.", variant: "destructive" });
+        const failedHint = parseErrors.length > 0 ? ` (${parseErrors.slice(0, 3).join(", ")}${parseErrors.length > 3 ? ", ..." : ""})` : "";
+        toast({ title: "Nenhum registro encontrado", description: `Os arquivos não contêm dados de saúde reconhecidos${failedHint}.`, variant: "destructive" });
         return;
       }
 
