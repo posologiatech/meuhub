@@ -266,6 +266,7 @@ function pushMergedBloodPressure(bpMap: Map<string, BloodPressureBucket>, vitals
 
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5MB per chunk
 const OVERLAP = 2000; // overlap chars to avoid splitting records at boundaries
+const LARGE_XML_STREAM_THRESHOLD = 100 * 1024 * 1024; // 100MB
 
 function parseAppleHealthChunked(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
@@ -298,50 +299,95 @@ function parseAppleHealthChunked(text: string): ParsedVital[] {
   return vitals;
 }
 
+function createTextDecoderFromBom(bytes: Uint8Array): TextDecoder {
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le");
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be");
+  }
+  return new TextDecoder("utf-8");
+}
+
+function parseAppleRecordsChunk(
+  chunk: string,
+  seenKeys: Set<string>,
+  bpMap: Map<string, BloodPressureBucket>,
+  vitals: ParsedVital[],
+) {
+  const recordRegex = /<record\b([^>]*?)\/?>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = recordRegex.exec(chunk)) !== null) {
+    parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
+  }
+}
+
 function parseAppleHealthFromBytes(bytes: Uint8Array): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, BloodPressureBucket>();
   const seenKeys = new Set<string>();
-  const decoder = new TextDecoder("utf-8");
+  const decoder = createTextDecoderFromBom(bytes);
   const BYTE_CHUNK_SIZE = 2 * 1024 * 1024;
   let carry = "";
 
   for (let offset = 0; offset < bytes.length; offset += BYTE_CHUNK_SIZE) {
     const end = Math.min(offset + BYTE_CHUNK_SIZE, bytes.length);
-    const isLast = end >= bytes.length;
-    const decoded = decoder.decode(bytes.slice(offset, end), { stream: !isLast });
-    let chunk = carry + decoded;
+    const decoded = decoder.decode(bytes.slice(offset, end), { stream: end < bytes.length });
+    const combined = carry + decoded;
+    const splitAt = combined.lastIndexOf(">");
 
-    if (!isLast) {
-      const splitAt = chunk.lastIndexOf("/>");
-      if (splitAt >= 0) {
-        carry = chunk.slice(splitAt + 2);
-        chunk = chunk.slice(0, splitAt + 2);
-      } else {
-        carry = chunk.slice(-OVERLAP);
-        chunk = chunk.slice(0, -OVERLAP);
-      }
-    } else {
-      carry = "";
+    if (splitAt < 0) {
+      carry = combined.slice(-OVERLAP);
+      continue;
     }
 
-    const recordRegex = /<record\b([^>]*?)\/?>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = recordRegex.exec(chunk)) !== null) {
-      parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
-    }
+    const safeChunk = combined.slice(0, splitAt + 1);
+    carry = combined.slice(splitAt + 1);
+    parseAppleRecordsChunk(safeChunk, seenKeys, bpMap, vitals);
   }
 
   if (carry) {
-    const recordRegex = /<record\b([^>]*?)\/?>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = recordRegex.exec(carry)) !== null) {
-      parseAppleHealthRecordAttrs(match[1], seenKeys, bpMap, vitals);
-    }
+    parseAppleRecordsChunk(carry, seenKeys, bpMap, vitals);
   }
 
   pushMergedBloodPressure(bpMap, vitals);
 
+  return vitals;
+}
+
+async function parseAppleHealthFromBlob(blob: Blob): Promise<ParsedVital[]> {
+  const vitals: ParsedVital[] = [];
+  const bpMap = new Map<string, BloodPressureBucket>();
+  const seenKeys = new Set<string>();
+  const reader = blob.stream().getReader();
+
+  let decoder: TextDecoder | null = null;
+  let carry = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+
+    if (!decoder) decoder = createTextDecoderFromBom(value);
+    const decoded = decoder.decode(value, { stream: true });
+    const combined = carry + decoded;
+    const splitAt = combined.lastIndexOf(">");
+
+    if (splitAt < 0) {
+      carry = combined.slice(-OVERLAP);
+      continue;
+    }
+
+    const safeChunk = combined.slice(0, splitAt + 1);
+    carry = combined.slice(splitAt + 1);
+    parseAppleRecordsChunk(safeChunk, seenKeys, bpMap, vitals);
+  }
+
+  if (decoder) {
+    const tail = carry + decoder.decode();
+    if (tail) parseAppleRecordsChunk(tail, seenKeys, bpMap, vitals);
+  }
+
+  pushMergedBloodPressure(bpMap, vitals);
   return vitals;
 }
 
@@ -782,6 +828,36 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
           allRecords = allRecords.concat(records);
           parseErrors = parseErrors.concat(fileErrors);
         } else {
+          const lowerName = file.name.toLowerCase();
+          const isLargeXml = lowerName.endsWith(".xml") && file.size > LARGE_XML_STREAM_THRESHOLD;
+          const isAppleMainXml =
+            lowerName.includes("exportar.xml") ||
+            lowerName.includes("export.xml") ||
+            lowerName.includes("healthdata");
+          const isCdaXml = lowerName.includes("export_cda") || lowerName.includes("cda");
+
+          if (isLargeXml && isAppleMainXml) {
+            const shortName = relativeName.split("/").pop() || relativeName;
+            allNames.push(shortName);
+            console.log(`[VitalsImporter] Streaming large file from disk: ${shortName} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
+            try {
+              const records = await parseAppleHealthFromBlob(file);
+              console.log(`[VitalsImporter] Found ${records.length} records in ${shortName} (file stream)`);
+              allRecords = allRecords.concat(records);
+            } catch (err) {
+              console.warn(`[VitalsImporter] Stream parse failed for ${shortName}:`, err);
+              parseErrors.push(shortName);
+            }
+            continue;
+          }
+
+          if (isLargeXml && isCdaXml) {
+            const shortName = relativeName.split("/").pop() || relativeName;
+            console.log(`[VitalsImporter] Skipping huge CDA file to avoid browser memory crash: ${shortName}`);
+            parseErrors.push(`${shortName} (ignorado - muito grande)`);
+            continue;
+          }
+
           const { names, records, parseErrors: fileErrors } = await processFileEntries([{
             name: relativeName,
             getBytes: async () => new Uint8Array(await file.arrayBuffer()),
