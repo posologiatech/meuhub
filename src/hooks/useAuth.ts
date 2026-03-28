@@ -81,22 +81,36 @@ const resolveSession = async (session: Session | null) => {
   }
 };
 
+const isOAuthCallback = () => {
+  const hash = window.location.hash;
+  const search = window.location.search;
+  return hash.includes("access_token") || search.includes("code=");
+};
+
 const initializeAuth = () => {
   if (authInitialized) return;
   authInitialized = true;
 
+  const oauthPending = isOAuthCallback();
+
   authTimeout = setTimeout(() => {
     setAuthState({ loading: false, adminChecked: true });
-  }, 5000);
+  }, oauthPending ? 10000 : 5000);
 
-  void supabase.auth
-    .getSession()
-    .then(({ data: { session } }) => resolveSession(session))
-    .catch(() => setAuthState({ loading: false, adminChecked: true, isAdmin: false }));
-
+  // Set up the listener BEFORE getSession so we don't miss events
   supabase.auth.onAuthStateChange((_event, session) => {
     void resolveSession(session);
   });
+
+  if (!oauthPending) {
+    // Normal flow: restore session from storage
+    void supabase.auth
+      .getSession()
+      .then(({ data: { session } }) => resolveSession(session))
+      .catch(() => setAuthState({ loading: false, adminChecked: true, isAdmin: false }));
+  }
+  // For OAuth callbacks, we rely on onAuthStateChange to deliver the session
+  // after Supabase processes the URL tokens
 };
 
 export function useAuth() {
