@@ -68,6 +68,23 @@ const metricLabels: Record<string, string> = {
   sleep_hours: "Horas de Sono",
 };
 
+function getXmlAttribute(attrs: string, attribute: string): string | null {
+  const regex = new RegExp(`${attribute}\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))`, "i");
+  const match = attrs.match(regex);
+  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null;
+}
+
+function toNumber(raw?: string | null): number | null {
+  if (!raw) return null;
+  const normalized = raw
+    .trim()
+    .replace(",", ".")
+    .replace(/[^0-9.+-]/g, "");
+  if (!normalized) return null;
+  const value = Number.parseFloat(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+
 function decodeFileText(bytes: Uint8Array): string {
   const looksLikeHealthData = (text: string) => {
     const sample = text.slice(0, 10000).toLowerCase();
@@ -147,38 +164,37 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
 
   // Parse opening tag attributes for both <Record .../> and <Record ...>
-  const recordRegex = /<Record\s+([^>]*?)\/?>/g;
+  const recordRegex = /<record\b([^>]*?)\/?>/gi;
   let match: RegExpExecArray | null;
 
   while ((match = recordRegex.exec(text)) !== null) {
     const attrs = match[1];
 
-    const typeMatch = attrs.match(/type="([^"]+)"/);
-    if (!typeMatch) continue;
-    const type = typeMatch[1];
+    const type = getXmlAttribute(attrs, "type");
+    if (!type) continue;
 
     const mapping = resolveMetricMapping(type);
     if (!mapping) continue;
 
-    const valueMatch = attrs.match(/value="([^"]+)"/);
-    if (!valueMatch) continue;
-    const value = parseFloat(valueMatch[1].replace(",", "."));
-    if (isNaN(value)) continue;
+    const value = toNumber(getXmlAttribute(attrs, "value"));
+    if (value == null) continue;
 
-    const dateMatch = attrs.match(/startDate="([^"]+)"/);
-    const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
-    const source = sourceMatch ? sourceMatch[1] : "Apple Health";
-    const recorded_at = toIsoDate(dateMatch?.[1]);
+    const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
+    const recorded_at = toIsoDate(
+      getXmlAttribute(attrs, "startDate") ||
+        getXmlAttribute(attrs, "creationDate") ||
+        getXmlAttribute(attrs, "date"),
+    );
 
     // Blood pressure – pair systolic/diastolic
-    if (type === "HKQuantityTypeIdentifierBloodPressureSystolic") {
+    if (mapping.metric_type === "blood_pressure_systolic") {
       const key = recorded_at.slice(0, 16);
       const entry = bpMap.get(key) || { date: recorded_at, source };
       entry.systolic = value;
       bpMap.set(key, entry);
       continue;
     }
-    if (type === "HKQuantityTypeIdentifierBloodPressureDiastolic") {
+    if (mapping.metric_type === "blood_pressure_diastolic") {
       const key = recorded_at.slice(0, 16);
       const entry = bpMap.get(key) || { date: recorded_at, source };
       entry.diastolic = value;
@@ -187,7 +203,7 @@ function parseAppleHealthText(text: string): ParsedVital[] {
     }
 
     // SpO2 in Apple Health comes as 0-1
-    const finalValue = type === "HKQuantityTypeIdentifierOxygenSaturation" ? value * 100 : value;
+    const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
 
     vitals.push({
       metric_type: mapping.metric_type,
@@ -199,28 +215,27 @@ function parseAppleHealthText(text: string): ParsedVital[] {
   }
 
   // Sleep analysis – calculate duration from startDate/endDate
-  const sleepRegex = /<Record\s+([^>]*type="HKCategoryTypeIdentifierSleepAnalysis"[^>]*?)\/?>/g;
+  const sleepRegex = /<record\b([^>]*?)\/?>/gi;
   let sleepMatch: RegExpExecArray | null;
   while ((sleepMatch = sleepRegex.exec(text)) !== null) {
     const attrs = sleepMatch[1];
-    const startMatch = attrs.match(/startDate="([^"]+)"/);
-    const endMatch = attrs.match(/endDate="([^"]+)"/);
-    const sourceMatch = attrs.match(/sourceName="([^"]+)"/);
-    if (startMatch && endMatch) {
-      const start = parseDateFlexible(startMatch[1]);
-      const end = parseDateFlexible(endMatch[1]);
-      if (!start || !end) continue;
-      const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
-      if (hours > 0 && hours < 24) {
-        vitals.push({
-          metric_type: "sleep_hours",
-          value: Math.round(hours * 100) / 100,
-          unit: "h",
-          recorded_at: start.toISOString(),
-          source: sourceMatch ? sourceMatch[1] : "Apple Health",
-        });
-      }
-    }
+    const type = getXmlAttribute(attrs, "type")?.toLowerCase() || "";
+    if (!type.includes("sleepanalysis")) continue;
+
+    const start = parseDateFlexible(getXmlAttribute(attrs, "startDate") || undefined);
+    const end = parseDateFlexible(getXmlAttribute(attrs, "endDate") || undefined);
+    if (!start || !end) continue;
+
+    const hours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+    if (hours <= 0 || hours >= 24) continue;
+
+    vitals.push({
+      metric_type: "sleep_hours",
+      value: Math.round(hours * 100) / 100,
+      unit: "h",
+      recorded_at: start.toISOString(),
+      source: getXmlAttribute(attrs, "sourceName") || "Apple Health",
+    });
   }
 
   // Merge blood pressure pairs
@@ -298,24 +313,26 @@ function parseCdaXml(doc: Document): ParsedVital[] {
 function parseAppleHealthTextFallback(text: string): ParsedVital[] {
   const vitals: ParsedVital[] = [];
   const bpMap = new Map<string, { systolic?: number; diastolic?: number; date: string; source: string }>();
-  const recordRegex = /<Record\b[^>]*>/g;
+  const recordRegex = /<record\b([^>]*?)>/gi;
   let match: RegExpExecArray | null;
 
   while ((match = recordRegex.exec(text)) !== null) {
-    const tag = match[0];
-    const type = tag.match(/type="([^"]+)"/)?.[1];
+    const attrs = match[1] || "";
+    const type = getXmlAttribute(attrs, "type");
     if (!type) continue;
 
     const mapping = resolveMetricMapping(type);
     if (!mapping) continue;
 
-    const rawValue = tag.match(/value="([^"]+)"/)?.[1];
-    if (!rawValue) continue;
-    const value = parseFloat(rawValue.replace(",", "."));
-    if (isNaN(value)) continue;
+    const value = toNumber(getXmlAttribute(attrs, "value"));
+    if (value == null) continue;
 
-    const recorded_at = toIsoDate(tag.match(/startDate="([^"]+)"/)?.[1]);
-    const source = tag.match(/sourceName="([^"]+)"/)?.[1] || "Apple Health";
+    const recorded_at = toIsoDate(
+      getXmlAttribute(attrs, "startDate") ||
+        getXmlAttribute(attrs, "creationDate") ||
+        getXmlAttribute(attrs, "date"),
+    );
+    const source = getXmlAttribute(attrs, "sourceName") || "Apple Health";
 
     if (mapping.metric_type === "blood_pressure_systolic") {
       const key = recorded_at.slice(0, 16);
@@ -333,7 +350,7 @@ function parseAppleHealthTextFallback(text: string): ParsedVital[] {
       continue;
     }
 
-    const finalValue = type.toLowerCase().includes("oxygensaturation") ? value * 100 : value;
+    const finalValue = mapping.metric_type === "spo2" && value <= 1.5 ? value * 100 : value;
     vitals.push({
       metric_type: mapping.metric_type,
       value: finalValue,
@@ -379,6 +396,26 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
     const dateMatch = line.match(/(\d{4}-\d{2}-\d{2}[\sT]\d{2}:\d{2})/);
     if (dateMatch && !dateStr) {
       dateStr = dateMatch[1];
+    }
+  }
+
+  // Fallback: ECG CSV com coluna explícita de frequência cardíaca
+  if (!avgHr && lines.length >= 2) {
+    const delimiter = lines[0].includes(";") ? ";" : ",";
+    const headers = lines[0].split(delimiter).map((h) => h.trim().toLowerCase());
+    const hrIndex = headers.findIndex((h) =>
+      /(heart.?rate|average.?heart.?rate|frequ[eê]ncia.?card[ií]aca)/i.test(h),
+    );
+
+    if (hrIndex >= 0) {
+      for (let i = 1; i < Math.min(lines.length, 200); i++) {
+        const cols = lines[i].split(delimiter);
+        const candidate = toNumber(cols[hrIndex]);
+        if (candidate != null && candidate > 20 && candidate < 300) {
+          avgHr = candidate;
+          break;
+        }
+      }
     }
   }
 
@@ -507,7 +544,19 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
       try {
         const bytes = await entry.getBytes();
         const text = decodeFileText(bytes);
-        const records = parseFileContent(text, entry.name);
+        let records: ParsedVital[] = [];
+
+        try {
+          records = parseFileContent(text, entry.name);
+        } catch {
+          // Fallback extra para exportações Apple Health com variações de estrutura/encoding
+          if (lower.includes("exportar.xml") || lower.includes("export.xml") || text.toLowerCase().includes("<healthdata")) {
+            records = parseAppleHealthTextFallback(text);
+          } else {
+            throw new Error("parse_failed");
+          }
+        }
+
         allRecords = allRecords.concat(records);
       } catch {
         parseErrors.push(entry.name.split("/").pop() || entry.name);
