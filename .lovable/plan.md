@@ -1,84 +1,142 @@
 
 
-## Chatbot de Triagem - Plano de Implementação
+## Reestruturação do HealthCenter - Plano Completo
 
-### Visão Geral
+### Visao Geral
 
-Criar um assistente de IA para triagem inicial de sintomas que o paciente pode usar antes de uma consulta. O chatbot guia o paciente por perguntas estruturadas sobre sintomas, gera uma classificação de urgência (verde/amarelo/vermelho) e salva o resultado vinculado à consulta agendada.
+Transformar o sistema de uma plataforma multi-perfil (Clinica/Profissional/Paciente) em uma plataforma 100% centrada no paciente, com dashboard principal sem sidebar, acesso por convite, sem monetizacao Stripe, e Portal Profissional como modulo de compartilhamento de dados.
 
-### Arquitetura
+### Mudancas Organizadas por Area
+
+---
+
+### 1. Remover Monetizacao (Stripe e Planos)
+
+- **`useSubscription.ts`**: Simplificar para sempre retornar todas as features desbloqueadas (sem limites). Remover chamada ao `check-subscription`.
+- **`Pricing.tsx`**: Remover pagina ou substituir por pagina simples "Em breve".
+- **Sidebar**: Remover link "Planos".
+- **Nao deletar** as Edge Functions (`create-checkout`, `check-subscription`, `customer-portal`) para nao quebrar deploys, apenas parar de chama-las.
+- **Stripe products/prices**: Mantidos no Stripe (nao ha tool para deletar products).
+
+---
+
+### 2. Admin: srfernandesaraujo@gmail.com como Admin Completo
+
+- Esse email ja e o `clinic_admin` e proprietario. Verificar que `user_roles` ja tem role `admin` atribuida (via `assign_first_admin`). Se necessario, o trigger `auto_assign_user_type` ja cobre isso.
+- Garantir que o `adminNav` no layout mostre para esse usuario (ja funciona via `isAdmin`).
+
+---
+
+### 3. Entrada Apenas por Convite
+
+- **`Login.tsx`**: Modificar o formulario de registro para exigir um token de convite. Sem convite valido, nao permitir criar conta.
+- **Registro**: Antes de `signUp`, verificar se existe um `org_invites` com o email do usuario. Se nao existir, bloquear com mensagem "Acesso apenas por convite".
+
+---
+
+### 4. Remover Modulos de Organizacao
+
+- **Remover da sidebar**: "Gestao de Equipe" e "Analytics" (secao Organizacao).
+- **Remover rotas**: `/health/org-admin` e `/health/analytics` (PopulationAnalytics).
+- **Remover da sidebar**: Secoes "Gestao Clinica", "Hospitalar" e "Operadoras" (eram B2B).
+- Manter os arquivos mas remover as rotas e links.
+
+---
+
+### 5. Portal Profissional como Modulo de Compartilhamento
+
+- O `ProfessionalPortal` ja permite que profissionais com acesso vejam dados do paciente. Renomear na UI para "Acesso Profissional" e mante-lo como rota `/health/professional`.
+- Integrar o `PatientAccessManager` (ja no dashboard) como forma principal de gerenciar quem tem acesso.
+
+---
+
+### 6. Nome do Paciente no Header (em vez de "Clinica Posologia")
+
+- No header da sidebar (e no novo dashboard), exibir o nome do paciente logado (`userProfile.display_name` ou `selectedPatient.full_name`) em vez do nome da organizacao.
+- Remover toda logica B2B/org do header.
+
+---
+
+### 7. Remover Triagem do Fluxo Principal
+
+- Remover "Triagem" da `healthNav` na sidebar.
+- Remover o CTA de triagem do `HealthDashboard`.
+- Manter a rota acessivel mas nao como item de navegacao principal.
+
+---
+
+### 8. REDESIGN: Dashboard Principal sem Sidebar
+
+Esta e a mudanca mais significativa. Substituir a sidebar por um dashboard tipo "hub" onde todas as ferramentas sao cards visiveis e integrados.
+
+**Nova Arquitetura de Layout:**
 
 ```text
-┌─────────────────────┐     ┌──────────────────────┐     ┌──────────────┐
-│  TriageChatDialog    │────▶│  Edge Function        │────▶│  Lovable AI  │
-│  (componente React)  │◀────│  symptom-triage       │◀────│  Gateway     │
-└─────────────────────┘     └──────────────────────┘     └──────────────┘
-         │                           │
-         ▼                           ▼
-   Salva resultado            Usa dados do paciente
-   em triage_results          (idade, condições crônicas)
+┌──────────────────────────────────────────────────┐
+│  Header: Avatar + Nome do Paciente    [Sair] [⚙] │
+├──────────────────────────────────────────────────┤
+│                                                  │
+│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌────────┐│
+│  │ Status  │ │ Health  │ │ Alertas │ │Atualiz.││
+│  │ Geral   │ │ Score   │ │         │ │        ││
+│  └─────────┘ └─────────┘ └─────────┘ └────────┘│
+│                                                  │
+│  ── MEUS DADOS DE SAUDE ─────────────────────── │
+│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐    │
+│  │Pac.│ │Prof│ │Cons│ │Lab │ │Img │ │Presc│    │
+│  └────┘ └────┘ └────┘ └────┘ └────┘ └────┘    │
+│                                                  │
+│  ── MONITORAMENTO ───────────────────────────── │
+│  ┌──────────────┐ ┌──────────────┐              │
+│  │ Sinais Vitais│ │Avatar Saude  │              │
+│  └──────────────┘ └──────────────┘              │
+│                                                  │
+│  ── COMPARTILHAMENTO ────────────────────────── │
+│  ┌──────────────┐ ┌──────────────┐              │
+│  │Acesso Prof.  │ │Compartilhar  │              │
+│  └──────────────┘ └──────────────┘              │
+│                                                  │
+│  ── INTEGRACOES ─────────────────────────────── │
+│  ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐ ┌────┐    │
+│  │FHIR│ │FDA │ │Pub │ │ICD │ │ANV │ │TISS│    │
+│  └────┘ └────┘ └────┘ └────┘ └────┘ └────┘    │
+│                                                  │
+│  ── ADMIN (so admin) ────────────────────────── │
+│  ┌────┐ ┌────┐ ┌────┐                           │
+│  │Cfg │ │LGPD│ │API │                           │
+│  └────┘ └────┘ └────┘                           │
+└──────────────────────────────────────────────────┘
 ```
 
-### 1. Migração de Banco de Dados
+**Implementacao:**
 
-Nova tabela `triage_results`:
+- **`HealthLayout.tsx`**: Remover sidebar. Substituir por um header fino com avatar do paciente, nome, seletor de dependentes (dropdown), e botoes Sair/Config.
+- **`HealthDashboard.tsx`**: Redesenhar como hub central com cards clicaveis organizados em secoes semanticas (Saude, Monitoramento, Compartilhamento, Integracoes, Admin).
+- Cada card e um `Link` para a rota correspondente, exibindo icone + label + contador (ex: "5 exames").
+- Ao clicar, navega para a pagina especifica. Um botao "Voltar" em cada pagina retorna ao dashboard.
+- Manter o `HealthChatBubble` (Oraculo) como FAB no canto.
 
-| Coluna | Tipo | Descrição |
-|--------|------|-----------|
-| id | uuid PK | |
-| user_id | uuid | Dono do registro |
-| patient_id | uuid | Paciente triado |
-| appointment_id | uuid (nullable) | Consulta vinculada |
-| symptoms | text | Sintomas relatados |
-| conversation | jsonb | Histórico do chat |
-| urgency_level | text | green / yellow / red |
-| ai_summary | text | Resumo da IA |
-| recommendations | text | Orientações |
-| created_at | timestamptz | |
-
-RLS: usuário lê/insere/deleta os próprios registros.
-
-### 2. Edge Function `symptom-triage`
-
-- Recebe `{ messages, patient_id }` com JWT do usuário
-- Busca dados do paciente (idade, condições crônicas, alergias) via service_role
-- System prompt especializado em triagem com protocolo de Manchester simplificado
-- Instrui a IA a sempre classificar urgência ao final (verde/amarelo/vermelho)
-- Usa streaming SSE como o `health-chat` existente
-- Ao receber flag `{ finalize: true }`, a IA retorna JSON estruturado via tool calling com: `urgency_level`, `summary`, `recommendations`
-
-### 3. Componente `TriageChatDialog`
-
-- Dialog/Sheet que abre a partir da tela de consultas ou do dashboard
-- Fluxo guiado: a IA inicia perguntando "Quais sintomas você está sentindo?"
-- Chat com streaming (mesmo padrão do `HealthChatBubble`)
-- Botão "Finalizar Triagem" que solicita o resumo estruturado da IA
-- Exibe card de resultado com badge colorido de urgência
-- Salva resultado na tabela `triage_results`
-- Opção de vincular a uma consulta existente ou criar nova
-
-### 4. Integração na Interface
-
-- Botão "Triagem de Sintomas" na lista de consultas (`AppointmentsList`)
-- Card de triagem no `HealthDashboard` mostrando últimas triagens
-- Badge de urgência visível na consulta quando há triagem vinculada
-- Item no menu lateral do HealthLayout
-
-### 5. Detalhes Técnicos
-
-- Modelo: `google/gemini-3-flash-preview` (já usado no health-chat)
-- Autenticação: JWT validado na edge function (mesmo padrão existente)
-- O prompt incluirá protocolo de triagem com perguntas sobre: localização da dor, intensidade (0-10), duração, sintomas associados, histórico relevante
-- A classificação final usa tool calling para garantir formato estruturado
+---
 
 ### Arquivos Impactados
 
-- **Criar**: `supabase/functions/symptom-triage/index.ts`
-- **Criar**: `src/components/health/TriageChatDialog.tsx`
-- **Criar**: migração SQL para tabela `triage_results`
-- **Editar**: `src/components/health/AppointmentsList.tsx` (botão de triagem)
-- **Editar**: `src/components/health/HealthDashboard.tsx` (card de triagens recentes)
-- **Editar**: `src/components/health/HealthLayout.tsx` (nav item)
-- **Editar**: `src/integrations/supabase/types.ts` (auto-atualizado)
-- **Editar**: `supabase/config.toml` (nova function)
+| Arquivo | Acao |
+|---------|------|
+| `src/components/health/HealthLayout.tsx` | Redesign: remover sidebar, adicionar header fino |
+| `src/components/health/HealthDashboard.tsx` | Redesign: hub de cards integrados |
+| `src/hooks/useSubscription.ts` | Simplificar: tudo desbloqueado |
+| `src/pages/Health.tsx` | Remover rotas de org/clinic/hospital/insurer |
+| `src/pages/Login.tsx` | Adicionar validacao de convite no registro |
+| `src/pages/Pricing.tsx` | Substituir por placeholder "Em breve" |
+| `src/contexts/PatientContext.tsx` | Simplificar: remover logica B2B/org |
+
+### Funcionalidades Extras Sugeridas para Paciente
+
+Alem das mudancas acima, funcionalidades que fariam sentido numa plataforma centrada no paciente:
+
+1. **Carteira de Vacinacao Digital** - ja existe `patient_vaccines`, expor no dashboard
+2. **Lembretes de Medicamentos** - notificacoes baseadas nas prescricoes ativas
+3. **Diario de Saude** - anotacoes livres do paciente sobre como se sente
+4. **Exportar Historico (PDF)** - ja existe edge function `generate-health-report`
+5. **QR Code de Emergencia** - compartilhar dados criticos (alergias, tipo sanguineo) via QR
 
