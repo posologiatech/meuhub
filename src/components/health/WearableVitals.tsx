@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind, CalendarX2 } from "lucide-react";
+import { Plus, Loader2, Trash2, Activity, Heart, Footprints, Moon, Weight, Thermometer, Droplets, TrendingUp, Brain, Timer, Waves, Wind, CalendarX2, ArrowUp, ArrowDown } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -234,7 +234,12 @@ export default function WearableVitals() {
   const latestByMetric = useMemo(() =>
     metricTypes.map(m => {
       const latest = vitals.find(v => v.metric_type === m.value);
-      return { ...m, latest };
+      const metricVitals = vitals.filter(v => v.metric_type === m.value);
+      const values = metricVitals.map(v => v.value);
+      const avg = values.length > 0 ? Math.round((values.reduce((a, b) => a + b, 0) / values.length) * 100) / 100 : 0;
+      const min = values.length > 0 ? Math.min(...values) : 0;
+      const max = values.length > 0 ? Math.max(...values) : 0;
+      return { ...m, latest, avg, min, max, count: values.length };
     }).filter(m => m.latest),
     [vitals]
   );
@@ -302,17 +307,26 @@ export default function WearableVitals() {
                 className={`cursor-pointer transition-colors ${isSelected ? "border-primary bg-primary/5" : "hover:bg-muted/50"}`}
                 onClick={() => setSelectedMetric(m.value)}
               >
-                <CardContent className="p-3 flex items-center gap-3">
+                <CardContent className="p-3 flex items-start gap-3">
                   <div className={`p-2 rounded-lg ${isSelected ? "bg-primary/20" : "bg-muted"}`}>
                     <Icon className={`h-4 w-4 ${isSelected ? "text-primary" : "text-muted-foreground"}`} />
                   </div>
                   <div className="min-w-0">
                     <p className="text-lg font-bold text-foreground">
-                      {m.latest!.value}
-                      {m.latest!.value_secondary != null && `/${m.latest!.value_secondary}`}
+                      {m.avg}
                       <span className="text-xs font-normal text-muted-foreground ml-1">{m.unit}</span>
                     </p>
                     <p className="text-[10px] text-muted-foreground truncate">{m.label}</p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="flex items-center gap-0.5 text-[10px] text-emerald-500">
+                        <ArrowDown className="h-2.5 w-2.5" />
+                        {m.min}
+                      </span>
+                      <span className="flex items-center gap-0.5 text-[10px] text-red-400">
+                        <ArrowUp className="h-2.5 w-2.5" />
+                        {m.max}
+                      </span>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
