@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, Calendar, Trash2 } from "lucide-react";
@@ -80,6 +80,20 @@ export default function VitalsCalendar({ vitals, onDelete }: Props) {
   const calStart = startOfWeek(monthStart, { weekStartsOn: 0 });
   const calEnd = endOfWeek(monthEnd, { weekStartsOn: 0 });
 
+  useEffect(() => {
+    if (vitals.length === 0) {
+      setSelectedDate(null);
+      return;
+    }
+
+    const latestVitalDate = new Date(vitals[0].recorded_at);
+    setCurrentMonth(startOfMonth(latestVitalDate));
+
+    if (!selectedDate) {
+      setSelectedDate(latestVitalDate);
+    }
+  }, [vitals, selectedDate]);
+
   const days: Date[] = [];
   let day = calStart;
   while (day <= calEnd) {
@@ -91,6 +105,7 @@ export default function VitalsCalendar({ vitals, onDelete }: Props) {
 
   const selectedDayKey = selectedDate ? format(selectedDate, "yyyy-MM-dd") : null;
   const selectedVitals = selectedDayKey ? (vitalsByDay[selectedDayKey] || []) : [];
+  const latestMonthKey = vitals.length > 0 ? format(new Date(vitals[0].recorded_at), "yyyy-MM") : null;
 
   // Get unique metrics for a day
   const getDayMetrics = (d: Date) => {
@@ -141,15 +156,20 @@ export default function VitalsCalendar({ vitals, onDelete }: Props) {
             const hasData = dayMetrics.length > 0;
             const dayKey = format(d, "yyyy-MM-dd");
             const count = vitalsByDay[dayKey]?.length || 0;
+            const isLatestMonth = latestMonthKey === format(d, "yyyy-MM");
 
             return (
               <button
                 key={i}
                 onClick={() => hasData ? setSelectedDate(isSelected ? null : d) : undefined}
+                type="button"
+                aria-pressed={isSelected}
+                title={hasData ? `Ver ${count} registro${count > 1 ? "s" : ""} de ${format(d, "dd/MM/yyyy")}` : `Sem registros em ${format(d, "dd/MM/yyyy")}`}
                 className={`
-                  relative min-h-[48px] p-1 rounded-md text-xs transition-colors
+                  relative min-h-[48px] p-1 rounded-md text-xs transition-colors border
                   ${!isCurrentMonth ? "opacity-30" : ""}
-                  ${isSelected ? "bg-primary/15 ring-1 ring-primary" : hasData ? "bg-muted/50 hover:bg-muted cursor-pointer" : ""}
+                  ${isSelected ? "bg-primary/15 ring-1 ring-primary border-primary/40" : hasData ? "bg-muted/50 hover:bg-muted cursor-pointer border-border hover:border-primary/30" : "border-transparent"}
+                  ${hasData && isLatestMonth ? "shadow-sm" : ""}
                 `}
               >
                 <span className={`block text-[11px] ${isSelected ? "font-bold text-primary" : "text-muted-foreground"}`}>
@@ -164,6 +184,9 @@ export default function VitalsCalendar({ vitals, onDelete }: Props) {
                       <span className="text-[8px] text-muted-foreground">+{count - 4}</span>
                     )}
                   </div>
+                )}
+                {hasData && !isSelected && (
+                  <span className="absolute bottom-1 right-1 text-[8px] text-primary font-medium">ver</span>
                 )}
               </button>
             );
