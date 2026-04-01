@@ -68,27 +68,51 @@ const emptyForm = {
   notes: "",
 };
 
+const VITALS_SELECT = "id, metric_type, value, value_secondary, unit, recorded_at, source, notes";
+const VITALS_PAGE_SIZE = 1000;
+
+async function fetchVitalsPage(userId: string, patientId: string, since: string, from: number): Promise<Vital[]> {
+  const { data, error } = await supabase
+    .from("wearable_vitals")
+    .select(VITALS_SELECT)
+    .eq("user_id", userId)
+    .eq("patient_id", patientId)
+    .gte("recorded_at", since)
+    .order("recorded_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, from + VITALS_PAGE_SIZE - 1);
+
+  if (error) throw error;
+  return (data ?? []) as Vital[];
+}
+
 async function fetchVitalsData(userId: string, patientId: string, periodDays: number): Promise<Vital[]> {
   const since = subDays(new Date(), periodDays).toISOString();
-  // Fetch all data without arbitrary limit — paginate if needed
-  let allData: Vital[] = [];
-  let from = 0;
-  const pageSize = 1000;
-  while (true) {
-    const { data, error } = await supabase
-      .from("wearable_vitals")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("patient_id", patientId)
-      .gte("recorded_at", since)
-      .order("recorded_at", { ascending: false })
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
-    if (!data || data.length === 0) break;
-    allData = allData.concat(data as Vital[]);
-    if (data.length < pageSize) break;
-    from += pageSize;
+  const { count, error } = await supabase
+    .from("wearable_vitals")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("patient_id", patientId)
+    .gte("recorded_at", since);
+
+  if (error) throw error;
+  if (!count) return [];
+
+  const offsets = Array.from(
+    { length: Math.ceil(count / VITALS_PAGE_SIZE) },
+    (_, pageIndex) => pageIndex * VITALS_PAGE_SIZE,
+  );
+  const concurrency = periodDays >= 365 ? 6 : periodDays >= 90 ? 8 : 4;
+  const allData: Vital[] = [];
+
+  for (let i = 0; i < offsets.length; i += concurrency) {
+    const batchOffsets = offsets.slice(i, i + concurrency);
+    const batchPages = await Promise.all(
+      batchOffsets.map((from) => fetchVitalsPage(userId, patientId, since, from)),
+    );
+    allData.push(...batchPages.flat());
   }
+
   return allData;
 }
 
@@ -106,15 +130,19 @@ export default function WearableVitals() {
   const [deleteFrom, setDeleteFrom] = useState("");
   const [deleteTo, setDeleteTo] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const periodDays = Number(period);
 
   const queryKey = ["wearable-vitals", user?.id, selectedPatientId, period];
 
-  const { data: vitals = [], isLoading: loading } = useQuery({
+  const { data: vitals = [], isLoading: loading, isFetching, error: queryError } = useQuery({
     queryKey,
-    queryFn: () => fetchVitalsData(user!.id, selectedPatientId!, parseInt(period)),
+    queryFn: () => fetchVitalsData(user!.id, selectedPatientId!, periodDays),
     enabled: !!user && !!selectedPatientId,
+    placeholderData: (previousData) => previousData,
     staleTime: 5 * 60 * 1000, // 5 min cache — prevents reload on tab switch
     gcTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
   });
 
   const invalidate = useCallback(() => {
@@ -220,6 +248,16 @@ export default function WearableVitals() {
   }, [chartData.length]);
 
   if (loading && vitals.length === 0) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (queryError) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+          <p className="font-medium text-foreground">Não foi possível carregar os sinais vitais</p>
+          <p className="text-sm text-muted-foreground">{queryError instanceof Error ? queryError.message : "Tente novamente em instantes."}</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div>
@@ -229,6 +267,7 @@ export default function WearableVitals() {
           <p className="text-muted-foreground text-sm">Registre e acompanhe seus dados de saúde</p>
         </div>
         <div className="flex items-center gap-2">
+          {isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
