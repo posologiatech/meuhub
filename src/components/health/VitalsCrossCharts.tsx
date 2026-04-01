@@ -125,10 +125,12 @@ export default function VitalsCrossCharts({ vitals }: Props) {
     return chartConfigs
       .map(config => {
         const data = aggregateByDate(vitals, config.metrics);
-        const hasAnyData = data.some(d =>
-          config.metrics.some(m => d[m] !== undefined)
+        // Filter lines to only those that have actual data
+        const linesWithData = config.lines.filter(line =>
+          data.some(d => d[line.key] !== undefined)
         );
-        return { ...config, data, hasAnyData };
+        const hasAnyData = linesWithData.length > 0;
+        return { ...config, data, lines: linesWithData, hasAnyData };
       })
       .filter(c => c.hasAnyData && c.data.length >= 2);
   }, [vitals]);
