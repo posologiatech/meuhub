@@ -53,7 +53,24 @@ const tooltipStyle = {
   fontSize: "12px",
 };
 
-const chartConfigs = [
+interface LineConfig {
+  key: string;
+  name: string;
+  color: string;
+  yAxisId: string;
+  type?: "bar";
+}
+
+interface ChartConfig {
+  title: string;
+  icon: typeof Heart;
+  metrics: string[];
+  lines: LineConfig[];
+  leftLabel: string;
+  rightLabel: string;
+}
+
+const chartConfigs: ChartConfig[] = [
   {
     title: "Sono vs Frequência Cardíaca",
     icon: Moon,

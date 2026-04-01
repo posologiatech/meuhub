@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import XmlVitalsImporter from "./XmlVitalsImporter";
 import VitalsInsights from "./VitalsInsights";
+import VitalsCrossCharts from "./VitalsCrossCharts";
+import VitalsCalendar from "./VitalsCalendar";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -83,6 +85,7 @@ export default function WearableVitals() {
 
   const fetchVitals = useCallback(async () => {
     if (!user || !selectedPatientId) return;
+    setLoading(true);
     const since = subDays(new Date(), parseInt(period)).toISOString();
     const { data } = await supabase
       .from("wearable_vitals")
@@ -90,7 +93,8 @@ export default function WearableVitals() {
       .eq("user_id", user.id)
       .eq("patient_id", selectedPatientId)
       .gte("recorded_at", since)
-      .order("recorded_at", { ascending: false });
+      .order("recorded_at", { ascending: false })
+      .limit(5000);
     setVitals((data as Vital[]) || []);
     setLoading(false);
   }, [user, selectedPatientId, period]);
@@ -191,6 +195,16 @@ export default function WearableVitals() {
           <p className="text-muted-foreground text-sm">Registre e acompanhe seus dados de saúde</p>
         </div>
         <div className="flex items-center gap-2">
+          {/* Global period selector */}
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="7">7 dias</SelectItem>
+              <SelectItem value="30">30 dias</SelectItem>
+              <SelectItem value="90">90 dias</SelectItem>
+              <SelectItem value="365">1 ano</SelectItem>
+            </SelectContent>
+          </Select>
           <XmlVitalsImporter onImportComplete={fetchVitals} />
           {vitals.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => { setBulkDeleteMode("all"); setBulkDeleteOpen(true); }} className="text-destructive border-destructive/30 hover:bg-destructive/10">
@@ -203,9 +217,10 @@ export default function WearableVitals() {
         </div>
       </div>
 
-      {/* Quick stats cards */}
-      <VitalsInsights hasData={vitals.length > 0} />
+      {/* AI Insights - now receives vitals */}
+      <VitalsInsights hasData={vitals.length > 0} vitals={vitals} />
 
+      {/* Quick stats cards */}
       {latestByMetric.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           {latestByMetric.slice(0, 8).map(m => {
@@ -236,25 +251,14 @@ export default function WearableVitals() {
         </div>
       )}
 
-      {/* Chart */}
+      {/* Single metric chart */}
       {chartData.length > 1 && (
         <Card className="mb-6">
           <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <SelectedIcon className="h-4 w-4 text-primary" />
-                {selectedMetricConfig.label}
-              </CardTitle>
-              <Select value={period} onValueChange={setPeriod}>
-                <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="7">7 dias</SelectItem>
-                  <SelectItem value="30">30 dias</SelectItem>
-                  <SelectItem value="90">90 dias</SelectItem>
-                  <SelectItem value="365">1 ano</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <CardTitle className="text-sm flex items-center gap-2">
+              <SelectedIcon className="h-4 w-4 text-primary" />
+              {selectedMetricConfig.label}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={200}>
@@ -280,7 +284,10 @@ export default function WearableVitals() {
         </Card>
       )}
 
-      {/* History */}
+      {/* Cross-data correlation charts */}
+      <VitalsCrossCharts vitals={vitals} />
+
+      {/* Calendar or empty state */}
       {vitals.length === 0 ? (
         <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Activity className="h-10 w-10 mb-3 opacity-40" />
@@ -288,41 +295,7 @@ export default function WearableVitals() {
           <p className="text-sm">Comece registrando seus sinais vitais</p>
         </CardContent></Card>
       ) : (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Histórico Recente</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {vitals.slice(0, 20).map(v => {
-                const mc = getMetricConfig(v.metric_type);
-                const Icon = mc.icon;
-                return (
-                  <div key={v.id} className="flex items-center justify-between py-2 px-3 rounded-md bg-muted/50">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Icon className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-foreground">{mc.label}</span>
-                          <span className="font-mono text-sm text-foreground">
-                            {v.value}{v.value_secondary != null && `/${v.value_secondary}`} {mc.unit}
-                          </span>
-                        </div>
-                        <span className="text-[10px] text-muted-foreground">
-                          {format(new Date(v.recorded_at), "dd/MM/yyyy HH:mm", { locale: ptBR })}
-                          {v.notes && ` — ${v.notes}`}
-                        </span>
-                      </div>
-                    </div>
-                    <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => handleDelete(v.id)}>
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+        <VitalsCalendar vitals={vitals} onDelete={handleDelete} />
       )}
 
       {/* Add dialog */}
