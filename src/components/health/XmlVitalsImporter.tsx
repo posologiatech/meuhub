@@ -544,7 +544,7 @@ function parseAutoSleepCsv(text: string): ParsedVital[] {
   // Column definitions: csvColumn -> { metric_type, unit }
   const mappings: Array<{ aliases: string[]; metric_type: string; unit: string }> = [
     { aliases: ["Asleep", "TempoSono"], metric_type: "sleep_hours", unit: "h" },
-    { aliases: ["Quality", "Qualid"], metric_type: "sleep_quality", unit: "h" },
+    { aliases: ["Quality", "Qualid", "Qualidade", "SleepQuality", "QualidadeSono", "QualidDeSono"], metric_type: "sleep_quality", unit: "h" },
     { aliases: ["Deep", "SonoProfundo"], metric_type: "sleep_deep", unit: "h" },
     { aliases: ["Efficiency", "Eficiência", "Eficiencia"], metric_type: "sleep_efficiency", unit: "%" },
     { aliases: ["SleepBPM", "BPMsono"], metric_type: "sleep_bpm", unit: "bpm" },
