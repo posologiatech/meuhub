@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +27,7 @@ import VitalsCalendar from "./VitalsCalendar";
 import { format, subDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 interface Vital {
   id: string;
@@ -67,11 +68,34 @@ const emptyForm = {
   notes: "",
 };
 
+async function fetchVitalsData(userId: string, patientId: string, periodDays: number): Promise<Vital[]> {
+  const since = subDays(new Date(), periodDays).toISOString();
+  // Fetch all data without arbitrary limit — paginate if needed
+  let allData: Vital[] = [];
+  let from = 0;
+  const pageSize = 1000;
+  while (true) {
+    const { data, error } = await supabase
+      .from("wearable_vitals")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("patient_id", patientId)
+      .gte("recorded_at", since)
+      .order("recorded_at", { ascending: false })
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    allData = allData.concat(data as Vital[]);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
+  return allData;
+}
+
 export default function WearableVitals() {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
-  const [vitals, setVitals] = useState<Vital[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -83,23 +107,19 @@ export default function WearableVitals() {
   const [deleteTo, setDeleteTo] = useState("");
   const [deleting, setDeleting] = useState(false);
 
-  const fetchVitals = useCallback(async () => {
-    if (!user || !selectedPatientId) return;
-    setLoading(true);
-    const since = subDays(new Date(), parseInt(period)).toISOString();
-    const { data } = await supabase
-      .from("wearable_vitals")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("patient_id", selectedPatientId)
-      .gte("recorded_at", since)
-      .order("recorded_at", { ascending: false })
-      .limit(5000);
-    setVitals((data as Vital[]) || []);
-    setLoading(false);
-  }, [user, selectedPatientId, period]);
+  const queryKey = ["wearable-vitals", user?.id, selectedPatientId, period];
 
-  useEffect(() => { fetchVitals(); }, [fetchVitals]);
+  const { data: vitals = [], isLoading: loading } = useQuery({
+    queryKey,
+    queryFn: () => fetchVitalsData(user!.id, selectedPatientId!, parseInt(period)),
+    enabled: !!user && !!selectedPatientId,
+    staleTime: 5 * 60 * 1000, // 5 min cache — prevents reload on tab switch
+    gcTime: 10 * 60 * 1000,
+  });
+
+  const invalidate = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["wearable-vitals"] });
+  }, [queryClient]);
 
   const getMetricConfig = (type: string) => metricTypes.find(m => m.value === type) || metricTypes[0];
 
@@ -132,14 +152,14 @@ export default function WearableVitals() {
       toast({ title: "Registro salvo!" });
       setDialogOpen(false);
       setForm(emptyForm);
-      fetchVitals();
+      invalidate();
     }
   };
 
   const handleDelete = async (id: string) => {
     const { error } = await supabase.from("wearable_vitals").delete().eq("id", id);
     if (error) toast({ title: "Erro", description: error.message, variant: "destructive" });
-    else { toast({ title: "Removido" }); fetchVitals(); }
+    else { toast({ title: "Removido" }); invalidate(); }
   };
 
   const handleBulkDelete = async () => {
@@ -163,29 +183,43 @@ export default function WearableVitals() {
     } else {
       toast({ title: bulkDeleteMode === "all" ? "Todos os dados removidos" : "Dados do período removidos" });
       setBulkDeleteOpen(false);
-      fetchVitals();
+      invalidate();
     }
   };
 
-  const chartData = vitals
-    .filter(v => v.metric_type === selectedMetric)
-    .reverse()
-    .map(v => ({
-      date: format(new Date(v.recorded_at), "dd/MM", { locale: ptBR }),
-      value: v.value,
-      secondary: v.value_secondary,
-    }));
+  const chartData = useMemo(() =>
+    vitals
+      .filter(v => v.metric_type === selectedMetric)
+      .slice()
+      .sort((a, b) => a.recorded_at.localeCompare(b.recorded_at))
+      .map(v => ({
+        date: format(new Date(v.recorded_at), "dd/MM", { locale: ptBR }),
+        value: v.value,
+        secondary: v.value_secondary,
+      })),
+    [vitals, selectedMetric]
+  );
 
   const selectedMetricConfig = getMetricConfig(selectedMetric);
   const SelectedIcon = selectedMetricConfig.icon;
 
-  // Latest values per metric
-  const latestByMetric = metricTypes.map(m => {
-    const latest = vitals.find(v => v.metric_type === m.value);
-    return { ...m, latest };
-  }).filter(m => m.latest);
+  const latestByMetric = useMemo(() =>
+    metricTypes.map(m => {
+      const latest = vitals.find(v => v.metric_type === m.value);
+      return { ...m, latest };
+    }).filter(m => m.latest),
+    [vitals]
+  );
 
-  if (loading) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  // Compute smart XAxis interval based on data density
+  const chartXInterval = useMemo(() => {
+    if (chartData.length <= 15) return 0;
+    if (chartData.length <= 30) return 1;
+    if (chartData.length <= 90) return Math.floor(chartData.length / 15);
+    return Math.floor(chartData.length / 12);
+  }, [chartData.length]);
+
+  if (loading && vitals.length === 0) return <div className="flex items-center justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
 
   return (
     <div>
@@ -195,7 +229,6 @@ export default function WearableVitals() {
           <p className="text-muted-foreground text-sm">Registre e acompanhe seus dados de saúde</p>
         </div>
         <div className="flex items-center gap-2">
-          {/* Global period selector */}
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -205,7 +238,7 @@ export default function WearableVitals() {
               <SelectItem value="365">1 ano</SelectItem>
             </SelectContent>
           </Select>
-          <XmlVitalsImporter onImportComplete={fetchVitals} />
+          <XmlVitalsImporter onImportComplete={invalidate} />
           {vitals.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => { setBulkDeleteMode("all"); setBulkDeleteOpen(true); }} className="text-destructive border-destructive/30 hover:bg-destructive/10">
               <CalendarX2 className="h-4 w-4 mr-2" /> Excluir Dados
@@ -217,10 +250,8 @@ export default function WearableVitals() {
         </div>
       </div>
 
-      {/* AI Insights - now receives vitals */}
       <VitalsInsights hasData={vitals.length > 0} vitals={vitals} />
 
-      {/* Quick stats cards */}
       {latestByMetric.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
           {latestByMetric.slice(0, 8).map(m => {
@@ -251,7 +282,6 @@ export default function WearableVitals() {
         </div>
       )}
 
-      {/* Single metric chart */}
       {chartData.length > 1 && (
         <Card className="mb-6">
           <CardHeader className="pb-2">
@@ -264,7 +294,7 @@ export default function WearableVitals() {
             <ResponsiveContainer width="100%" height={200}>
               <LineChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                <XAxis dataKey="date" className="text-[10px]" tick={{ fill: "hsl(var(--muted-foreground))" }} />
+                <XAxis dataKey="date" className="text-[10px]" tick={{ fill: "hsl(var(--muted-foreground))" }} interval={chartXInterval} />
                 <YAxis className="text-[10px]" tick={{ fill: "hsl(var(--muted-foreground))" }} />
                 <Tooltip
                   contentStyle={{
@@ -274,9 +304,9 @@ export default function WearableVitals() {
                     color: "hsl(var(--foreground))",
                   }}
                 />
-                <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} name={selectedMetricConfig.label} />
+                <Line type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} dot={chartData.length <= 30 ? { r: 3 } : false} name={selectedMetricConfig.label} />
                 {selectedMetric === "blood_pressure" && (
-                  <Line type="monotone" dataKey="secondary" stroke="hsl(var(--destructive))" strokeWidth={2} dot={{ r: 3 }} name="Diastólica" />
+                  <Line type="monotone" dataKey="secondary" stroke="hsl(var(--destructive))" strokeWidth={2} dot={chartData.length <= 30 ? { r: 3 } : false} name="Diastólica" />
                 )}
               </LineChart>
             </ResponsiveContainer>
@@ -284,10 +314,8 @@ export default function WearableVitals() {
         </Card>
       )}
 
-      {/* Cross-data correlation charts */}
       <VitalsCrossCharts vitals={vitals} />
 
-      {/* Calendar or empty state */}
       {vitals.length === 0 ? (
         <Card><CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
           <Activity className="h-10 w-10 mb-3 opacity-40" />
@@ -298,7 +326,6 @@ export default function WearableVitals() {
         <VitalsCalendar vitals={vitals} onDelete={handleDelete} />
       )}
 
-      {/* Add dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>
           <DialogHeader>
@@ -366,7 +393,6 @@ export default function WearableVitals() {
         </DialogContent>
       </Dialog>
 
-      {/* Bulk Delete Dialog */}
       <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
