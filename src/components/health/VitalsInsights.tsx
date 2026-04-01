@@ -5,15 +5,30 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Brain, Loader2, Moon, Heart, Activity, Sparkles, TrendingUp, AlertTriangle, CheckCircle2, XCircle, RefreshCw } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { Brain, Loader2, Moon, Heart, Activity, Sparkles, TrendingUp, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ChevronRight } from "lucide-react";
+import { LineChart, Line, ResponsiveContainer, Tooltip } from "recharts";
+import { format } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
+interface Vital {
+  id: string;
+  metric_type: string;
+  value: number;
+  value_secondary: number | null;
+  unit: string;
+  recorded_at: string;
+  source: string;
+  notes: string;
+}
 
 interface Indicator {
   label: string;
   value: string;
   status: "good" | "warning" | "critical";
   interpretation: string;
+  metric_key?: string;
 }
 
 interface Insight {
@@ -56,6 +71,74 @@ const statusIcons = {
   critical: XCircle,
 };
 
+const metricExplanations: Record<string, { title: string; description: string; reference: string }> = {
+  heart_rate: {
+    title: "Frequência Cardíaca",
+    description: "A frequência cardíaca em repouso indica a eficiência do coração. Valores mais baixos geralmente indicam melhor condicionamento cardiovascular. Atletas podem ter FC de repouso entre 40-60 bpm.",
+    reference: "Normal: 60-100 bpm em repouso",
+  },
+  sleep_hours: {
+    title: "Horas de Sono",
+    description: "A duração total do sono é fundamental para recuperação física e mental. Adultos precisam de 7-9 horas por noite. Sono insuficiente está associado a riscos cardiovasculares e metabólicos.",
+    reference: "Recomendado: 7-9 horas/noite",
+  },
+  sleep_bpm: {
+    title: "FC durante o Sono",
+    description: "A frequência cardíaca durante o sono deve ser significativamente menor que em vigília. Valores elevados podem indicar estresse, apneia do sono ou consumo de álcool/cafeína.",
+    reference: "Normal: 10-20 bpm abaixo da FC de repouso",
+  },
+  hrv: {
+    title: "Variabilidade da Frequência Cardíaca",
+    description: "HRV mede a variação entre batimentos cardíacos e reflete a saúde do sistema nervoso autônomo. Valores mais altos indicam melhor capacidade de adaptação ao estresse e boa recuperação.",
+    reference: "Varia por idade. Geral: 20-100+ ms",
+  },
+  steps: {
+    title: "Passos Diários",
+    description: "A contagem de passos é um indicador de atividade física diária. Estudos mostram benefícios progressivos até 10.000 passos/dia, com reduções significativas em mortalidade a partir de 7.000.",
+    reference: "Meta recomendada: 7.000-10.000 passos/dia",
+  },
+  sleep_efficiency: {
+    title: "Eficiência do Sono",
+    description: "Porcentagem do tempo na cama efetivamente dormindo. Valores abaixo de 85% podem indicar insônia ou fragmentação do sono. Acima de 90% é considerado excelente.",
+    reference: "Bom: >85%, Excelente: >90%",
+  },
+  sleep_deep: {
+    title: "Sono Profundo",
+    description: "O sono profundo (ondas lentas) é essencial para recuperação física, consolidação de memória e liberação de hormônio do crescimento. Deve representar 15-25% do sono total.",
+    reference: "Ideal: 1-2 horas por noite (15-25% do total)",
+  },
+  spo2: {
+    title: "Saturação de Oxigênio",
+    description: "Mede a porcentagem de hemoglobina saturada com oxigênio. Valores baixos durante o sono podem indicar apneia do sono. Quedas significativas requerem avaliação médica.",
+    reference: "Normal: 95-100%",
+  },
+  waking_bpm: {
+    title: "FC ao Despertar",
+    description: "A frequência cardíaca nos primeiros minutos após acordar reflete a qualidade da recuperação noturna. Valores elevados podem indicar sono inadequado ou estresse.",
+    reference: "Ideal: próximo à FC de repouso",
+  },
+  resp_rate: {
+    title: "Frequência Respiratória",
+    description: "Respirações por minuto em repouso. Alterações na taxa respiratória podem ser indicadores precoces de infecções respiratórias ou condições cardiovasculares.",
+    reference: "Normal: 12-20 respirações/min",
+  },
+  sleep_quality: {
+    title: "Qualidade do Sono",
+    description: "Métrica composta que avalia a qualidade geral do sono considerando duração, eficiência, tempo acordado e fases do sono.",
+    reference: "Varia por aplicativo/dispositivo",
+  },
+  blood_pressure: {
+    title: "Pressão Arterial",
+    description: "A pressão arterial é a força exercida pelo sangue nas paredes das artérias. Hipertensão não tratada aumenta risco de AVC, infarto e insuficiência renal.",
+    reference: "Normal: <120/80 mmHg",
+  },
+  weight: {
+    title: "Peso Corporal",
+    description: "O acompanhamento regular do peso ajuda a identificar tendências e avaliar o impacto de mudanças na dieta e exercícios. Variações de 1-2kg são normais ao longo do dia.",
+    reference: "Depende de altura, idade e composição corporal",
+  },
+};
+
 function getScoreColor(score: number): string {
   if (score >= 80) return "text-emerald-400";
   if (score >= 60) return "text-amber-400";
@@ -71,24 +154,27 @@ function getScoreLabel(score: number): string {
   return "Crítico";
 }
 
-export default function VitalsInsights({ hasData }: { hasData: boolean }) {
+interface Props {
+  hasData: boolean;
+  vitals?: Vital[];
+}
+
+export default function VitalsInsights({ hasData, vitals = [] }: Props) {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
   const [analysis, setAnalysis] = useState<VitalsAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [analyzed, setAnalyzed] = useState(false);
+  const [selectedIndicator, setSelectedIndicator] = useState<Indicator | null>(null);
 
   const analyze = async () => {
     if (!user || !selectedPatientId) return;
     setLoading(true);
-
     try {
       const { data, error } = await supabase.functions.invoke("analyze-vitals", {
         body: { patient_id: selectedPatientId },
       });
-
       if (error) throw error;
-
       if (data?.insights) {
         setAnalysis(data.insights);
         setAnalyzed(true);
@@ -101,6 +187,42 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Get raw data for a metric
+  const getMetricData = (indicator: Indicator) => {
+    const possibleKeys = indicator.metric_key
+      ? [indicator.metric_key]
+      : Object.keys(metricExplanations).filter(k =>
+          indicator.label.toLowerCase().includes(metricExplanations[k]?.title?.toLowerCase().slice(0, 5) || "___")
+        );
+
+    // Try to match by label
+    let metricKey = possibleKeys[0] || "";
+    if (!metricKey) {
+      const labelLower = indicator.label.toLowerCase();
+      if (labelLower.includes("fc") && labelLower.includes("sono")) metricKey = "sleep_bpm";
+      else if (labelLower.includes("fc") && labelLower.includes("desp")) metricKey = "waking_bpm";
+      else if (labelLower.includes("cardía") || labelLower.includes("fc")) metricKey = "heart_rate";
+      else if (labelLower.includes("sono") && labelLower.includes("profundo")) metricKey = "sleep_deep";
+      else if (labelLower.includes("eficiência")) metricKey = "sleep_efficiency";
+      else if (labelLower.includes("sono") || labelLower.includes("sleep")) metricKey = "sleep_hours";
+      else if (labelLower.includes("hrv")) metricKey = "hrv";
+      else if (labelLower.includes("passo")) metricKey = "steps";
+      else if (labelLower.includes("spo2")) metricKey = "spo2";
+      else if (labelLower.includes("resp")) metricKey = "resp_rate";
+      else if (labelLower.includes("peso")) metricKey = "weight";
+      else if (labelLower.includes("pressão")) metricKey = "blood_pressure";
+      else if (labelLower.includes("qualidade")) metricKey = "sleep_quality";
+    }
+
+    const filtered = vitals
+      .filter(v => v.metric_type === metricKey)
+      .slice(0, 20)
+      .reverse();
+
+    const explanation = metricExplanations[metricKey];
+    return { metricKey, filtered, explanation };
   };
 
   if (!hasData) return null;
@@ -140,9 +262,7 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
             <div className="flex items-center gap-4">
               <div className="relative">
                 <div className="w-16 h-16 rounded-full border-4 border-muted flex items-center justify-center">
-                  <span className={`text-2xl font-bold ${getScoreColor(score)}`}>
-                    {score}
-                  </span>
+                  <span className={`text-2xl font-bold ${getScoreColor(score)}`}>{score}</span>
                 </div>
                 <Badge className="absolute -bottom-1 -right-1 text-[10px] px-1.5 py-0">
                   {getScoreLabel(score)}
@@ -153,9 +273,7 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
                   <Brain className="h-4 w-4 text-primary" />
                   Índice de Saúde Geral
                 </h3>
-                <p className="text-xs text-muted-foreground mt-1 max-w-md leading-relaxed">
-                  {analysis.summary}
-                </p>
+                <p className="text-xs text-muted-foreground mt-1 max-w-md leading-relaxed">{analysis.summary}</p>
               </div>
             </div>
             <Button variant="ghost" size="icon" onClick={analyze} disabled={loading} className="shrink-0">
@@ -165,21 +283,26 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
         </div>
       </Card>
 
-      {/* Indicators Grid */}
+      {/* Clickable Indicators Grid */}
       {analysis.indicators?.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {analysis.indicators.map((ind, i) => {
             const StatusIcon = statusIcons[ind.status] || CheckCircle2;
             return (
-              <Card key={i} className={`border ${statusBg[ind.status]}`}>
+              <Card
+                key={i}
+                className={`border ${statusBg[ind.status]} cursor-pointer hover:ring-1 hover:ring-primary/30 transition-all`}
+                onClick={() => setSelectedIndicator(ind)}
+              >
                 <CardContent className="p-3">
                   <div className="flex items-start gap-2">
                     <StatusIcon className={`h-4 w-4 mt-0.5 shrink-0 ${statusColors[ind.status]}`} />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs text-muted-foreground">{ind.label}</p>
                       <p className={`text-lg font-bold ${statusColors[ind.status]}`}>{ind.value}</p>
                       <p className="text-[10px] text-muted-foreground leading-tight mt-1">{ind.interpretation}</p>
                     </div>
+                    <ChevronRight className="h-3 w-3 text-muted-foreground mt-1 shrink-0" />
                   </div>
                 </CardContent>
               </Card>
@@ -237,6 +360,91 @@ export default function VitalsInsights({ hasData }: { hasData: boolean }) {
           </CardContent>
         </Card>
       )}
+
+      {/* Indicator Detail Dialog */}
+      <Dialog open={!!selectedIndicator} onOpenChange={() => setSelectedIndicator(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              {selectedIndicator && (() => {
+                const StatusIcon = statusIcons[selectedIndicator.status] || CheckCircle2;
+                return <StatusIcon className={`h-5 w-5 ${statusColors[selectedIndicator.status]}`} />;
+              })()}
+              {selectedIndicator?.label}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedIndicator && (() => {
+            const { metricKey, filtered, explanation } = getMetricData(selectedIndicator);
+            const sparkData = filtered.map(v => ({ v: v.value }));
+
+            return (
+              <div className="space-y-4">
+                {/* Current Value */}
+                <div className={`p-3 rounded-lg border ${statusBg[selectedIndicator.status]}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Valor atual</span>
+                    <span className={`text-xl font-bold ${statusColors[selectedIndicator.status]}`}>{selectedIndicator.value}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">{selectedIndicator.interpretation}</p>
+                </div>
+
+                {/* Sparkline */}
+                {sparkData.length >= 2 && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-2">Tendência recente ({sparkData.length} registros)</p>
+                    <ResponsiveContainer width="100%" height={80}>
+                      <LineChart data={sparkData}>
+                        <Line type="monotone" dataKey="v" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: "hsl(var(--card))",
+                            border: "1px solid hsl(var(--border))",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            color: "hsl(var(--foreground))",
+                          }}
+                          formatter={(val: number) => [val, "Valor"]}
+                        />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+
+                {/* Medical Explanation */}
+                {explanation && (
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-semibold text-foreground">{explanation.title}</h4>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{explanation.description}</p>
+                    <div className="flex items-center gap-2 p-2 rounded bg-muted/50">
+                      <Activity className="h-3.5 w-3.5 text-primary shrink-0" />
+                      <span className="text-xs text-foreground">{explanation.reference}</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Raw Data Table */}
+                {filtered.length > 0 && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-2">Dados brutos recentes</p>
+                    <div className="max-h-[150px] overflow-y-auto space-y-1">
+                      {filtered.map(v => (
+                        <div key={v.id} className="flex items-center justify-between text-xs py-1 px-2 rounded bg-muted/30">
+                          <span className="text-muted-foreground">
+                            {format(new Date(v.recorded_at), "dd/MM HH:mm", { locale: ptBR })}
+                          </span>
+                          <span className="font-mono font-medium text-foreground">
+                            {v.value}{v.value_secondary != null && `/${v.value_secondary}`} {v.unit}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
