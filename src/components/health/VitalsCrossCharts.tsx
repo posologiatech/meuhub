@@ -151,7 +151,7 @@ export default function VitalsCrossCharts({ vitals }: Props) {
               <ResponsiveContainer width="100%" height={200}>
                 <ComposedChart data={config.data}>
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
-                  <XAxis dataKey="date" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} />
+                  <XAxis dataKey="date" tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }} interval={config.data.length > 15 ? Math.floor(config.data.length / 12) : 0} />
                   <YAxis
                     yAxisId="left"
                     tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }}
