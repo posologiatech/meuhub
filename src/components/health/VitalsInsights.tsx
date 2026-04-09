@@ -174,10 +174,29 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
       const { data, error } = await supabase.functions.invoke("analyze-vitals", {
         body: { patient_id: selectedPatientId },
       });
-      if (error) throw error;
+      if (error) {
+        // Check for specific HTTP error codes in the error context
+        const statusCode = (error as any)?.context?.status || (error as any)?.status;
+        if (statusCode === 402) {
+          toast({ title: "Créditos insuficientes", description: "Configure uma API key de IA no painel admin ou adicione créditos ao Lovable.", variant: "destructive" });
+          return;
+        }
+        if (statusCode === 429) {
+          toast({ title: "Limite excedido", description: "Aguarde alguns instantes e tente novamente.", variant: "destructive" });
+          return;
+        }
+        throw error;
+      }
+      if (data?.error) {
+        toast({ title: "Erro na análise", description: data.error, variant: "destructive" });
+        return;
+      }
       if (data?.insights) {
         setAnalysis(data.insights);
         setAnalyzed(true);
+        if (data.provider) {
+          console.log(`[VitalsInsights] AI provider used: ${data.provider}`);
+        }
       } else {
         toast({ title: "Sem dados suficientes", description: data?.message || "Importe dados de wearables para gerar insights.", variant: "default" });
       }
