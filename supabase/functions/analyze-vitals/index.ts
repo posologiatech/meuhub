@@ -6,6 +6,155 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+// --- Multi-provider AI support (same pattern as ai-assistant) ---
+interface ProviderConfig {
+  id: string;
+  url: string;
+  model: string;
+  isOpenAICompat: boolean;
+  costPer1kInput: number;
+  costPer1kOutput: number;
+}
+
+// Priority order: Google first, then others, Lovable AI Gateway as last resort
+const PROVIDERS: ProviderConfig[] = [
+  { id: "google", url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent", model: "gemini-2.0-flash", isOpenAICompat: false, costPer1kInput: 0.0001, costPer1kOutput: 0.0004 },
+  { id: "groq", url: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile", isOpenAICompat: true, costPer1kInput: 0.00059, costPer1kOutput: 0.00079 },
+  { id: "openai", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", isOpenAICompat: true, costPer1kInput: 0.00015, costPer1kOutput: 0.0006 },
+  { id: "anthropic", url: "https://api.anthropic.com/v1/messages", model: "claude-3-5-haiku-20241022", isOpenAICompat: false, costPer1kInput: 0.0008, costPer1kOutput: 0.004 },
+  { id: "openrouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "auto", isOpenAICompat: true, costPer1kInput: 0.001, costPer1kOutput: 0.002 },
+];
+
+interface AIResult {
+  content: string;
+  tokensInput: number;
+  tokensOutput: number;
+}
+
+async function callOpenAICompat(url: string, apiKey: string, model: string, messages: any[]): Promise<AIResult> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, messages, stream: false }),
+  });
+  if (!res.ok) throw new Error(`Provider error ${res.status}`);
+  const data = await res.json();
+  return {
+    content: data.choices?.[0]?.message?.content || "",
+    tokensInput: data.usage?.prompt_tokens || 0,
+    tokensOutput: data.usage?.completion_tokens || 0,
+  };
+}
+
+async function callAnthropic(apiKey: string, model: string, messages: any[]): Promise<AIResult> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages.filter((m: any) => m.role !== "system").map((m: any) => ({ role: m.role, content: m.content }));
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+    body: JSON.stringify({ model, max_tokens: 4096, system: systemMsg, messages: userMsgs }),
+  });
+  if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
+  const data = await res.json();
+  return {
+    content: data.content?.[0]?.text || "",
+    tokensInput: data.usage?.input_tokens || 0,
+    tokensOutput: data.usage?.output_tokens || 0,
+  };
+}
+
+async function callGoogle(apiKey: string, messages: any[]): Promise<AIResult> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages.filter((m: any) => m.role !== "system");
+  const contents = userMsgs.map((m: any) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content }] }));
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ system_instruction: { parts: [{ text: systemMsg }] }, contents }),
+  });
+  if (!res.ok) throw new Error(`Google error ${res.status}`);
+  const data = await res.json();
+  const usage = data.usageMetadata || {};
+  return {
+    content: data.candidates?.[0]?.content?.parts?.[0]?.text || "",
+    tokensInput: usage.promptTokenCount || 0,
+    tokensOutput: usage.candidatesTokenCount || 0,
+  };
+}
+
+async function callLovableFallback(apiKey: string, messages: any[]): Promise<AIResult> {
+  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model: "google/gemini-3-flash-preview", messages, stream: false }),
+  });
+  if (!res.ok) {
+    if (res.status === 429) throw new Error("RATE_LIMIT");
+    if (res.status === 402) throw new Error("NO_CREDITS");
+    throw new Error(`Lovable gateway error ${res.status}`);
+  }
+  const data = await res.json();
+  return {
+    content: data.choices?.[0]?.message?.content || "",
+    tokensInput: data.usage?.prompt_tokens || 0,
+    tokensOutput: data.usage?.completion_tokens || 0,
+  };
+}
+
+function estimateCost(provider: ProviderConfig | null, tokensInput: number, tokensOutput: number): number {
+  if (!provider) return (tokensInput * 0.0001 + tokensOutput * 0.0004) / 1000;
+  return (tokensInput * provider.costPer1kInput + tokensOutput * provider.costPer1kOutput) / 1000;
+}
+
+async function callAIWithFallback(
+  messages: any[],
+  apiKeys: Record<string, { key: string; enabled: boolean }>,
+  supabaseAdmin: any,
+  userId: string,
+): Promise<AIResult & { provider: string }> {
+  // Try external providers in priority order (Google first)
+  for (const provider of PROVIDERS) {
+    const config = apiKeys[provider.id];
+    if (!config?.key || !config.enabled) continue;
+    try {
+      console.log(`[analyze-vitals] Trying provider: ${provider.id}`);
+      let result: AIResult;
+      if (provider.id === "anthropic") {
+        result = await callAnthropic(config.key, provider.model, messages);
+      } else if (provider.id === "google") {
+        result = await callGoogle(config.key, messages);
+      } else {
+        result = await callOpenAICompat(provider.url, config.key, provider.model, messages);
+      }
+      const cost = estimateCost(provider, result.tokensInput, result.tokensOutput);
+      await supabaseAdmin.from("ai_usage_log").insert({
+        user_id: userId, provider: provider.id, model: provider.model,
+        prompt_type: "vitals_analysis", tokens_input: result.tokensInput,
+        tokens_output: result.tokensOutput, estimated_cost_usd: cost,
+      });
+      return { ...result, provider: provider.id };
+    } catch (e) {
+      console.error(`[analyze-vitals] Provider ${provider.id} failed:`, e);
+    }
+  }
+
+  // Fallback to Lovable AI Gateway
+  console.log("[analyze-vitals] Falling back to Lovable AI Gateway");
+  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+  if (!LOVABLE_API_KEY) throw new Error("Nenhum provedor de IA disponível. Configure uma API key ou ative o Lovable AI.");
+
+  const result = await callLovableFallback(LOVABLE_API_KEY, messages);
+  const cost = estimateCost(null, result.tokensInput, result.tokensOutput);
+  await supabaseAdmin.from("ai_usage_log").insert({
+    user_id: userId, provider: "lovable", model: "google/gemini-3-flash-preview",
+    prompt_type: "vitals_analysis", tokens_input: result.tokensInput,
+    tokens_output: result.tokensOutput, estimated_cost_usd: cost,
+  });
+  return { ...result, provider: "lovable" };
+}
+
+// --- Main handler ---
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -33,13 +182,25 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "patient_id required" }), { status: 400, headers: corsHeaders });
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
-
     const supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL")!,
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
+
+    // Fetch configured API keys from site_settings
+    let apiKeys: Record<string, { key: string; enabled: boolean }> = {};
+    try {
+      const { data } = await supabaseAdmin
+        .from("site_settings")
+        .select("value")
+        .eq("key", "ai_api_keys")
+        .maybeSingle();
+      if (data?.value && typeof data.value === "object") {
+        apiKeys = data.value as any;
+      }
+    } catch (e) {
+      console.error("[analyze-vitals] Failed to fetch API keys:", e);
+    }
 
     // Fetch vitals data for the last 90 days
     const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
@@ -57,14 +218,14 @@ serve(async (req) => {
       });
     }
 
-    // Fetch patient info for context
+    // Fetch patient info
     const { data: patient } = await supabaseAdmin
       .from("patients")
       .select("full_name, birth_date, gender, chronic_conditions, allergies")
       .eq("id", patient_id)
       .single();
 
-    // Group vitals by metric type and compute aggregates
+    // Group vitals by metric type
     const grouped: Record<string, { values: number[]; dates: string[]; latest: number; unit: string; secondaryValues: (number | null)[] }> = {};
     for (const v of vitals) {
       if (!grouped[v.metric_type]) {
@@ -77,23 +238,12 @@ serve(async (req) => {
     }
 
     const metricLabels: Record<string, string> = {
-      heart_rate: "Frequência Cardíaca",
-      steps: "Passos",
-      sleep_hours: "Horas de Sono",
-      sleep_quality: "Qualidade do Sono",
-      sleep_deep: "Sono Profundo",
-      sleep_efficiency: "Eficiência do Sono",
-      sleep_bpm: "FC durante Sono",
-      waking_bpm: "FC ao Despertar",
-      sleep_awake: "Tempo Acordado (sono)",
-      sleep_spo2: "SpO2 durante Sono",
-      hrv: "Variabilidade da Frequência Cardíaca (HRV)",
-      resp_rate: "Frequência Respiratória",
-      weight: "Peso",
-      blood_pressure: "Pressão Arterial",
-      spo2: "Saturação de Oxigênio (SpO2)",
-      temperature: "Temperatura Corporal",
-      blood_glucose: "Glicemia",
+      heart_rate: "Frequência Cardíaca", steps: "Passos", sleep_hours: "Horas de Sono",
+      sleep_quality: "Qualidade do Sono", sleep_deep: "Sono Profundo", sleep_efficiency: "Eficiência do Sono",
+      sleep_bpm: "FC durante Sono", waking_bpm: "FC ao Despertar", sleep_awake: "Tempo Acordado (sono)",
+      sleep_spo2: "SpO2 durante Sono", hrv: "Variabilidade da Frequência Cardíaca (HRV)",
+      resp_rate: "Frequência Respiratória", weight: "Peso", blood_pressure: "Pressão Arterial",
+      spo2: "Saturação de Oxigênio (SpO2)", temperature: "Temperatura Corporal", blood_glucose: "Glicemia",
     };
 
     const metricSummaries = Object.entries(grouped).map(([type, data]) => {
@@ -104,8 +254,6 @@ serve(async (req) => {
       const avg7 = recent7.length > 0 ? recent7.reduce((a, b) => a + b, 0) / recent7.length : avg;
       const label = metricLabels[type] || type;
       let summary = `${label} (${data.unit}): ${data.values.length} registros, Média geral: ${avg.toFixed(2)}, Média 7 dias: ${avg7.toFixed(2)}, Mín: ${min.toFixed(2)}, Máx: ${max.toFixed(2)}, Último: ${data.latest}`;
-      
-      // Add secondary values for blood pressure
       if (type === "blood_pressure") {
         const secVals = data.secondaryValues.filter((v): v is number => v != null);
         if (secVals.length > 0) {
@@ -116,14 +264,12 @@ serve(async (req) => {
       return summary;
     }).join("\n");
 
-    // Determine which categories of data are available
-    const availableCategories: string[] = [];
     const sleepMetrics = ["sleep_hours", "sleep_quality", "sleep_deep", "sleep_efficiency", "sleep_bpm", "sleep_awake", "sleep_spo2", "waking_bpm"];
     const heartMetrics = ["heart_rate", "hrv", "resp_rate"];
     const activityMetrics = ["steps"];
     const bodyMetrics = ["weight", "blood_pressure", "spo2", "temperature", "blood_glucose"];
-
     const metricKeys = Object.keys(grouped);
+    const availableCategories: string[] = [];
     if (metricKeys.some(k => sleepMetrics.includes(k))) availableCategories.push("sono");
     if (metricKeys.some(k => heartMetrics.includes(k))) availableCategories.push("cardiovascular");
     if (metricKeys.some(k => activityMetrics.includes(k))) availableCategories.push("atividade física");
@@ -140,86 +286,62 @@ Os dados disponíveis incluem as seguintes categorias: ${availableCategories.joi
 IMPORTANTE: 
 - Você NÃO é um médico. Suas análises são informativas e não substituem consulta médica.
 - Analise TODAS as métricas disponíveis, não apenas sono.
-- Identifique correlações entre diferentes métricas (ex: relação entre passos/atividade e qualidade do sono, FC e exercício).
-- Para dados do Apple Health (passos, FC, SpO2, etc), gere insights específicos sobre atividade física, saúde cardiovascular e tendências gerais.
+- Identifique correlações entre diferentes métricas.
+- Para dados do Apple Health, gere insights específicos sobre atividade física, saúde cardiovascular e tendências gerais.
 
 Responda EXATAMENTE no seguinte formato JSON (sem markdown, sem code blocks):
 {
-  "health_score": <número 0-100 representando a saúde geral baseada em TODOS os dados disponíveis>,
-  "summary": "<resumo de 2-3 frases sobre a saúde geral baseada em todos os dados>",
+  "health_score": <número 0-100>,
+  "summary": "<resumo de 2-3 frases>",
   "indicators": [
-    {
-      "label": "<nome do indicador>",
-      "value": "<valor formatado>",
-      "status": "<good|warning|critical>",
-      "interpretation": "<o que isso significa para o paciente em 1 frase>"
-    }
+    { "label": "<nome>", "value": "<valor>", "status": "<good|warning|critical>", "interpretation": "<1 frase>" }
   ],
   "insights": [
-    {
-      "title": "<título curto do insight>",
-      "description": "<explicação prática e acionável em 2-3 frases>",
-      "category": "<sleep|heart|activity|general>"
-    }
+    { "title": "<título>", "description": "<2-3 frases>", "category": "<sleep|heart|activity|general>" }
   ],
-  "recommendations": ["<recomendação prática 1>", "<recomendação prática 2>", "<recomendação prática 3>"]
+  "recommendations": ["<recomendação 1>", "<recomendação 2>", "<recomendação 3>"]
 }
 
-Gere entre 4-8 indicadores cobrindo todas as categorias de dados disponíveis e 4-6 insights relevantes. 
-Use a categoria "activity" para insights sobre passos e exercícios.
-Use a categoria "heart" para FC, HRV, pressão arterial.
-Use a categoria "sleep" para dados de sono.
-Use a categoria "general" para peso, temperatura, SpO2, glicemia e correlações entre métricas.
-Foque em padrões, tendências e anomalias nos dados. Use linguagem acessível e empática.`;
+Gere entre 4-8 indicadores e 4-6 insights. Use linguagem acessível e empática.`;
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: `${patientContext}\n\nCATEGORIAS DISPONÍVEIS: ${availableCategories.join(", ")}\n\nDADOS DOS ÚLTIMOS 90 DIAS:\n${metricSummaries}\n\nTotal de registros: ${vitals.length}` },
-        ],
-      }),
-    });
+    const messages = [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: `${patientContext}\n\nCATEGORIAS DISPONÍVEIS: ${availableCategories.join(", ")}\n\nDADOS DOS ÚLTIMOS 90 DIAS:\n${metricSummaries}\n\nTotal de registros: ${vitals.length}` },
+    ];
 
-    if (!aiResponse.ok) {
-      if (aiResponse.status === 429) {
-        return new Response(JSON.stringify({ error: "Limite de requisições excedido." }), {
+    // Call AI with multi-provider fallback
+    let aiResult: AIResult & { provider: string };
+    try {
+      aiResult = await callAIWithFallback(messages, apiKeys, supabaseAdmin, userId);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Unknown error";
+      if (msg === "RATE_LIMIT") {
+        return new Response(JSON.stringify({ error: "Limite de requisições excedido. Tente novamente em instantes." }), {
           status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      if (aiResponse.status === 402) {
-        return new Response(JSON.stringify({ error: "Créditos insuficientes." }), {
+      if (msg === "NO_CREDITS") {
+        return new Response(JSON.stringify({ error: "Créditos insuficientes. Configure uma API key de IA no painel administrativo ou adicione créditos ao Lovable." }), {
           status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const errText = await aiResponse.text();
-      console.error("AI gateway error:", aiResponse.status, errText);
-      throw new Error("AI analysis failed");
+      throw e;
     }
 
-    const aiData = await aiResponse.json();
-    const content = aiData.choices?.[0]?.message?.content || "";
-
+    const content = aiResult.content;
     let insights;
     try {
       const jsonMatch = content.match(/\{[\s\S]*\}/);
       insights = jsonMatch ? JSON.parse(jsonMatch[0]) : null;
-      // Normalize: support both health_score and sleep_score for backwards compat
       if (insights && !insights.health_score && insights.sleep_score) {
         insights.health_score = insights.sleep_score;
       }
     } catch {
-      console.error("Failed to parse AI response:", content);
+      console.error("[analyze-vitals] Failed to parse AI response:", content);
       insights = null;
     }
 
-    return new Response(JSON.stringify({ insights }), {
+    return new Response(JSON.stringify({ insights, provider: aiResult.provider }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
