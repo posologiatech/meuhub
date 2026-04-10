@@ -36,7 +36,18 @@ export default function ClinicAgenda() {
   const [selectedProfessional, setSelectedProfessional] = useState<string>("all");
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newAppt, setNewAppt] = useState({ date_time: "", patient_id: "", professional_id: "", chief_complaint: "" });
+  const [newAppt, setNewAppt] = useState({ date_time: "", patient_id: "", professional_id: "", chief_complaint: "", clinic_name: "", clinic_address: "", clinic_phone: "" });
+
+  const handleProfessionalChange = (professionalId: string) => {
+    const prof = professionals.find((p: any) => p.id === professionalId);
+    setNewAppt(prev => ({
+      ...prev,
+      professional_id: professionalId,
+      clinic_name: prof?.clinic_name || "",
+      clinic_address: prof?.clinic_address || "",
+      clinic_phone: prof?.phone || "",
+    }));
+  };
 
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
@@ -74,6 +85,9 @@ export default function ClinicAgenda() {
       patient_id: newAppt.patient_id,
       professional_id: newAppt.professional_id || null,
       chief_complaint: newAppt.chief_complaint,
+      clinic_name: newAppt.clinic_name || null,
+      clinic_address: newAppt.clinic_address || null,
+      clinic_phone: newAppt.clinic_phone || null,
       user_id: user!.id,
     });
     if (error) {
@@ -81,7 +95,7 @@ export default function ClinicAgenda() {
     } else {
       toast({ title: "Consulta agendada!" });
       setDialogOpen(false);
-      setNewAppt({ date_time: "", patient_id: "", professional_id: "", chief_complaint: "" });
+      setNewAppt({ date_time: "", patient_id: "", professional_id: "", chief_complaint: "", clinic_name: "", clinic_address: "", clinic_phone: "" });
       fetchAppointments();
     }
   };
@@ -154,13 +168,30 @@ export default function ClinicAgenda() {
                 </div>
                 <div>
                   <Label>Profissional (opcional)</Label>
-                  <Select value={newAppt.professional_id} onValueChange={v => setNewAppt(prev => ({ ...prev, professional_id: v }))}>
+                  <Select value={newAppt.professional_id} onValueChange={handleProfessionalChange}>
                     <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
                     <SelectContent>
-                      {professionals.map(p => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}
+                      {professionals.map(p => <SelectItem key={p.id} value={p.id}>{p.full_name}{p.specialty ? ` — ${p.specialty}` : ""}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
+                {newAppt.professional_id && (
+                  <div className="space-y-3 rounded-md border border-border p-3 bg-muted/30">
+                    <p className="text-xs font-medium text-muted-foreground">Dados do local</p>
+                    <div>
+                      <Label>Clínica / Hospital</Label>
+                      <Input value={newAppt.clinic_name} onChange={e => setNewAppt(prev => ({ ...prev, clinic_name: e.target.value }))} placeholder="Nome do local" />
+                    </div>
+                    <div>
+                      <Label>Endereço</Label>
+                      <Input value={newAppt.clinic_address} onChange={e => setNewAppt(prev => ({ ...prev, clinic_address: e.target.value }))} placeholder="Endereço completo" />
+                    </div>
+                    <div>
+                      <Label>Telefone</Label>
+                      <Input value={newAppt.clinic_phone} onChange={e => setNewAppt(prev => ({ ...prev, clinic_phone: e.target.value }))} placeholder="Telefone" />
+                    </div>
+                  </div>
+                )}
                 <div>
                   <Label>Queixa principal</Label>
                   <Textarea value={newAppt.chief_complaint} onChange={e => setNewAppt(prev => ({ ...prev, chief_complaint: e.target.value }))} />
