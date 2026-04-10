@@ -41,6 +41,7 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: typeof
   online: { label: "Online", color: "bg-green-500/10 text-green-500 border-green-500/20", icon: Wifi },
   offline: { label: "Offline", color: "bg-red-500/10 text-red-500 border-red-500/20", icon: WifiOff },
   maintenance: { label: "Manutenção", color: "bg-yellow-500/10 text-yellow-500 border-yellow-500/20", icon: Wrench },
+  local_unreachable: { label: "Rede Local", color: "bg-blue-500/10 text-blue-500 border-blue-500/20", icon: Globe },
   unknown: { label: "Desconhecido", color: "bg-muted text-muted-foreground border-border", icon: HelpCircle },
 };
 
@@ -151,13 +152,17 @@ export function ServersSection() {
       const now = new Date().toISOString();
       let onlineCount = 0;
       let offlineCount = 0;
+      let localCount = 0;
       for (const r of data.results) {
         await supabase.from("admin_servers").update({ status: r.status, last_checked_at: now }).eq("id", r.id);
         if (r.status === "online") onlineCount++;
+        else if (r.status === "local_unreachable") localCount++;
         else offlineCount++;
       }
       qc.invalidateQueries({ queryKey: ["admin-servers"] });
-      toast.success(`Verificação concluída: ${onlineCount} online, ${offlineCount} offline`);
+      const parts = [`${onlineCount} online`, `${offlineCount} offline`];
+      if (localCount > 0) parts.push(`${localCount} rede local`);
+      toast.success(`Verificação concluída: ${parts.join(", ")}`);
     } catch {
       toast.error("Erro na verificação");
     }
