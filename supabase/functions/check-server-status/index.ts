@@ -3,6 +3,26 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
+function isLocalUrl(urlStr: string): boolean {
+  try {
+    const u = new URL(urlStr);
+    const host = u.hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host.endsWith('.local') ||
+      host.endsWith('.lan') ||
+      host.endsWith('.home') ||
+      /^10\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+      /^192\.168\./.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -20,6 +40,11 @@ Deno.serve(async (req) => {
 
     const results = await Promise.all(
       urls.map(async (entry: { id: string; url: string }) => {
+        // Local/internal URLs cannot be reached from the cloud edge function
+        if (isLocalUrl(entry.url)) {
+          return { id: entry.id, status: 'local_unreachable', error: 'URL local não pode ser verificada do servidor cloud' };
+        }
+
         try {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), 5000);
@@ -35,8 +60,7 @@ Deno.serve(async (req) => {
           return { id: entry.id, status, statusCode: res.status };
         } catch (err) {
           const message = err instanceof Error ? err.message : '';
-          const status = message.includes('abort') ? 'offline' : 'offline';
-          return { id: entry.id, status, error: message };
+          return { id: entry.id, status: 'offline', error: message };
         }
       })
     );
