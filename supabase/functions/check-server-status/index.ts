@@ -3,9 +3,16 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
+function normalizeUrl(urlStr: string): string {
+  const trimmed = urlStr.trim();
+  if (!trimmed) return trimmed;
+  return /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
+}
+
 function isLocalUrl(urlStr: string): boolean {
   try {
-    const u = new URL(urlStr);
+    const normalized = normalizeUrl(urlStr);
+    const u = new URL(normalized);
     const host = u.hostname.toLowerCase();
     return (
       host === 'localhost' ||
@@ -40,16 +47,22 @@ Deno.serve(async (req) => {
 
     const results = await Promise.all(
       urls.map(async (entry: { id: string; url: string }) => {
-        // Local/internal URLs cannot be reached from the cloud edge function
-        if (isLocalUrl(entry.url)) {
-          return { id: entry.id, status: 'local_unreachable', error: 'URL local não pode ser verificada do servidor cloud' };
+        const normalizedUrl = normalizeUrl(entry.url);
+
+        if (isLocalUrl(normalizedUrl)) {
+          return {
+            id: entry.id,
+            status: 'local_unreachable',
+            checkedUrl: normalizedUrl,
+            error: 'URL local não pode ser verificada do servidor cloud',
+          };
         }
 
         try {
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), 5000);
 
-          const res = await fetch(entry.url, {
+          const res = await fetch(normalizedUrl, {
             method: 'HEAD',
             signal: controller.signal,
             redirect: 'follow',
@@ -57,10 +70,10 @@ Deno.serve(async (req) => {
           clearTimeout(timeout);
 
           const status = res.ok ? 'online' : (res.status >= 500 ? 'maintenance' : 'online');
-          return { id: entry.id, status, statusCode: res.status };
+          return { id: entry.id, status, statusCode: res.status, checkedUrl: normalizedUrl };
         } catch (err) {
           const message = err instanceof Error ? err.message : '';
-          return { id: entry.id, status: 'offline', error: message };
+          return { id: entry.id, status: 'offline', checkedUrl: normalizedUrl, error: message };
         }
       })
     );

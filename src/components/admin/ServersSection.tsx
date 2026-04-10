@@ -79,21 +79,28 @@ export function ServersSection() {
 
   const filtered = filter === "all" ? servers : servers.filter(s => s.server_type === filter);
 
-  const parseUrl = useCallback((rawUrl: string) => {
+  const normalizeUrl = useCallback((rawUrl: string, fallbackProtocol = "http") => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return "";
+    return /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `${fallbackProtocol}://${trimmed}`;
+  }, []);
+
+  const parseUrl = useCallback((rawUrl: string, fallbackProtocol = "http") => {
     try {
-      const u = new URL(rawUrl);
+      const normalized = normalizeUrl(rawUrl, fallbackProtocol);
+      const u = new URL(normalized);
       const protocol = u.protocol.replace(":", "");
       const port = u.port || (protocol === "https" ? "443" : protocol === "http" ? "80" : "");
       const ip = u.hostname;
-      return { protocol, port, ip_address: ip };
+      return { protocol, port, ip_address: ip, normalizedUrl: normalized };
     } catch {
       return null;
     }
-  }, []);
+  }, [normalizeUrl]);
 
   const handleUrlChange = (rawUrl: string) => {
     setForm(f => {
-      const parsed = parseUrl(rawUrl);
+      const parsed = parseUrl(rawUrl, f.protocol || "http");
       if (parsed) {
         return { ...f, url: rawUrl, protocol: parsed.protocol, port: parsed.port, ip_address: parsed.ip_address };
       }
@@ -114,7 +121,15 @@ export function ServersSection() {
 
   const handleSave = async () => {
     if (!form.name || !form.url) { toast.error("Nome e URL são obrigatórios"); return; }
-    const payload = { ...form, user_id: user!.id };
+    const parsed = parseUrl(form.url, form.protocol || "http");
+    const payload = {
+      ...form,
+      url: parsed?.normalizedUrl || normalizeUrl(form.url, form.protocol || "http"),
+      protocol: parsed?.protocol || form.protocol,
+      port: parsed?.port || form.port,
+      ip_address: parsed?.ip_address || form.ip_address,
+      user_id: user!.id,
+    };
     if (editing) {
       const { error } = await supabase.from("admin_servers").update(payload).eq("id", editing.id);
       if (error) { toast.error(error.message); return; }
@@ -144,7 +159,10 @@ export function ServersSection() {
     if (servers.length === 0) return;
     setChecking(true);
     try {
-      const urls = servers.map(s => ({ id: s.id, url: s.url }));
+      const urls = servers.map(s => ({
+        id: s.id,
+        url: parseUrl(s.url, s.protocol || "http")?.normalizedUrl || normalizeUrl(s.url, s.protocol || "http"),
+      }));
       const { data, error } = await supabase.functions.invoke("check-server-status", {
         body: { urls },
       });
@@ -245,7 +263,7 @@ export function ServersSection() {
                   <button onClick={() => toggleFavorite(s)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-yellow-500 transition-colors">
                     {s.is_favorite ? <Star className="h-4 w-4 fill-yellow-500 text-yellow-500" /> : <StarOff className="h-4 w-4" />}
                   </button>
-                  <button onClick={() => window.open(s.url, "_blank")} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
+                  <button onClick={() => window.open(parseUrl(s.url, s.protocol || "http")?.normalizedUrl || normalizeUrl(s.url, s.protocol || "http"), "_blank")} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
                     <ExternalLink className="h-4 w-4" />
                   </button>
                   <button onClick={() => openEdit(s)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors">
