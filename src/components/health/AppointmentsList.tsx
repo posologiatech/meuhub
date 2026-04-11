@@ -135,6 +135,17 @@ export default function AppointmentsList() {
 
   const set = (field: string, value: string) => setEditing((e) => ({ ...e, [field]: value }));
 
+  const handleProfessionalSelect = (professionalId: string) => {
+    const prof = professionals.find(p => p.id === professionalId);
+    setEditing(prev => ({
+      ...prev,
+      professional_id: professionalId,
+      clinic_name: prof?.clinic_name || prev.clinic_name,
+      clinic_address: prof?.clinic_address || prev.clinic_address,
+      clinic_phone: prof?.phone || prev.clinic_phone,
+    }));
+  };
+
   const statusColors: Record<string, string> = {
     scheduled: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
     completed: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
