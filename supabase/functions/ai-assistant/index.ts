@@ -149,8 +149,9 @@ serve(async (req) => {
 
     const { prompt, currentText, type } = await req.json();
 
-    // "translate" type doesn't require admin — any authenticated user can use it
-    const requiresAdmin = type !== "translate";
+    // These types don't require admin — any authenticated user can use them
+    const healthTypes = ["translate", "translate_query", "search_icd", "search_drug", "search_procedure"];
+    const requiresAdmin = !healthTypes.includes(type);
 
     if (requiresAdmin) {
       const { data: hasAdminRole } = await supabaseAuth.rpc("has_role", {
@@ -191,6 +192,30 @@ Onde HSL_VALUE é no formato \\"H S% L%\\" (ex: \\"220 70% 35%\\"). Sem explica�
       systemPrompt = `Você é um tradutor médico-farmacêutico profissional. Traduza o texto a seguir do inglês para o português do Brasil.
 Mantenha a terminologia técnica médica precisa. Responda APENAS com a tradução, sem explicações ou formatação extra.
 Se o texto já estiver em português, retorne-o como está.`;
+    } else if (type === "translate_query") {
+      systemPrompt = `Você é um tradutor médico-farmacêutico. Traduza o termo ou frase médica a seguir para o inglês.
+Se já estiver em inglês, retorne como está. Responda APENAS com a tradução, sem explicações.
+Exemplos: "ezetimiba" -> "ezetimibe", "semaglutida e sarcopenia" -> "semaglutide and sarcopenia"`;
+    } else if (type === "search_icd") {
+      systemPrompt = `Você é um especialista em codificação médica CID-10 e CID-11 (ICD-10/ICD-11).
+O usuário vai descrever uma doença, sintoma ou condição. Encontre os códigos CID correspondentes.
+Responda APENAS com um JSON válido no formato:
+[{"code":"CÓDIGO_CID","description":"Nome da doença em português","chapter":"Capítulo","details":"Breve descrição clínica"}]
+Retorne de 1 a 10 resultados mais relevantes. Use códigos CID-10 reais e válidos.
+Sempre inclua o código mais específico disponível.`;
+    } else if (type === "search_drug") {
+      systemPrompt = `Você é um farmacêutico clínico especialista em medicamentos brasileiros e internacionais.
+O usuário vai buscar informações sobre um medicamento ou classe terapêutica.
+Responda APENAS com um JSON válido no formato:
+[{"name":"Nome do medicamento","generic_name":"Princípio ativo","class":"Classe terapêutica","indications":"Indicações principais","contraindications":"Contraindicações","dosage":"Posologia padrão","side_effects":"Efeitos colaterais comuns","reg":"Tipo de receita (MIP/C1/B1/A)"}]
+Retorne de 1 a 5 resultados mais relevantes. Use informações farmacológicas precisas.`;
+    } else if (type === "search_procedure") {
+      systemPrompt = `Você é um especialista em faturamento TISS/ANS e tabela de procedimentos médicos brasileiros.
+O usuário vai buscar um procedimento médico. Encontre os códigos TUSS/TISS correspondentes.
+Responda APENAS com um JSON válido no formato:
+[{"code":"CÓDIGO_TUSS","description":"Nome do procedimento","type":"Tipo (Consulta/Exame laboratorial/Imagem/Procedimento cirúrgico/Cardiologia)","porte":"Porte do procedimento","detail":"Descrição detalhada do procedimento"}]
+Retorne de 1 a 10 resultados mais relevantes. Use códigos TUSS reais quando possível.
+Se não tiver certeza do código exato, informe o mais próximo e indique na descrição.`;
     }
 
     const messages = [{ role: "system", content: systemPrompt }];
