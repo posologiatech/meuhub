@@ -493,6 +493,227 @@ function parseEcgCsv(text: string, fileName: string): ParsedVital[] {
   return vitals;
 }
 
+// =================== GENERIC CSV PARSER ===================
+
+// Alias dictionary mapping CSV headers to wearable_vitals metric types
+const GENERIC_CSV_ALIASES: Record<string, { metric_type: string; unit: string; isTime?: boolean }> = {};
+
+const aliasEntries: Array<{ aliases: string[]; metric_type: string; unit: string; isTime?: boolean }> = [
+  { aliases: ["heart_rate", "hr", "bpm", "pulse", "frequencia cardiaca", "frequência cardíaca", "avg_hr", "resting_hr", "average_heart_rate", "resting heart rate", "heartrate", "fc", "avg hr", "mean_hr", "hr_avg", "heart rate"], metric_type: "heart_rate", unit: "bpm" },
+  { aliases: ["steps", "passos", "step_count", "total_steps", "step count", "daily_steps", "stepscount"], metric_type: "steps", unit: "passos" },
+  { aliases: ["weight", "peso", "body_weight", "mass", "massa", "body weight", "body_mass", "kg"], metric_type: "weight", unit: "kg" },
+  { aliases: ["sleep", "total_sleep", "asleep", "sleep_duration", "duration", "sono", "total sleep", "sleep duration", "time_asleep", "total_sleep_duration", "sleep_time", "horas de sono", "hours_slept"], metric_type: "sleep_hours", unit: "h", isTime: true },
+  { aliases: ["spo2", "oxygen", "blood_oxygen", "oxigenio", "oxigênio", "oxygen_saturation", "spo2_avg", "avg_spo2", "blood oxygen", "o2", "oxygen saturation"], metric_type: "spo2", unit: "%" },
+  { aliases: ["temperature", "temp", "temperatura", "body_temp", "body_temperature", "skin_temperature", "skin temp", "body temperature"], metric_type: "temperature", unit: "°C" },
+  { aliases: ["glucose", "blood_glucose", "glicemia", "blood_sugar", "blood glucose", "blood sugar", "glycemia", "glicose"], metric_type: "blood_glucose", unit: "mg/dL" },
+  { aliases: ["systolic", "pressao_sistolica", "pressão sistólica", "systolic_bp", "sys", "pa_sistolica", "bp_systolic"], metric_type: "blood_pressure_systolic", unit: "mmHg" },
+  { aliases: ["diastolic", "pressao_diastolica", "pressão diastólica", "diastolic_bp", "dia", "pa_diastolica", "bp_diastolic"], metric_type: "blood_pressure_diastolic", unit: "mmHg" },
+  { aliases: ["hrv", "heart_rate_variability", "rmssd", "sdnn", "variabilidade", "heart rate variability", "hrv_rmssd", "hrv_sdnn", "variabilidade cardiaca"], metric_type: "hrv", unit: "ms" },
+  { aliases: ["respiratory_rate", "resp_rate", "breathing_rate", "respiracao", "respiração", "respiration", "breath_rate", "brpm", "respiratory rate", "breathing rate", "resp", "rr"], metric_type: "resp_rate", unit: "brpm" },
+  { aliases: ["sleep_quality", "qualidade", "qualidade do sono", "sleep quality", "quality"], metric_type: "sleep_quality", unit: "h", isTime: true },
+  { aliases: ["deep_sleep", "sono_profundo", "deep", "sono profundo", "deep sleep"], metric_type: "sleep_deep", unit: "h", isTime: true },
+  { aliases: ["sleep_efficiency", "eficiência", "eficiencia", "efficiency", "sleep efficiency"], metric_type: "sleep_efficiency", unit: "%" },
+  { aliases: ["sleep_bpm", "sleepbpm", "bpmsono", "sleep hr", "fc sono", "sleep_hr", "avg_sleep_hr"], metric_type: "sleep_bpm", unit: "bpm" },
+  { aliases: ["waking_bpm", "wakingbpm", "bpmdia", "waking hr", "fc despertar", "waking_hr", "morning_hr"], metric_type: "waking_bpm", unit: "bpm" },
+  { aliases: ["sleep_spo2", "spo2_sleep", "spo2 sono", "avg_spo2_sleep"], metric_type: "sleep_spo2", unit: "%" },
+  { aliases: ["calories", "calorias", "kcal", "active_calories", "total_calories", "energy", "cal"], metric_type: "calories", unit: "kcal" },
+];
+
+for (const entry of aliasEntries) {
+  for (const alias of entry.aliases) {
+    GENERIC_CSV_ALIASES[alias.toLowerCase()] = { metric_type: entry.metric_type, unit: entry.unit, isTime: entry.isTime };
+  }
+}
+
+const DATE_ALIASES = ["date", "datetime", "timestamp", "time", "data", "iso8601", "fromdate", "datainício", "datainicio", "recorded_at", "start_date", "start", "day", "dia", "created_at", "bedtime_start", "summary_date", "calendar_date", "report_date"];
+
+function detectDelimiter(line: string): string {
+  const semicolonCount = (line.match(/;/g) || []).length;
+  const commaCount = (line.match(/,/g) || []).length;
+  const tabCount = (line.match(/\t/g) || []).length;
+  if (tabCount >= 3 && tabCount >= semicolonCount && tabCount >= commaCount) return "\t";
+  if (semicolonCount >= 3 && semicolonCount >= commaCount) return ";";
+  return ",";
+}
+
+function detectSource(fileName: string, headers: string[]): string {
+  const fn = fileName.toLowerCase();
+  const allH = headers.join(" ").toLowerCase();
+  if (fn.includes("autosleep")) return "AutoSleep";
+  if (fn.includes("oura") || allH.includes("readiness") || allH.includes("bedtime_start")) return "Oura";
+  if (fn.includes("garmin") || allH.includes("garmin")) return "Garmin";
+  if (fn.includes("fitbit") || allH.includes("fitbit")) return "Fitbit";
+  if (fn.includes("whoop") || allH.includes("whoop") || allH.includes("strain")) return "WHOOP";
+  if (fn.includes("withings") || fn.includes("health_mate") || allH.includes("withings")) return "Withings";
+  if (fn.includes("samsung") || allH.includes("samsung")) return "Samsung Health";
+  if (fn.includes("polar") || allH.includes("polar")) return "Polar";
+  if (fn.includes("coros") || allH.includes("coros")) return "COROS";
+  if (fn.includes("suunto") || allH.includes("suunto")) return "Suunto";
+  if (fn.includes("xiaomi") || fn.includes("mi_fit") || allH.includes("xiaomi")) return "Xiaomi/Mi Fit";
+  if (fn.includes("huawei") || allH.includes("huawei")) return "Huawei Health";
+  if (fn.includes("ecg")) return "ECG";
+  return "CSV Genérico";
+}
+
+function resolveHeaderToMetric(header: string): { metric_type: string; unit: string; isTime?: boolean } | null {
+  const normalized = header.trim().toLowerCase().replace(/[_\-\s]+/g, " ").replace(/[()]/g, "");
+  // Exact match
+  if (GENERIC_CSV_ALIASES[normalized]) return GENERIC_CSV_ALIASES[normalized];
+  // Try with underscores
+  const underscored = normalized.replace(/ /g, "_");
+  if (GENERIC_CSV_ALIASES[underscored]) return GENERIC_CSV_ALIASES[underscored];
+  // Partial match
+  for (const [alias, mapping] of Object.entries(GENERIC_CSV_ALIASES)) {
+    if (normalized.includes(alias) || alias.includes(normalized)) return mapping;
+  }
+  return null;
+}
+
+function parseTimeValueToHours(val: string): number | null {
+  const trimmed = val.trim();
+  const timeMatch = trimmed.match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+  if (timeMatch) {
+    return parseInt(timeMatch[1]) + parseInt(timeMatch[2]) / 60 + (timeMatch[3] ? parseInt(timeMatch[3]) / 3600 : 0);
+  }
+  return null;
+}
+
+function parseGenericCsvValue(val: string, isTime?: boolean): number | null {
+  if (!val || !val.trim()) return null;
+  const trimmed = val.trim();
+  // Remove % suffix
+  const cleaned = trimmed.replace(/%$/, "").trim();
+  if (isTime) {
+    const timeVal = parseTimeValueToHours(cleaned);
+    if (timeVal != null) return timeVal;
+  }
+  // Locale-aware: try comma as decimal separator
+  const normalized = cleaned.replace(",", ".");
+  const num = parseFloat(normalized);
+  return Number.isFinite(num) ? num : null;
+}
+
+function sanitizeGenericValue(value: number | null, metric_type: string): number | null {
+  if (value == null) return null;
+  switch (metric_type) {
+    case "heart_rate": case "sleep_bpm": case "waking_bpm": return value >= 20 && value <= 300 ? value : null;
+    case "steps": return value >= 0 && value <= 200000 ? value : null;
+    case "weight": return value >= 1 && value <= 500 ? value : null;
+    case "sleep_hours": case "sleep_quality": case "sleep_deep": case "sleep_awake": return value >= 0 && value <= 24 ? value : null;
+    case "spo2": case "sleep_spo2": case "sleep_efficiency": return value >= 0 && value <= 100 ? value : null;
+    case "temperature": return value >= 30 && value <= 45 ? value : null;
+    case "blood_glucose": return value >= 10 && value <= 1000 ? value : null;
+    case "blood_pressure_systolic": return value >= 50 && value <= 300 ? value : null;
+    case "blood_pressure_diastolic": return value >= 20 && value <= 200 ? value : null;
+    case "hrv": return value >= 0 && value <= 500 ? value : null;
+    case "resp_rate": return value >= 3 && value <= 60 ? value : null;
+    case "calories": return value >= 0 && value <= 50000 ? value : null;
+    default: return value;
+  }
+}
+
+function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const lines = text.split("\n").filter((l) => l.trim());
+  if (lines.length < 2) return vitals;
+
+  const delimiter = detectDelimiter(lines[0]);
+  const headers = lines[0].split(delimiter).map((h) => h.trim());
+  const source = detectSource(fileName, headers);
+
+  // Find date column
+  let dateColIdx = -1;
+  for (let i = 0; i < headers.length; i++) {
+    const h = headers[i].toLowerCase().replace(/[_\-\s]+/g, " ").replace(/[()]/g, "");
+    if (DATE_ALIASES.some(a => h === a || h.includes(a))) {
+      dateColIdx = i;
+      break;
+    }
+  }
+  // Fallback: first column that looks like a date
+  if (dateColIdx < 0 && lines.length >= 2) {
+    const firstRow = lines[1].split(delimiter);
+    for (let i = 0; i < firstRow.length; i++) {
+      const val = firstRow[i].trim();
+      if (/\d{4}[-/]\d{2}[-/]\d{2}/.test(val) || /\d{2}[-/]\d{2}[-/]\d{4}/.test(val)) {
+        dateColIdx = i;
+        break;
+      }
+    }
+  }
+
+  // Map columns to metrics
+  const columnMappings: Array<{ colIdx: number; metric_type: string; unit: string; isTime?: boolean }> = [];
+  // Also check for source column
+  let sourceColIdx = -1;
+
+  for (let i = 0; i < headers.length; i++) {
+    if (i === dateColIdx) continue;
+    const h = headers[i].toLowerCase().trim();
+    if (["source", "app", "device", "fonte", "dispositivo"].includes(h)) {
+      sourceColIdx = i;
+      continue;
+    }
+    const mapping = resolveHeaderToMetric(headers[i]);
+    if (mapping) {
+      columnMappings.push({ colIdx: i, ...mapping });
+    }
+  }
+
+  if (columnMappings.length === 0) return vitals;
+
+  console.log(`[GenericCSV] Source: ${source}, Date col: ${dateColIdx}, Mapped columns: ${columnMappings.map(m => `${headers[m.colIdx]}->${m.metric_type}`).join(", ")}`);
+
+  // Blood pressure merge buckets
+  const bpMap = new Map<string, BloodPressureBucket>();
+
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(delimiter).map((c) => c.trim());
+    const dateRaw = dateColIdx >= 0 ? cols[dateColIdx] : undefined;
+    const recorded_at = toIsoDate(dateRaw);
+    const rowSource = sourceColIdx >= 0 && cols[sourceColIdx] ? cols[sourceColIdx] : source;
+
+    for (const m of columnMappings) {
+      if (!cols[m.colIdx]) continue;
+      const rawValue = parseGenericCsvValue(cols[m.colIdx], m.isTime);
+      const value = sanitizeGenericValue(rawValue, m.metric_type);
+      if (value == null) continue;
+
+      // Handle blood pressure merging
+      if (m.metric_type === "blood_pressure_systolic") {
+        const key = recorded_at.slice(0, 16);
+        const entry = bpMap.get(key) || { date: recorded_at, source: rowSource };
+        entry.systolic = value;
+        bpMap.set(key, entry);
+        continue;
+      }
+      if (m.metric_type === "blood_pressure_diastolic") {
+        const key = recorded_at.slice(0, 16);
+        const entry = bpMap.get(key) || { date: recorded_at, source: rowSource };
+        entry.diastolic = value;
+        bpMap.set(key, entry);
+        continue;
+      }
+
+      // Skip calories (not stored in wearable_vitals currently)
+      if (m.metric_type === "calories") continue;
+
+      vitals.push({
+        metric_type: m.metric_type,
+        value: Math.round(value * 100) / 100,
+        unit: m.unit,
+        recorded_at,
+        source: rowSource,
+      });
+    }
+  }
+
+  // Merge blood pressure
+  pushMergedBloodPressure(bpMap, vitals);
+
+  return vitals;
+}
+
 // =================== AUTOSLEEP CSV PARSER ===================
 
 function isAutoSleepCsv(headerLine: string): boolean {
@@ -681,7 +902,7 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     if (isAutoSleepCsv(firstLine)) {
       return parseAutoSleepCsv(text);
     }
-    return parseEcgCsv(text, fileName);
+    return parseGenericCsv(text, fileName);
   }
 
   // XML files
@@ -1205,7 +1426,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       </div>
                       <div className="p-2 rounded bg-muted/50">
                         <p className="font-medium text-foreground text-xs">.csv</p>
-                        <p className="text-xs">AutoSleep, ECG, dados tabulares</p>
+                        <p className="text-xs">AutoSleep, Oura, Garmin, Fitbit, WHOOP, Withings, Polar, e qualquer CSV com cabeçalhos de saúde</p>
                       </div>
                        <div className="p-2 rounded bg-muted/50">
                          <p className="font-medium text-foreground text-xs">Pasta extraída</p>
@@ -1213,7 +1434,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                        </div>
                     </div>
                     <p className="text-xs">
-                      Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV e Respiração.
+                      Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV, Respiração e mais. O sistema detecta automaticamente o formato e a fonte.
                     </p>
                   </div>
                 </AccordionContent>
@@ -1248,6 +1469,17 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
               <p className="text-sm text-foreground">
                 <strong>{parsed.length.toLocaleString("pt-BR")}</strong> registros encontrados
               </p>
+              {(() => {
+                const sources = [...new Set(parsed.map(v => v.source))];
+                return sources.length > 0 && (
+                  <div className="flex flex-wrap gap-1 ml-auto">
+                    {sources.slice(0, 3).map(s => (
+                      <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
+                    ))}
+                    {sources.length > 3 && <Badge variant="outline" className="text-xs">+{sources.length - 3}</Badge>}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="space-y-2">
