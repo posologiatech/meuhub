@@ -902,7 +902,7 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
     if (isAutoSleepCsv(firstLine)) {
       return parseAutoSleepCsv(text);
     }
-    return parseEcgCsv(text, fileName);
+    return parseGenericCsv(text, fileName);
   }
 
   // XML files
@@ -1469,6 +1469,17 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
               <p className="text-sm text-foreground">
                 <strong>{parsed.length.toLocaleString("pt-BR")}</strong> registros encontrados
               </p>
+              {(() => {
+                const sources = [...new Set(parsed.map(v => v.source))];
+                return sources.length > 0 && (
+                  <div className="flex flex-wrap gap-1 ml-auto">
+                    {sources.slice(0, 3).map(s => (
+                      <Badge key={s} variant="outline" className="text-xs">{s}</Badge>
+                    ))}
+                    {sources.length > 3 && <Badge variant="outline" className="text-xs">+{sources.length - 3}</Badge>}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="space-y-2">
