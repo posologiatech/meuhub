@@ -9,10 +9,25 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { supabase } from "@/integrations/supabase/client";
 import {
   Loader2, Search, ExternalLink, AlertTriangle, Pill, Globe, Shield,
-  Building2, FileText, BookOpen, Activity, ChevronDown, ChevronRight
+  Building2, FileText, BookOpen, Activity, ChevronDown, ChevronRight, Sparkles
 } from "lucide-react";
 
-/* ─── PT→EN dictionary ─── */
+/* ─── AI helper ─── */
+async function callAI(prompt: string, type: string): Promise<string> {
+  try {
+    const { data: session } = await supabase.auth.getSession();
+    if (!session?.session) return "";
+    const res = await supabase.functions.invoke("ai-assistant", {
+      body: { prompt, type },
+    });
+    if (res.error) throw res.error;
+    return res.data?.result || "";
+  } catch {
+    return "";
+  }
+}
+
+/* ─── PT→EN dictionary (expanded) ─── */
 const PT_EN_DICT: Record<string, string> = {
   "ibuprofeno": "ibuprofen", "paracetamol": "acetaminophen", "metformina": "metformin",
   "aspirina": "aspirin", "amoxicilina": "amoxicillin", "dipirona": "dipyrone",
@@ -30,25 +45,33 @@ const PT_EN_DICT: Record<string, string> = {
   "valproato": "valproate", "risperidona": "risperidone", "quetiapina": "quetiapine",
   "haloperidol": "haloperidol", "metoclopramida": "metoclopramide", "ondansetrona": "ondansetron",
   "ranitidina": "ranitidine", "domperidona": "domperidone", "bromoprida": "bromopride",
+  "ezetimiba": "ezetimibe", "semaglutida": "semaglutide", "liraglutida": "liraglutide",
+  "dapagliflozina": "dapagliflozin", "empagliflozina": "empagliflozin", "sitagliptina": "sitagliptin",
+  "rivaroxabana": "rivaroxaban", "apixabana": "apixaban", "clopidogrel": "clopidogrel",
+  "pregabalina": "pregabalin", "duloxetina": "duloxetine", "venlafaxina": "venlafaxine",
+  "escitalopram": "escitalopram", "bupropiona": "bupropion", "lítio": "lithium",
+  "metotrexato": "methotrexate", "azatioprina": "azathioprine", "ciclosporina": "cyclosporine",
+  "tacrolimo": "tacrolimus", "rituximabe": "rituximab", "adalimumabe": "adalimumab",
+  "infliximabe": "infliximab", "trastuzumabe": "trastuzumab", "bevacizumabe": "bevacizumab",
+  "aciclovir": "acyclovir", "oseltamivir": "oseltamivir", "fluconazol": "fluconazole",
+  "cetoconazol": "ketoconazole", "albendazol": "albendazole", "ivermectina": "ivermectin",
+  "metronidazol": "metronidazole", "salbutamol": "albuterol", "formoterol": "formoterol",
+  "montelucaste": "montelukast", "desloratadina": "desloratadine", "fexofenadina": "fexofenadine",
 };
 
-function translateQuery(q: string): string {
+async function translateQuery(q: string): Promise<string> {
   const lower = q.trim().toLowerCase();
-  return PT_EN_DICT[lower] || q;
+  // Check dictionary first
+  if (PT_EN_DICT[lower]) return PT_EN_DICT[lower];
+  // Use AI translation for unknown terms
+  const translated = await callAI(q, "translate_query");
+  return translated.trim() || q;
 }
 
 /* ─── Translate text via AI ─── */
 async function translateToPortuguese(text: string): Promise<string> {
-  try {
-    const { data: session } = await supabase.auth.getSession();
-    if (!session?.session) return text;
-    const res = await supabase.functions.invoke("ai-assistant", {
-      body: { prompt: text, type: "translate" },
-    });
-    return res.data?.result || text;
-  } catch {
-    return text;
-  }
+  const result = await callAI(text, "translate");
+  return result || text;
 }
 
 /* ─── OpenFDA ─── */
@@ -65,18 +88,42 @@ function OpenFDAIntegration() {
     setLoading(true);
     setError("");
     setTranslations({});
-    const englishQuery = translateQuery(query);
+    const englishQuery = await translateQuery(query);
     try {
-      const res = await fetch(
-        `https://api.fda.gov/drug/label.json?search=openfda.brand_name:"${encodeURIComponent(englishQuery)}"+openfda.generic_name:"${encodeURIComponent(englishQuery)}"&limit=10`
+      // Try multiple search strategies
+      let items: any[] = [];
+      
+      // Strategy 1: Search brand_name and generic_name without quotes (broader match)
+      const res1 = await fetch(
+        `https://api.fda.gov/drug/label.json?search=openfda.brand_name:${encodeURIComponent(englishQuery)}+openfda.generic_name:${encodeURIComponent(englishQuery)}&limit=10`
       );
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        if (errData?.error?.code === "NOT_FOUND") { setResults([]); setLoading(false); return; }
-        throw new Error("API error");
+      if (res1.ok) {
+        const data1 = await res1.json();
+        items = data1.results || [];
       }
-      const data = await res.json();
-      const items = data.results || [];
+      
+      // Strategy 2: If no results, try substance_name
+      if (items.length === 0) {
+        const res2 = await fetch(
+          `https://api.fda.gov/drug/label.json?search=openfda.substance_name:${encodeURIComponent(englishQuery)}&limit=10`
+        );
+        if (res2.ok) {
+          const data2 = await res2.json();
+          items = data2.results || [];
+        }
+      }
+
+      // Strategy 3: If still no results, try general search
+      if (items.length === 0) {
+        const res3 = await fetch(
+          `https://api.fda.gov/drug/label.json?search=${encodeURIComponent(englishQuery)}&limit=10`
+        );
+        if (res3.ok) {
+          const data3 = await res3.json();
+          items = data3.results || [];
+        }
+      }
+
       setResults(items);
 
       // Auto-translate first 3 results
@@ -111,11 +158,11 @@ function OpenFDAIntegration() {
           <h1 className="text-2xl font-bold text-foreground">OpenFDA API</h1>
           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">Pesquise em português — resultados traduzidos automaticamente por IA.</p>
+        <p className="text-sm text-muted-foreground">Pesquise em português — termos traduzidos automaticamente por IA.</p>
       </div>
       <div className="flex gap-2">
         <Input
-          placeholder="Pesquise em português (ex: ibuprofeno, metformina, paracetamol)..."
+          placeholder="Pesquise em português (ex: ezetimiba, semaglutida, metformina)..."
           value={query}
           onChange={e => setQuery(e.target.value)}
           onKeyDown={e => e.key === "Enter" && search()}
@@ -183,8 +230,11 @@ function PubMedIntegration() {
     if (!query.trim()) return;
     setLoading(true);
     try {
+      // Translate query to English for better PubMed results
+      const englishQuery = await translateQuery(query);
+      
       const searchRes = await fetch(
-        `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=10&sort=relevance&term=${encodeURIComponent(query)}`
+        `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=10&sort=relevance&term=${encodeURIComponent(englishQuery)}`
       );
       const searchData = await searchRes.json();
       const ids = searchData.esearchresult?.idlist || [];
@@ -206,10 +256,10 @@ function PubMedIntegration() {
           <h1 className="text-2xl font-bold text-foreground">PubMed / NCBI</h1>
           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">Busque artigos científicos e evidências clínicas.</p>
+        <p className="text-sm text-muted-foreground">Busque artigos científicos — pesquisa traduzida automaticamente por IA.</p>
       </div>
       <div className="flex gap-2">
-        <Input placeholder="Pesquisar artigos..." value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && search()} />
+        <Input placeholder="Pesquisar em português (ex: semaglutida e sarcopenia)..." value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === "Enter" && search()} />
         <Button onClick={search} disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}</Button>
       </div>
       {articles.length === 0 && !loading && query && <p className="text-sm text-muted-foreground text-center py-8">Nenhum artigo encontrado.</p>}
@@ -293,7 +343,7 @@ function FHIRIntegration() {
   );
 }
 
-/* ─── ICD-11 ─── */
+/* ─── ICD-11 with AI Search ─── */
 const ICD11_CATEGORIES = [
   { code: "1", title: "Doenças infecciosas ou parasitárias", examples: "COVID-19, Tuberculose, HIV" },
   { code: "2", title: "Neoplasias", examples: "Câncer de mama, Leucemia, Melanoma" },
@@ -314,7 +364,38 @@ const ICD11_CATEGORIES = [
 
 function ICD11Integration() {
   const [filter, setFilter] = useState("");
-  const filtered = ICD11_CATEGORIES.filter(c => c.title.toLowerCase().includes(filter.toLowerCase()) || c.examples.toLowerCase().includes(filter.toLowerCase()));
+  const [aiResults, setAiResults] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  const filtered = ICD11_CATEGORIES.filter(c =>
+    c.title.toLowerCase().includes(filter.toLowerCase()) ||
+    c.examples.toLowerCase().includes(filter.toLowerCase())
+  );
+
+  const searchWithAI = async () => {
+    if (!filter.trim()) return;
+    setLoading(true);
+    setSearched(true);
+    try {
+      const result = await callAI(filter, "search_icd");
+      try {
+        const parsed = JSON.parse(result);
+        setAiResults(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        // Try to extract JSON from the response
+        const match = result.match(/\[[\s\S]*\]/);
+        if (match) {
+          setAiResults(JSON.parse(match[0]));
+        } else {
+          setAiResults([]);
+        }
+      }
+    } catch {
+      setAiResults([]);
+    }
+    setLoading(false);
+  };
 
   return (
     <div className="space-y-6">
@@ -324,27 +405,68 @@ function ICD11Integration() {
           <h1 className="text-2xl font-bold text-foreground">ICD-11 (OMS)</h1>
           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">Classificação Internacional de Doenças — 11ª Revisão.</p>
+        <p className="text-sm text-muted-foreground">Classificação Internacional de Doenças — busca por IA para encontrar códigos CID.</p>
       </div>
-      <Input placeholder="Filtrar categorias..." value={filter} onChange={e => setFilter(e.target.value)} />
-      <div className="grid gap-3">
-        {filtered.map(c => (
-          <Card key={c.code}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-1">
-                <h3 className="font-semibold text-sm">{c.title}</h3>
-                <Badge variant="outline">Cap. {c.code}</Badge>
-              </div>
-              <p className="text-xs text-muted-foreground">Exemplos: {c.examples}</p>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="flex gap-2">
+        <Input
+          placeholder="Digite o nome da doença (ex: diabetes, hipertensão, lombalgia)..."
+          value={filter}
+          onChange={e => { setFilter(e.target.value); setSearched(false); setAiResults([]); }}
+          onKeyDown={e => e.key === "Enter" && searchWithAI()}
+        />
+        <Button onClick={searchWithAI} disabled={loading}>
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Sparkles className="h-4 w-4 mr-1" /> Buscar CID</>}
+        </Button>
+      </div>
+
+      {/* AI Results */}
+      {aiResults.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Códigos CID encontrados pela IA</h3>
+          </div>
+          {aiResults.map((r, i) => (
+            <Card key={i} className="border-primary/20">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="font-semibold text-sm">{r.description}</h3>
+                  <Badge className="bg-primary/10 text-primary border-primary/20 font-mono">{r.code}</Badge>
+                </div>
+                {r.chapter && <p className="text-xs text-muted-foreground mb-1">{r.chapter}</p>}
+                {r.details && <p className="text-xs text-muted-foreground">{r.details}</p>}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {searched && aiResults.length === 0 && !loading && (
+        <p className="text-sm text-muted-foreground text-center py-4">Nenhum código CID encontrado para "{filter}".</p>
+      )}
+
+      {/* Categories */}
+      <div className="border-t border-border pt-4">
+        <h3 className="text-sm font-semibold text-muted-foreground mb-3">Categorias CID-11</h3>
+        <div className="grid gap-3">
+          {filtered.map(c => (
+            <Card key={c.code}>
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-1">
+                  <h3 className="font-semibold text-sm">{c.title}</h3>
+                  <Badge variant="outline">Cap. {c.code}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">Exemplos: {c.examples}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-/* ─── ANVISA — Expandable drug cards ─── */
+/* ─── ANVISA — Expandable drug cards with AI search ─── */
 const ANVISA_DATA = [
   { name: "Anti-hipertensivos", reg: "C1", meds: ["Losartana", "Enalapril", "Amlodipino", "Captopril", "Hidroclorotiazida"],
     indicacoes: "Tratamento da hipertensão arterial sistêmica, insuficiência cardíaca e proteção renal em pacientes diabéticos.",
@@ -451,6 +573,9 @@ const ANVISA_DATA = [
 function ANVISAIntegration() {
   const [filter, setFilter] = useState("");
   const [openItems, setOpenItems] = useState<Record<number, boolean>>({});
+  const [aiResults, setAiResults] = useState<any[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSearched, setAiSearched] = useState(false);
 
   const filtered = ANVISA_DATA.filter(c =>
     c.name.toLowerCase().includes(filter.toLowerCase()) ||
@@ -458,6 +583,26 @@ function ANVISAIntegration() {
   );
 
   const toggle = (idx: number) => setOpenItems(prev => ({ ...prev, [idx]: !prev[idx] }));
+
+  const searchWithAI = async () => {
+    if (!filter.trim()) return;
+    setAiLoading(true);
+    setAiSearched(true);
+    try {
+      const result = await callAI(filter, "search_drug");
+      try {
+        const parsed = JSON.parse(result);
+        setAiResults(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        const match = result.match(/\[[\s\S]*\]/);
+        if (match) setAiResults(JSON.parse(match[0]));
+        else setAiResults([]);
+      }
+    } catch {
+      setAiResults([]);
+    }
+    setAiLoading(false);
+  };
 
   return (
     <div className="space-y-6">
@@ -467,63 +612,123 @@ function ANVISAIntegration() {
           <h1 className="text-2xl font-bold text-foreground">ANVISA — Bulas e Referências</h1>
           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">Consulte bulas resumidas por classe terapêutica. Clique para expandir detalhes.</p>
+        <p className="text-sm text-muted-foreground">Consulte bulas por classe terapêutica ou busque qualquer medicamento com IA.</p>
       </div>
-      <Input
-        placeholder="Buscar por classe ou medicamento (ex: metformina, antibióticos)..."
-        value={filter}
-        onChange={e => setFilter(e.target.value)}
-      />
-      <div className="grid gap-3">
-        {filtered.map((c, i) => (
-          <Collapsible key={i} open={openItems[i]} onOpenChange={() => toggle(i)}>
-            <Card className="overflow-hidden">
-              <CollapsibleTrigger asChild>
-                <CardContent className="p-4 cursor-pointer hover:bg-muted/30 transition-colors">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      {openItems[i] ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
-                      <h3 className="font-semibold text-sm">{c.name}</h3>
-                    </div>
-                    <Badge variant="outline" className="text-[10px]">Cat. {c.reg}</Badge>
-                  </div>
-                  <div className="flex flex-wrap gap-1 mt-2 ml-6">
-                    {c.meds.map((m, mi) => (
-                      <Badge key={mi} variant="secondary" className="text-[10px]">{m}</Badge>
-                    ))}
-                  </div>
-                </CardContent>
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <div className="px-4 pb-4 space-y-3 border-t border-border pt-3">
+      <div className="flex gap-2">
+        <Input
+          placeholder="Buscar por classe ou medicamento (ex: ezetimiba, antibióticos)..."
+          value={filter}
+          onChange={e => { setFilter(e.target.value); setAiSearched(false); setAiResults([]); }}
+          onKeyDown={e => e.key === "Enter" && searchWithAI()}
+        />
+        <Button onClick={searchWithAI} disabled={aiLoading} variant="outline">
+          {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Sparkles className="h-4 w-4 mr-1" /> Buscar com IA</>}
+        </Button>
+      </div>
+
+      {/* AI Results */}
+      {aiResults.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Resultados da IA</h3>
+          </div>
+          {aiResults.map((r, i) => (
+            <Card key={i} className="border-primary/20">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold text-sm">{r.name}</h3>
+                  <Badge variant="outline" className="text-[10px]">{r.reg || r.class}</Badge>
+                </div>
+                {r.generic_name && <p className="text-xs text-muted-foreground">Princípio ativo: {r.generic_name}</p>}
+                {r.indications && (
                   <div className="p-2 rounded bg-primary/5 border border-primary/10">
                     <p className="text-xs font-semibold text-primary mb-1">💊 Indicações</p>
-                    <p className="text-xs">{c.indicacoes}</p>
+                    <p className="text-xs">{r.indications}</p>
                   </div>
+                )}
+                {r.contraindications && (
                   <div className="p-2 rounded bg-destructive/5 border border-destructive/10">
                     <p className="text-xs font-semibold text-destructive mb-1">⚠️ Contraindicações</p>
-                    <p className="text-xs">{c.contraindicacoes}</p>
+                    <p className="text-xs">{r.contraindications}</p>
                   </div>
+                )}
+                {r.dosage && (
                   <div className="p-2 rounded bg-muted border border-border">
-                    <p className="text-xs font-semibold text-foreground mb-1">📋 Posologia padrão</p>
-                    <p className="text-xs">{c.posologia}</p>
+                    <p className="text-xs font-semibold text-foreground mb-1">📋 Posologia</p>
+                    <p className="text-xs">{r.dosage}</p>
                   </div>
+                )}
+                {r.side_effects && (
                   <div className="p-2 rounded bg-amber-500/5 border border-amber-500/10">
                     <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">🔍 Efeitos colaterais</p>
-                    <p className="text-xs">{c.efeitos}</p>
+                    <p className="text-xs">{r.side_effects}</p>
                   </div>
-                </div>
-              </CollapsibleContent>
+                )}
+              </CardContent>
             </Card>
-          </Collapsible>
-        ))}
-        {filtered.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">Nenhuma classe terapêutica encontrada.</p>}
+          ))}
+        </div>
+      )}
+
+      {aiSearched && aiResults.length === 0 && !aiLoading && (
+        <p className="text-sm text-muted-foreground text-center py-4">Nenhum resultado da IA para "{filter}".</p>
+      )}
+
+      {/* Static data */}
+      <div className={aiResults.length > 0 ? "border-t border-border pt-4" : ""}>
+        {aiResults.length > 0 && <h3 className="text-sm font-semibold text-muted-foreground mb-3">Base local</h3>}
+        <div className="grid gap-3">
+          {filtered.map((c, i) => (
+            <Collapsible key={i} open={openItems[i]} onOpenChange={() => toggle(i)}>
+              <Card className="overflow-hidden">
+                <CollapsibleTrigger asChild>
+                  <CardContent className="p-4 cursor-pointer hover:bg-muted/30 transition-colors">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        {openItems[i] ? <ChevronDown className="h-4 w-4 text-muted-foreground" /> : <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+                        <h3 className="font-semibold text-sm">{c.name}</h3>
+                      </div>
+                      <Badge variant="outline" className="text-[10px]">Cat. {c.reg}</Badge>
+                    </div>
+                    <div className="flex flex-wrap gap-1 mt-2 ml-6">
+                      {c.meds.map((m, mi) => (
+                        <Badge key={mi} variant="secondary" className="text-[10px]">{m}</Badge>
+                      ))}
+                    </div>
+                  </CardContent>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <div className="px-4 pb-4 space-y-3 border-t border-border pt-3">
+                    <div className="p-2 rounded bg-primary/5 border border-primary/10">
+                      <p className="text-xs font-semibold text-primary mb-1">💊 Indicações</p>
+                      <p className="text-xs">{c.indicacoes}</p>
+                    </div>
+                    <div className="p-2 rounded bg-destructive/5 border border-destructive/10">
+                      <p className="text-xs font-semibold text-destructive mb-1">⚠️ Contraindicações</p>
+                      <p className="text-xs">{c.contraindicacoes}</p>
+                    </div>
+                    <div className="p-2 rounded bg-muted border border-border">
+                      <p className="text-xs font-semibold text-foreground mb-1">📋 Posologia padrão</p>
+                      <p className="text-xs">{c.posologia}</p>
+                    </div>
+                    <div className="p-2 rounded bg-amber-500/5 border border-amber-500/10">
+                      <p className="text-xs font-semibold text-amber-700 dark:text-amber-400 mb-1">🔍 Efeitos colaterais</p>
+                      <p className="text-xs">{c.efeitos}</p>
+                    </div>
+                  </div>
+                </CollapsibleContent>
+              </Card>
+            </Collapsible>
+          ))}
+          {filtered.length === 0 && !aiSearched && <p className="text-sm text-muted-foreground text-center py-8">Nenhuma classe terapêutica encontrada. Use "Buscar com IA" para pesquisar qualquer medicamento.</p>}
+        </div>
       </div>
     </div>
   );
 }
 
-/* ─── TISS/ANS — Fully internal ─── */
+/* ─── TISS/ANS — with AI search ─── */
 const TISS_DATA = [
   { code: "10101012", desc: "Consulta em consultório (no horário normal)", type: "Consulta", porte: "1C", detail: "Consulta médica ambulatorial em horário comercial, presencial, com duração média de 15-30 minutos." },
   { code: "10101039", desc: "Consulta em domicílio", type: "Consulta", porte: "2C", detail: "Visita médica domiciliar para pacientes impossibilitados de deslocamento." },
@@ -585,6 +790,9 @@ function TISSIntegration() {
   const [filter, setFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("todos");
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+  const [aiResults, setAiResults] = useState<any[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSearched, setAiSearched] = useState(false);
 
   const types = ["todos", ...Array.from(new Set(TISS_DATA.map(t => t.type)))];
 
@@ -594,6 +802,26 @@ function TISSIntegration() {
     return matchText && matchType;
   });
 
+  const searchWithAI = async () => {
+    if (!filter.trim()) return;
+    setAiLoading(true);
+    setAiSearched(true);
+    try {
+      const result = await callAI(filter, "search_procedure");
+      try {
+        const parsed = JSON.parse(result);
+        setAiResults(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        const match = result.match(/\[[\s\S]*\]/);
+        if (match) setAiResults(JSON.parse(match[0]));
+        else setAiResults([]);
+      }
+    } catch {
+      setAiResults([]);
+    }
+    setAiLoading(false);
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -602,13 +830,14 @@ function TISSIntegration() {
           <h1 className="text-2xl font-bold text-foreground">TISS / ANS</h1>
           <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20">Ativo</Badge>
         </div>
-        <p className="text-sm text-muted-foreground">Tabela TISS para comunicação com operadoras de saúde. Clique em um procedimento para detalhes.</p>
+        <p className="text-sm text-muted-foreground">Tabela TISS — busque qualquer procedimento com IA.</p>
       </div>
       <div className="flex gap-2">
         <Input
           placeholder="Buscar por código ou procedimento..."
           value={filter}
-          onChange={e => setFilter(e.target.value)}
+          onChange={e => { setFilter(e.target.value); setAiSearched(false); setAiResults([]); }}
+          onKeyDown={e => e.key === "Enter" && searchWithAI()}
           className="flex-1"
         />
         <select
@@ -618,34 +847,79 @@ function TISSIntegration() {
         >
           {types.map(t => <option key={t} value={t}>{t === "todos" ? "Todos os tipos" : t}</option>)}
         </select>
+        <Button onClick={searchWithAI} disabled={aiLoading} variant="outline">
+          {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <><Sparkles className="h-4 w-4 mr-1" /> Buscar com IA</>}
+        </Button>
       </div>
-      <div className="rounded-lg border border-border overflow-hidden">
-        <div className="grid grid-cols-[90px_1fr_130px_50px] bg-muted px-4 py-2 text-xs font-semibold text-muted-foreground">
-          <span>Código</span><span>Descrição</span><span>Tipo</span><span>Porte</span>
-        </div>
-        <ScrollArea className="max-h-[600px]">
-          {filtered.map((t, i) => (
-            <div key={i}>
-              <div
-                className="grid grid-cols-[90px_1fr_130px_50px] px-4 py-2.5 border-t border-border text-sm hover:bg-muted/50 cursor-pointer transition-colors"
-                onClick={() => setExpandedIdx(expandedIdx === i ? null : i)}
-              >
-                <code className="text-xs font-mono text-primary">{t.code}</code>
-                <span className="text-xs">{t.desc}</span>
-                <Badge variant="outline" className="text-[9px] w-fit">{t.type}</Badge>
-                <span className="text-[10px] text-muted-foreground">{t.porte}</span>
-              </div>
-              {expandedIdx === i && (
-                <div className="px-4 py-3 bg-muted/30 border-t border-border">
-                  <p className="text-xs text-foreground">{t.detail}</p>
-                </div>
-              )}
+
+      {/* AI Results */}
+      {aiResults.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold text-foreground">Procedimentos encontrados pela IA</h3>
+          </div>
+          <div className="rounded-lg border border-primary/20 overflow-hidden">
+            <div className="grid grid-cols-[90px_1fr_130px_50px] bg-primary/5 px-4 py-2 text-xs font-semibold text-muted-foreground">
+              <span>Código</span><span>Descrição</span><span>Tipo</span><span>Porte</span>
             </div>
-          ))}
-          {filtered.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">Nenhum procedimento encontrado.</p>}
-        </ScrollArea>
+            {aiResults.map((t, i) => (
+              <div key={i}>
+                <div
+                  className="grid grid-cols-[90px_1fr_130px_50px] px-4 py-2.5 border-t border-border text-sm hover:bg-muted/50 cursor-pointer transition-colors"
+                  onClick={() => setExpandedIdx(expandedIdx === i + 1000 ? null : i + 1000)}
+                >
+                  <code className="text-xs font-mono text-primary">{t.code}</code>
+                  <span className="text-xs">{t.description || t.desc}</span>
+                  <Badge variant="outline" className="text-[9px] w-fit">{t.type}</Badge>
+                  <span className="text-[10px] text-muted-foreground">{t.porte || "—"}</span>
+                </div>
+                {expandedIdx === i + 1000 && t.detail && (
+                  <div className="px-4 py-3 bg-muted/30 border-t border-border">
+                    <p className="text-xs text-foreground">{t.detail}</p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {aiSearched && aiResults.length === 0 && !aiLoading && (
+        <p className="text-sm text-muted-foreground text-center py-4">Nenhum procedimento encontrado pela IA para "{filter}".</p>
+      )}
+
+      {/* Static TISS data */}
+      <div className={aiResults.length > 0 ? "border-t border-border pt-4" : ""}>
+        {aiResults.length > 0 && <h3 className="text-sm font-semibold text-muted-foreground mb-3">Base local TISS</h3>}
+        <div className="rounded-lg border border-border overflow-hidden">
+          <div className="grid grid-cols-[90px_1fr_130px_50px] bg-muted px-4 py-2 text-xs font-semibold text-muted-foreground">
+            <span>Código</span><span>Descrição</span><span>Tipo</span><span>Porte</span>
+          </div>
+          <ScrollArea className="max-h-[600px]">
+            {filtered.map((t, i) => (
+              <div key={i}>
+                <div
+                  className="grid grid-cols-[90px_1fr_130px_50px] px-4 py-2.5 border-t border-border text-sm hover:bg-muted/50 cursor-pointer transition-colors"
+                  onClick={() => setExpandedIdx(expandedIdx === i ? null : i)}
+                >
+                  <code className="text-xs font-mono text-primary">{t.code}</code>
+                  <span className="text-xs">{t.desc}</span>
+                  <Badge variant="outline" className="text-[9px] w-fit">{t.type}</Badge>
+                  <span className="text-[10px] text-muted-foreground">{t.porte}</span>
+                </div>
+                {expandedIdx === i && (
+                  <div className="px-4 py-3 bg-muted/30 border-t border-border">
+                    <p className="text-xs text-foreground">{t.detail}</p>
+                  </div>
+                )}
+              </div>
+            ))}
+            {filtered.length === 0 && <p className="text-sm text-muted-foreground text-center py-8">Nenhum procedimento na base local. Use "Buscar com IA" para pesquisar.</p>}
+          </ScrollArea>
+        </div>
+        <p className="text-[10px] text-muted-foreground text-center mt-2">{filtered.length} procedimentos na base local de {TISS_DATA.length} total</p>
       </div>
-      <p className="text-[10px] text-muted-foreground text-center">{filtered.length} procedimentos encontrados de {TISS_DATA.length} total</p>
     </div>
   );
 }
