@@ -346,7 +346,7 @@ export default function AppointmentsList() {
           <div className="grid gap-4 py-2">
             <div>
               <Label>Profissional</Label>
-              <Select value={editing.professional_id} onValueChange={(v) => set("professional_id", v)}>
+              <Select value={editing.professional_id} onValueChange={handleProfessionalSelect}>
                 <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
                 <SelectContent>{[...professionals].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name} — {p.specialty}</SelectItem>)}</SelectContent>
               </Select>
