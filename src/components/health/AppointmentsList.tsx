@@ -30,7 +30,7 @@ interface Appointment {
   health_professionals?: { full_name: string; specialty: string } | null;
 }
 
-interface Professional { id: string; full_name: string; specialty: string; }
+interface Professional { id: string; full_name: string; specialty: string; clinic_name?: string; clinic_address?: string; phone?: string; }
 
 const emptyAppointment = {
   id: "", patient_id: "", professional_id: "", date_time: "",
