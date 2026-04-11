@@ -1426,7 +1426,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                       </div>
                       <div className="p-2 rounded bg-muted/50">
                         <p className="font-medium text-foreground text-xs">.csv</p>
-                        <p className="text-xs">AutoSleep, ECG, dados tabulares</p>
+                        <p className="text-xs">AutoSleep, Oura, Garmin, Fitbit, WHOOP, Withings, Polar, e qualquer CSV com cabeçalhos de saúde</p>
                       </div>
                        <div className="p-2 rounded bg-muted/50">
                          <p className="font-medium text-foreground text-xs">Pasta extraída</p>
@@ -1434,7 +1434,7 @@ export default function XmlVitalsImporter({ onImportComplete }: Props) {
                        </div>
                     </div>
                     <p className="text-xs">
-                      Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV e Respiração.
+                      Dados lidos: FC, Passos, Peso, PA, SpO2, Temperatura, Glicemia, Sono (duração, qualidade, profundo, eficiência), HRV, Respiração e mais. O sistema detecta automaticamente o formato e a fonte.
                     </p>
                   </div>
                 </AccordionContent>
