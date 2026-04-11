@@ -30,7 +30,7 @@ interface Appointment {
   health_professionals?: { full_name: string; specialty: string } | null;
 }
 
-interface Professional { id: string; full_name: string; specialty: string; }
+interface Professional { id: string; full_name: string; specialty: string; clinic_name?: string; clinic_address?: string; phone?: string; }
 
 const emptyAppointment = {
   id: "", patient_id: "", professional_id: "", date_time: "",
@@ -59,7 +59,7 @@ export default function AppointmentsList() {
     if (!user || !selectedPatientId) return;
     const [appts, profs] = await Promise.all([
       supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
-      supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
+      supabase.from("health_professionals").select("id, full_name, specialty, clinic_name, clinic_address, phone").eq("user_id", user.id).order("full_name"),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
@@ -134,6 +134,17 @@ export default function AppointmentsList() {
   };
 
   const set = (field: string, value: string) => setEditing((e) => ({ ...e, [field]: value }));
+
+  const handleProfessionalSelect = (professionalId: string) => {
+    const prof = professionals.find(p => p.id === professionalId);
+    setEditing(prev => ({
+      ...prev,
+      professional_id: professionalId,
+      clinic_name: prof?.clinic_name || prev.clinic_name,
+      clinic_address: prof?.clinic_address || prev.clinic_address,
+      clinic_phone: prof?.phone || prev.clinic_phone,
+    }));
+  };
 
   const statusColors: Record<string, string> = {
     scheduled: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
@@ -335,7 +346,7 @@ export default function AppointmentsList() {
           <div className="grid gap-4 py-2">
             <div>
               <Label>Profissional</Label>
-              <Select value={editing.professional_id} onValueChange={(v) => set("professional_id", v)}>
+              <Select value={editing.professional_id} onValueChange={handleProfessionalSelect}>
                 <SelectTrigger><SelectValue placeholder="Selecione (opcional)" /></SelectTrigger>
                 <SelectContent>{[...professionals].sort((a, b) => a.full_name.localeCompare(b.full_name, "pt-BR")).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name} — {p.specialty}</SelectItem>)}</SelectContent>
               </Select>
