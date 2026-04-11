@@ -59,7 +59,7 @@ export default function AppointmentsList() {
     if (!user || !selectedPatientId) return;
     const [appts, profs] = await Promise.all([
       supabase.from("appointments").select("*, health_professionals(full_name, specialty)").eq("user_id", user.id).eq("patient_id", selectedPatientId).order("date_time", { ascending: false }),
-      supabase.from("health_professionals").select("id, full_name, specialty").eq("user_id", user.id).order("full_name"),
+      supabase.from("health_professionals").select("id, full_name, specialty, clinic_name, clinic_address, phone").eq("user_id", user.id).order("full_name"),
     ]);
     setList((appts.data as any[]) ?? []);
     setProfessionals((profs.data as Professional[]) ?? []);
