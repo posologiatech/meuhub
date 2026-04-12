@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { usePatient } from "@/contexts/PatientContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,10 +7,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
-import { Brain, Loader2, Moon, Heart, Activity, Sparkles, TrendingUp, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ChevronRight } from "lucide-react";
+import { Brain, Loader2, Moon, Heart, Activity, Sparkles, TrendingUp, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ChevronRight, History, Clock, Trash2 } from "lucide-react";
 import { LineChart, Line, ResponsiveContainer, Tooltip } from "recharts";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 interface Vital {
   id: string;
@@ -44,6 +45,17 @@ interface VitalsAnalysis {
   indicators: Indicator[];
   insights: Insight[];
   recommendations: string[];
+}
+
+interface SavedAnalysis {
+  id: string;
+  health_score: number | null;
+  summary: string | null;
+  indicators: Indicator[];
+  insights: Insight[];
+  recommendations: string[];
+  provider: string | null;
+  created_at: string;
 }
 
 const categoryIcons = {
@@ -162,10 +174,47 @@ interface Props {
 export default function VitalsInsights({ hasData, vitals = [] }: Props) {
   const { user } = useAuth();
   const { selectedPatientId } = usePatient();
+  const queryClient = useQueryClient();
   const [analysis, setAnalysis] = useState<VitalsAnalysis | null>(null);
   const [loading, setLoading] = useState(false);
   const [analyzed, setAnalyzed] = useState(false);
   const [selectedIndicator, setSelectedIndicator] = useState<Indicator | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
+
+  // Fetch saved analyses history
+  const { data: savedAnalyses = [], refetch: refetchHistory } = useQuery({
+    queryKey: ["vitals-analyses", user?.id, selectedPatientId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("vitals_analyses" as any)
+        .select("*")
+        .eq("user_id", user!.id)
+        .eq("patient_id", selectedPatientId!)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (error) throw error;
+      return (data ?? []) as unknown as SavedAnalysis[];
+    },
+    enabled: !!user && !!selectedPatientId,
+    staleTime: 2 * 60 * 1000,
+  });
+
+  // Load latest saved analysis on mount
+  useEffect(() => {
+    if (savedAnalyses.length > 0 && !analyzed && !analysis) {
+      const latest = savedAnalyses[0];
+      setAnalysis({
+        health_score: latest.health_score ?? undefined,
+        summary: latest.summary ?? "",
+        indicators: latest.indicators ?? [],
+        insights: latest.insights ?? [],
+        recommendations: latest.recommendations ?? [],
+      });
+      setAnalyzed(true);
+      setSelectedHistoryId(latest.id);
+    }
+  }, [savedAnalyses, analyzed, analysis]);
 
   const analyze = async () => {
     if (!user || !selectedPatientId) return;
@@ -175,7 +224,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
         body: { patient_id: selectedPatientId },
       });
       if (error) {
-        // Check for specific HTTP error codes in the error context
         const statusCode = (error as any)?.context?.status || (error as any)?.status;
         if (statusCode === 402) {
           toast({ title: "Créditos insuficientes", description: "Configure uma API key de IA no painel admin ou adicione créditos ao Lovable.", variant: "destructive" });
@@ -194,6 +242,8 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
       if (data?.insights) {
         setAnalysis(data.insights);
         setAnalyzed(true);
+        setSelectedHistoryId(null); // new analysis, will appear after refetch
+        refetchHistory();
         if (data.provider) {
           console.log(`[VitalsInsights] AI provider used: ${data.provider}`);
         }
@@ -208,7 +258,34 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
     }
   };
 
-  // Get raw data for a metric
+  const loadHistoryItem = (item: SavedAnalysis) => {
+    setAnalysis({
+      health_score: item.health_score ?? undefined,
+      summary: item.summary ?? "",
+      indicators: item.indicators ?? [],
+      insights: item.insights ?? [],
+      recommendations: item.recommendations ?? [],
+    });
+    setAnalyzed(true);
+    setSelectedHistoryId(item.id);
+    setHistoryOpen(false);
+  };
+
+  const deleteHistoryItem = async (id: string) => {
+    const { error } = await supabase.from("vitals_analyses" as any).delete().eq("id", id);
+    if (error) {
+      toast({ title: "Erro ao excluir", description: error.message, variant: "destructive" });
+    } else {
+      toast({ title: "Análise removida" });
+      refetchHistory();
+      if (selectedHistoryId === id) {
+        setAnalysis(null);
+        setAnalyzed(false);
+        setSelectedHistoryId(null);
+      }
+    }
+  };
+
   const getMetricData = (indicator: Indicator) => {
     const possibleKeys = indicator.metric_key
       ? [indicator.metric_key]
@@ -216,7 +293,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
           indicator.label.toLowerCase().includes(metricExplanations[k]?.title?.toLowerCase().slice(0, 5) || "___")
         );
 
-    // Try to match by label
     let metricKey = possibleKeys[0] || "";
     if (!metricKey) {
       const labelLower = indicator.label.toLowerCase();
@@ -259,10 +335,18 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
               <p className="text-xs text-muted-foreground">IA analisa seus dados e gera indicadores personalizados</p>
             </div>
           </div>
-          <Button onClick={analyze} disabled={loading || !selectedPatientId} size="sm">
-            {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
-            Analisar com IA
-          </Button>
+          <div className="flex items-center gap-2">
+            {savedAnalyses.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
+                <History className="h-4 w-4 mr-2" />
+                Histórico ({savedAnalyses.length})
+              </Button>
+            )}
+            <Button onClick={analyze} disabled={loading || !selectedPatientId} size="sm">
+              {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sparkles className="h-4 w-4 mr-2" />}
+              Analisar com IA
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );
@@ -293,11 +377,27 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
                   Índice de Saúde Geral
                 </h3>
                 <p className="text-xs text-muted-foreground mt-1 max-w-md leading-relaxed">{analysis.summary}</p>
+                {selectedHistoryId && (
+                  <p className="text-[10px] text-muted-foreground mt-1 flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    {(() => {
+                      const item = savedAnalyses.find(a => a.id === selectedHistoryId);
+                      return item ? format(new Date(item.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR }) : "";
+                    })()}
+                  </p>
+                )}
               </div>
             </div>
-            <Button variant="ghost" size="icon" onClick={analyze} disabled={loading} className="shrink-0">
-              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-            </Button>
+            <div className="flex items-center gap-1 shrink-0">
+              {savedAnalyses.length > 0 && (
+                <Button variant="ghost" size="icon" onClick={() => setHistoryOpen(true)} title="Histórico de análises">
+                  <History className="h-4 w-4" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" onClick={analyze} disabled={loading} title="Nova análise">
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+              </Button>
+            </div>
           </div>
         </div>
       </Card>
@@ -398,7 +498,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
 
             return (
               <div className="space-y-4">
-                {/* Current Value */}
                 <div className={`p-3 rounded-lg border ${statusBg[selectedIndicator.status]}`}>
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Valor atual</span>
@@ -407,7 +506,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
                   <p className="text-xs text-muted-foreground mt-1">{selectedIndicator.interpretation}</p>
                 </div>
 
-                {/* Sparkline */}
                 {sparkData.length >= 2 && (
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-2">Tendência recente ({sparkData.length} registros)</p>
@@ -429,7 +527,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
                   </div>
                 )}
 
-                {/* Medical Explanation */}
                 {explanation && (
                   <div className="space-y-2">
                     <h4 className="text-sm font-semibold text-foreground">{explanation.title}</h4>
@@ -441,7 +538,6 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
                   </div>
                 )}
 
-                {/* Raw Data Table */}
                 {filtered.length > 0 && (
                   <div>
                     <p className="text-xs font-medium text-muted-foreground mb-2">Dados brutos recentes</p>
@@ -462,6 +558,64 @@ export default function VitalsInsights({ hasData, vitals = [] }: Props) {
               </div>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+
+      {/* History Dialog */}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-5 w-5 text-primary" />
+              Histórico de Análises
+            </DialogTitle>
+          </DialogHeader>
+          <div className="overflow-y-auto max-h-[60vh] space-y-2">
+            {savedAnalyses.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-8">Nenhuma análise salva</p>
+            ) : (
+              savedAnalyses.map(item => {
+                const isSelected = item.id === selectedHistoryId;
+                const itemScore = item.health_score ?? 0;
+                return (
+                  <Card
+                    key={item.id}
+                    className={`cursor-pointer transition-all hover:ring-1 hover:ring-primary/30 ${isSelected ? "border-primary bg-primary/5" : ""}`}
+                    onClick={() => loadHistoryItem(item)}
+                  >
+                    <CardContent className="p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-full border-2 border-muted flex items-center justify-center shrink-0">
+                            <span className={`text-sm font-bold ${getScoreColor(itemScore)}`}>{itemScore}</span>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {format(new Date(item.created_at), "dd/MM/yyyy 'às' HH:mm", { locale: ptBR })}
+                            </p>
+                            <p className="text-xs text-foreground mt-0.5 truncate">{item.summary || "Análise de sinais vitais"}</p>
+                            <div className="flex items-center gap-2 mt-1">
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0">{getScoreLabel(itemScore)}</Badge>
+                              {item.provider && <span className="text-[10px] text-muted-foreground">{item.provider}</span>}
+                            </div>
+                          </div>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="shrink-0 h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={(e) => { e.stopPropagation(); deleteHistoryItem(item.id); }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>
