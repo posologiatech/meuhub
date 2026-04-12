@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.4";
+import { fetchApiKeys, callAITools, handleAIError } from "../_shared/ai-providers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -14,13 +15,7 @@ serve(async (req) => {
     if (!authHeader?.startsWith("Bearer ")) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
     }
-
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: authHeader } } });
     const token = authHeader.replace("Bearer ", "");
     const { data: claimsData, error: claimsError } = await supabase.auth.getClaims(token);
     if (claimsError || !claimsData?.claims) {
@@ -33,13 +28,8 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "patient_id required" }), { status: 400, headers: corsHeaders });
     }
 
-    const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-    if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
-
-    const supabaseAdmin = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
-    );
+    const supabaseAdmin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    const apiKeys = await fetchApiKeys(supabaseAdmin);
 
     const [patientRes, labExamsRes, labResultsRes, imagingRes, prescriptionsRes, prescItemsRes, appointmentsRes] = await Promise.all([
       supabaseAdmin.from("patients").select("*").eq("id", patient_id).eq("user_id", userId).single(),
@@ -60,156 +50,101 @@ serve(async (req) => {
     const appointments = appointmentsRes.data || [];
 
     const latestByParam = new Map<string, any>();
-    for (const r of allLabResults) {
-      if (!latestByParam.has(r.parameter_name)) {
-        latestByParam.set(r.parameter_name, r);
-      }
-    }
-
+    for (const r of allLabResults) { if (!latestByParam.has(r.parameter_name)) latestByParam.set(r.parameter_name, r); }
     const abnormalParams = [...latestByParam.values()].filter((r: any) => r.status !== "normal");
     const imagingFindings = imagingExams
       .filter((e: any) => Array.isArray(e.ai_findings) && e.ai_findings.length > 0)
-      .flatMap((e: any) => (e.ai_findings as any[]).map((f: any) => ({
-        ...f,
-        modality: e.modality,
-        body_region: e.body_region,
-        exam_date: e.exam_date,
-      })));
+      .flatMap((e: any) => (e.ai_findings as any[]).map((f: any) => ({ ...f, modality: e.modality, body_region: e.body_region, exam_date: e.exam_date })));
 
-    const summaryPrompt = `Você é uma IA médica especialista em avaliação de saúde. Com base nos dados recentes do paciente, realize duas tarefas:
+    const summaryPrompt = `Classifique o status de saúde de cada região corporal e proponha recomendações.
 
-1. CLASSIFICAÇÃO: Classifique o status de saúde de cada região corporal.
-2. RECOMENDAÇÕES: Proponha soluções práticas e acionáveis para os problemas atuais identificados, e também identifique potenciais problemas futuros com medidas preventivas.
+Paciente: ${patient?.full_name || "Desconhecido"}, ${patient?.gender || ""}, Nasc: ${patient?.birth_date || "N/I"}
+Condições: ${patient?.chronic_conditions || "nenhuma"}, Alergias: ${patient?.allergies || "nenhuma"}
 
-REGRA ABSOLUTA DE IDIOMA: Todos os textos DEVEM ser escritos em português brasileiro (pt-BR) com ortografia, gramática e acentuação PERFEITAS. Revise cada frase antes de incluí-la. Exemplos de erros a evitar:
-- "discopatia" e não "discoptia"
-- "espondilodiscoartrose" e não "espondilodiscoartorze"
-- "hipermetropia" e não "hipermetropa"
-- "pressórica" e não "pressórica" (confirme acentuação)
-- Use termos médicos corretos e verificados
+Lab alterados:
+${abnormalParams.map((r: any) => `- ${r.parameter_name}: ${r.value} ${r.unit} (ref: ${r.reference_min}-${r.reference_max}, ${r.status})`).join("\n") || "Nenhum"}
 
-Paciente: ${patient?.full_name || "Desconhecido"}, ${patient?.gender || ""}, Nascimento: ${patient?.birth_date || "desconhecido"}
-Condições crônicas: ${patient?.chronic_conditions || "nenhuma"}
-Alergias: ${patient?.allergies || "nenhuma"}
+Imagem:
+${imagingFindings.map((f: any) => `- [${f.modality}] ${f.body_region}: ${f.finding} (${f.severity})`).join("\n") || "Nenhum"}
 
-Resultados laboratoriais alterados recentes:
-${abnormalParams.map((r: any) => `- ${r.parameter_name}: ${r.value} ${r.unit} (ref: ${r.reference_min}-${r.reference_max}, status: ${r.status})`).join("\n") || "Nenhum"}
-
-Achados de exames de imagem recentes:
-${imagingFindings.map((f: any) => `- [${f.modality}] ${f.body_region}: ${f.finding} (gravidade: ${f.severity})`).join("\n") || "Nenhum"}
-
-Medicamentos em uso:
+Medicamentos:
 ${prescItems.slice(0, 20).map((m: any) => `- ${m.medication_name} ${m.dosage} ${m.frequency}`).join("\n") || "Nenhum"}
 
-Consultas recentes: ${appointments.length}
+Consultas: ${appointments.length}`;
 
-Classifique cada região corporal e forneça recomendações detalhadas. Use a ferramenta fornecida. Escreva TUDO em português brasileiro correto.`;
+    const messages = [
+      { role: "system", content: "Você é uma IA médica. Classifique regiões corporais e forneça recomendações. TUDO em português brasileiro correto." },
+      { role: "user", content: summaryPrompt }
+    ];
 
-    const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: `Você é uma IA médica de avaliação de saúde. Analise os dados do paciente, classifique regiões corporais e forneça recomendações.
-
-REGRA CRÍTICA: Todos os textos DEVEM estar em português brasileiro (pt-BR) com ortografia e gramática PERFEITAS. Verifique cada termo médico antes de incluí-lo. Não cometa erros de digitação ou ortografia.` },
-          { role: "user", content: summaryPrompt }
-        ],
-        tools: [
-          {
-            type: "function",
-            function: {
-              name: "classify_health_regions",
-              description: "Classify health status by body region and provide recommendations",
-              parameters: {
+    const tools = [{
+      type: "function",
+      function: {
+        name: "classify_health_regions",
+        description: "Classify health status by body region and provide recommendations",
+        parameters: {
+          type: "object",
+          properties: {
+            overall_status: { type: "string", enum: ["good", "attention", "alert"] },
+            overall_summary: { type: "string" },
+            regions: {
+              type: "array",
+              items: {
                 type: "object",
                 properties: {
-                  overall_status: { type: "string", enum: ["good", "attention", "alert"] },
-                  overall_summary: { type: "string", description: "Resumo geral do estado de saúde do paciente em português brasileiro correto" },
-                  regions: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        region_id: { type: "string", enum: ["head", "chest", "abdomen", "left_arm", "right_arm", "left_leg", "right_leg", "back", "pelvis"] },
-                        status: { type: "string", enum: ["normal", "attention", "alert"] },
-                        summary: { type: "string", description: "Resumo da região em português" },
-                        related_findings: {
-                          type: "array",
-                          items: { type: "string" }
-                        }
-                      },
-                      required: ["region_id", "status", "summary"],
-                      additionalProperties: false
-                    }
-                  },
-                  recommendations: {
-                    type: "array",
-                    description: "Recomendações práticas para problemas atuais e prevenção de problemas futuros",
-                    items: {
-                      type: "object",
-                      properties: {
-                        type: { type: "string", enum: ["current", "preventive"], description: "'current' para problemas existentes, 'preventive' para prevenção futura" },
-                        priority: { type: "string", enum: ["high", "medium", "low"] },
-                        title: { type: "string", description: "Título curto da recomendação em português" },
-                        description: { type: "string", description: "Descrição detalhada da recomendação em português" },
-                        category: { type: "string", enum: ["medication", "lifestyle", "exam", "specialist", "diet", "exercise"], description: "Categoria da recomendação" }
-                      },
-                      required: ["type", "priority", "title", "description", "category"],
-                      additionalProperties: false
-                    }
-                  }
+                  region_id: { type: "string", enum: ["head", "chest", "abdomen", "left_arm", "right_arm", "left_leg", "right_leg", "back", "pelvis"] },
+                  status: { type: "string", enum: ["normal", "attention", "alert"] },
+                  summary: { type: "string" },
+                  related_findings: { type: "array", items: { type: "string" } }
                 },
-                required: ["overall_status", "overall_summary", "regions", "recommendations"],
+                required: ["region_id", "status", "summary"],
+                additionalProperties: false
+              }
+            },
+            recommendations: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  type: { type: "string", enum: ["current", "preventive"] },
+                  priority: { type: "string", enum: ["high", "medium", "low"] },
+                  title: { type: "string" },
+                  description: { type: "string" },
+                  category: { type: "string", enum: ["medication", "lifestyle", "exam", "specialist", "diet", "exercise"] }
+                },
+                required: ["type", "priority", "title", "description", "category"],
                 additionalProperties: false
               }
             }
-          }
-        ],
-        tool_choice: { type: "function", function: { name: "classify_health_regions" } }
-      }),
-    });
+          },
+          required: ["overall_status", "overall_summary", "regions", "recommendations"],
+          additionalProperties: false
+        }
+      }
+    }];
+    const toolChoice = { type: "function", function: { name: "classify_health_regions" } };
 
-    if (!aiResponse.ok) {
-      if (aiResponse.status === 429) return new Response(JSON.stringify({ error: "Rate limit exceeded" }), { status: 429, headers: corsHeaders });
-      if (aiResponse.status === 402) return new Response(JSON.stringify({ error: "Payment required" }), { status: 402, headers: corsHeaders });
-      const errText = await aiResponse.text();
-      console.error("AI error:", aiResponse.status, errText);
-      throw new Error("AI analysis failed");
+    let extracted: any;
+    try {
+      extracted = await callAITools(messages, tools, toolChoice, apiKeys, { lovableModel: "google/gemini-2.5-flash" });
+    } catch (e) {
+      const errResp = handleAIError(e, corsHeaders);
+      if (errResp) return errResp;
+      throw e;
     }
 
-    const aiData = await aiResponse.json();
-    const toolCall = aiData.choices?.[0]?.message?.tool_calls?.[0];
-    let healthSummary = { overall_status: "good", overall_summary: "Sem dados suficientes para avaliação.", regions: [], recommendations: [] };
+    const healthSummary = extracted.toolArgs || { overall_status: "good", overall_summary: "Sem dados suficientes.", regions: [], recommendations: [] };
 
-    if (toolCall?.function?.arguments) {
-      healthSummary = JSON.parse(toolCall.function.arguments);
-    }
-
-    const response = {
+    return new Response(JSON.stringify({
       ...healthSummary,
       stats: {
-        total_lab_exams: labExams.length,
-        total_imaging_exams: imagingExams.length,
-        total_prescriptions: prescriptions.length,
-        total_appointments: appointments.length,
-        abnormal_params: abnormalParams.length,
-        total_params: latestByParam.size,
+        total_lab_exams: labExams.length, total_imaging_exams: imagingExams.length,
+        total_prescriptions: prescriptions.length, total_appointments: appointments.length,
+        abnormal_params: abnormalParams.length, total_params: latestByParam.size,
         active_medications: prescItems.length,
       },
-      abnormal_params: abnormalParams.map((r: any) => ({
-        name: r.parameter_name,
-        value: r.value,
-        unit: r.unit,
-        status: r.status,
-      })),
-    };
-
-    return new Response(JSON.stringify(response), {
+      abnormal_params: abnormalParams.map((r: any) => ({ name: r.parameter_name, value: r.value, unit: r.unit, status: r.status })),
+    }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
