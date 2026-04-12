@@ -2524,6 +2524,53 @@ export type Database = {
         }
         Relationships: []
       }
+      vitals_analyses: {
+        Row: {
+          created_at: string
+          health_score: number | null
+          id: string
+          indicators: Json | null
+          insights: Json | null
+          patient_id: string
+          provider: string | null
+          recommendations: Json | null
+          summary: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          health_score?: number | null
+          id?: string
+          indicators?: Json | null
+          insights?: Json | null
+          patient_id: string
+          provider?: string | null
+          recommendations?: Json | null
+          summary?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          health_score?: number | null
+          id?: string
+          indicators?: Json | null
+          insights?: Json | null
+          patient_id?: string
+          provider?: string | null
+          recommendations?: Json | null
+          summary?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vitals_analyses_patient_id_fkey"
+            columns: ["patient_id"]
+            isOneToOne: false
+            referencedRelation: "patients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       waiting_list: {
         Row: {
           created_at: string
