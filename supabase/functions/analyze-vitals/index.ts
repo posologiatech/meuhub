@@ -143,6 +143,21 @@ Gere entre 4-8 indicadores e 4-6 insights.`;
       insights = null;
     }
 
+    // Persist analysis to vitals_analyses table
+    if (insights) {
+      const { error: saveError } = await supabaseAdmin.from("vitals_analyses").insert({
+        user_id: userId,
+        patient_id,
+        health_score: insights.health_score ?? insights.sleep_score ?? null,
+        summary: insights.summary ?? null,
+        indicators: insights.indicators ?? [],
+        insights: insights.insights ?? [],
+        recommendations: insights.recommendations ?? [],
+        provider: aiResult.provider,
+      });
+      if (saveError) console.error("[analyze-vitals] Failed to save analysis:", saveError);
+    }
+
     return new Response(JSON.stringify({ insights, provider: aiResult.provider }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
