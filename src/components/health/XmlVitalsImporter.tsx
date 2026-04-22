@@ -1074,9 +1074,12 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
   // CSV files
   if (lower.endsWith(".csv")) {
     // Check if AutoSleep CSV first
-    const firstLine = text.split("\n")[0] || "";
+    const firstLine = (text.replace(/^\uFEFF/, "").split("\n")[0]) || "";
     if (isAutoSleepCsv(firstLine)) {
       return parseAutoSleepCsv(text);
+    }
+    if (isSleepStageCsv(firstLine)) {
+      return parseSleepStageCsv(text, fileName);
     }
     return parseGenericCsv(text, fileName);
   }
