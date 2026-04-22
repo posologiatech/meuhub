@@ -528,6 +528,22 @@ for (const entry of aliasEntries) {
 const DATE_ALIASES = ["datetime", "timestamp", "iso8601", "fromdate", "datainício", "datainicio", "recorded_at", "start_date", "bedtime_start", "summary_date", "calendar_date", "report_date", "date", "data", "day", "dia", "created_at", "start"];
 const TIME_ALIASES = ["time", "hora", "hour", "clock", "timeofday"];
 
+// Epoch column detection: Mi Band / Zepp / Huawei often emit timestamp in ms or s
+const EPOCH_ALIASES = ["timestamp", "time", "datetime", "date", "epoch", "ts", "millis", "milliseconds", "unix"];
+
+function tryParseEpoch(value: string): Date | null {
+  const trimmed = (value || "").trim();
+  if (!trimmed) return null;
+  // Pure digits only
+  if (!/^-?\d+$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return null;
+  // Heuristic: > 10^12 → ms; 10^9..10^12 → seconds; otherwise probably not an epoch
+  if (n > 1e12 && n < 4e13) return new Date(n);
+  if (n > 1e9 && n <= 1e12) return new Date(n * 1000);
+  return null;
+}
+
 function detectDelimiter(line: string): string {
   const semicolonCount = (line.match(/;/g) || []).length;
   const commaCount = (line.match(/,/g) || []).length;
@@ -692,9 +708,16 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
       dateRaw = `${dateRaw} ${timeRaw}`;
     }
 
-    let parsed = parseDateFlexible(dateRaw);
+    // First try epoch (Mi Band / Zepp / Huawei pattern: numeric column "time" in ms)
+    let parsed: Date | null = null;
+    if (dateRaw) {
+      parsed = tryParseEpoch(dateRaw);
+    }
+    if (!parsed) {
+      parsed = parseDateFlexible(dateRaw);
+    }
     if (!parsed) continue; // Skip rows we can't date — better than fake "now"
-    const isDateOnly = !!dateRaw && !/\d{1,2}:\d{2}/.test(dateRaw);
+    const isDateOnly = !!dateRaw && !/\d{1,2}:\d{2}/.test(dateRaw) && !/^-?\d{10,}$/.test(dateRaw.trim());
     const rowSource = sourceColIdx >= 0 && cols[sourceColIdx] ? cols[sourceColIdx] : source;
 
     for (const m of columnMappings) {
