@@ -525,7 +525,8 @@ for (const entry of aliasEntries) {
   }
 }
 
-const DATE_ALIASES = ["date", "datetime", "timestamp", "time", "data", "iso8601", "fromdate", "datainício", "datainicio", "recorded_at", "start_date", "start", "day", "dia", "created_at", "bedtime_start", "summary_date", "calendar_date", "report_date"];
+const DATE_ALIASES = ["datetime", "timestamp", "iso8601", "fromdate", "datainício", "datainicio", "recorded_at", "start_date", "bedtime_start", "summary_date", "calendar_date", "report_date", "date", "data", "day", "dia", "created_at", "start"];
+const TIME_ALIASES = ["time", "hora", "hour", "clock", "timeofday"];
 
 function detectDelimiter(line: string): string {
   const semicolonCount = (line.match(/;/g) || []).length;
@@ -619,18 +620,30 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
 
   const delimiter = detectDelimiter(lines[0]);
   const headers = lines[0].split(delimiter).map((h) => h.trim());
-  const source = detectSource(fileName, headers);
+  const detectedSource = detectSource(fileName, headers);
+  // For generic CSVs, prefer file name (without extension) as source — helps disambiguate
+  const cleanFileName = fileName.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+  const source = detectedSource === "CSV Genérico" && cleanFileName ? cleanFileName : detectedSource;
 
-  // Find date column
+  // Find date column (prioritizes datetime over time-only)
   let dateColIdx = -1;
+  let timeColIdx = -1;
   for (let i = 0; i < headers.length; i++) {
-    const h = headers[i].toLowerCase().replace(/[_\-\s]+/g, " ").replace(/[()]/g, "");
-    if (DATE_ALIASES.some(a => h === a || h.includes(a))) {
+    const h = headers[i].toLowerCase().replace(/[_\-\s]+/g, " ").replace(/[()]/g, "").trim();
+    if (dateColIdx < 0 && DATE_ALIASES.some(a => h === a || h.startsWith(a + " ") || h.endsWith(" " + a) || h === a)) {
       dateColIdx = i;
-      break;
+    } else if (timeColIdx < 0 && TIME_ALIASES.some(a => h === a)) {
+      timeColIdx = i;
     }
   }
-  // Fallback: first column that looks like a date
+  // Second pass: looser match for date
+  if (dateColIdx < 0) {
+    for (let i = 0; i < headers.length; i++) {
+      const h = headers[i].toLowerCase().replace(/[_\-\s]+/g, " ").replace(/[()]/g, "");
+      if (DATE_ALIASES.some(a => h.includes(a))) { dateColIdx = i; break; }
+    }
+  }
+  // Fallback: first column whose first row looks like a date
   if (dateColIdx < 0 && lines.length >= 2) {
     const firstRow = lines[1].split(delimiter);
     for (let i = 0; i < firstRow.length; i++) {
@@ -644,11 +657,10 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
 
   // Map columns to metrics
   const columnMappings: Array<{ colIdx: number; metric_type: string; unit: string; isTime?: boolean }> = [];
-  // Also check for source column
   let sourceColIdx = -1;
 
   for (let i = 0; i < headers.length; i++) {
-    if (i === dateColIdx) continue;
+    if (i === dateColIdx || i === timeColIdx) continue;
     const h = headers[i].toLowerCase().trim();
     if (["source", "app", "device", "fonte", "dispositivo"].includes(h)) {
       sourceColIdx = i;
@@ -662,15 +674,27 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
 
   if (columnMappings.length === 0) return vitals;
 
-  console.log(`[GenericCSV] Source: ${source}, Date col: ${dateColIdx}, Mapped columns: ${columnMappings.map(m => `${headers[m.colIdx]}->${m.metric_type}`).join(", ")}`);
+  console.log(`[GenericCSV] File: ${fileName}, Source: ${source}, Date col: ${dateColIdx}(${headers[dateColIdx] ?? "-"}), Time col: ${timeColIdx}(${headers[timeColIdx] ?? "-"}), Mapped: ${columnMappings.map(m => `${headers[m.colIdx]}->${m.metric_type}`).join(", ")}`);
 
   // Blood pressure merge buckets
   const bpMap = new Map<string, BloodPressureBucket>();
 
+  // Track per-metric counters for date-only files: spread duplicates across the day
+  const sameTsCounters = new Map<string, number>();
+
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(delimiter).map((c) => c.trim());
-    const dateRaw = dateColIdx >= 0 ? cols[dateColIdx] : undefined;
-    const recorded_at = toIsoDate(dateRaw);
+    let dateRaw = dateColIdx >= 0 ? cols[dateColIdx] : undefined;
+    const timeRaw = timeColIdx >= 0 ? cols[timeColIdx] : undefined;
+
+    // Combine date + separate time column when both present
+    if (dateRaw && timeRaw && !/[T\s]\d{1,2}:/.test(dateRaw)) {
+      dateRaw = `${dateRaw} ${timeRaw}`;
+    }
+
+    let parsed = parseDateFlexible(dateRaw);
+    if (!parsed) continue; // Skip rows we can't date — better than fake "now"
+    const isDateOnly = !!dateRaw && !/\d{1,2}:\d{2}/.test(dateRaw);
     const rowSource = sourceColIdx >= 0 && cols[sourceColIdx] ? cols[sourceColIdx] : source;
 
     for (const m of columnMappings) {
@@ -678,6 +702,18 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
       const rawValue = parseGenericCsvValue(cols[m.colIdx], m.isTime);
       const value = sanitizeGenericValue(rawValue, m.metric_type);
       if (value == null) continue;
+
+      // For date-only rows, spread same-day duplicates by adding seconds offset per metric
+      let recorded_at: string;
+      if (isDateOnly) {
+        const dayKey = `${m.metric_type}|${parsed.toISOString().slice(0, 10)}`;
+        const offset = sameTsCounters.get(dayKey) ?? 0;
+        sameTsCounters.set(dayKey, offset + 1);
+        const adjusted = new Date(parsed.getTime() + offset * 1000);
+        recorded_at = adjusted.toISOString();
+      } else {
+        recorded_at = parsed.toISOString();
+      }
 
       // Handle blood pressure merging
       if (m.metric_type === "blood_pressure_systolic") {
