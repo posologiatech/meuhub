@@ -773,6 +773,123 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
   return vitals;
 }
 
+// =================== SLEEP-STAGE PER-MINUTE CSV PARSER ===================
+// Handles files like: date,time,stage,hr,respiratory_rate
+// where each row is one minute and stage ∈ {LIGHT, DEEP, REM, WAKE, AWAKE, ASLEEP}.
+// Aggregates per "sleep night" (split sessions when gap > 90 min) and emits
+// sleep_hours, sleep_deep, sleep_awake, sleep_efficiency, sleep_bpm, resp_rate.
+
+function isSleepStageCsv(headerLine: string): boolean {
+  const lower = headerLine.toLowerCase();
+  const cols = lower.split(/[,;\t]/).map((c) => c.trim());
+  const hasStage = cols.some((c) => c === "stage" || c === "sleep_stage" || c === "estagio" || c === "estágio");
+  const hasDate = cols.some((c) => DATE_ALIASES.includes(c));
+  return hasStage && hasDate;
+}
+
+function parseSleepStageCsv(text: string, fileName: string): ParsedVital[] {
+  const vitals: ParsedVital[] = [];
+  const lines = text.replace(/^\uFEFF/, "").split("\n").filter((l) => l.trim());
+  if (lines.length < 2) return vitals;
+
+  const delimiter = detectDelimiter(lines[0]);
+  const headers = lines[0].split(delimiter).map((h) => h.trim().toLowerCase().replace(/^\uFEFF/, ""));
+
+  const findIdx = (...names: string[]) => headers.findIndex((h) => names.includes(h));
+  const dateIdx = findIdx("date", "data", "day", "dia");
+  const timeIdx = findIdx("time", "hora", "hour", "clock");
+  const stageIdx = findIdx("stage", "sleep_stage", "estagio", "estágio");
+  const hrIdx = findIdx("hr", "heart_rate", "bpm", "pulse");
+  const respIdx = findIdx("respiratory_rate", "resp_rate", "breathing_rate", "rr");
+
+  if (dateIdx < 0 || stageIdx < 0) return vitals;
+
+  type Row = { ts: Date; stage: string; hr: number | null; resp: number | null };
+  const rows: Row[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(delimiter).map((c) => c.trim());
+    const dateRaw = cols[dateIdx];
+    const timeRaw = timeIdx >= 0 ? cols[timeIdx] : "";
+    if (!dateRaw) continue;
+    const ts = parseDateFlexible(timeRaw ? `${dateRaw} ${timeRaw}` : dateRaw);
+    if (!ts) continue;
+    const stage = (cols[stageIdx] || "").toUpperCase();
+    if (!stage) continue;
+    const hr = hrIdx >= 0 ? toNumber(cols[hrIdx]) : null;
+    const resp = respIdx >= 0 ? toNumber(cols[respIdx]) : null;
+    rows.push({ ts, stage, hr, resp });
+  }
+  if (!rows.length) return vitals;
+
+  rows.sort((a, b) => a.ts.getTime() - b.ts.getTime());
+
+  // Split into sessions when gap > 90 min
+  const sessions: Row[][] = [];
+  let current: Row[] = [];
+  for (const r of rows) {
+    if (current.length === 0) {
+      current.push(r);
+    } else {
+      const gapMin = (r.ts.getTime() - current[current.length - 1].ts.getTime()) / 60000;
+      if (gapMin > 90) {
+        sessions.push(current);
+        current = [r];
+      } else {
+        current.push(r);
+      }
+    }
+  }
+  if (current.length) sessions.push(current);
+
+  const source = fileName.toLowerCase().includes("sleep") ? "Sleep Stages" : detectSource(fileName, headers);
+
+  for (const session of sessions) {
+    if (session.length < 5) continue; // ignore tiny sessions
+
+    const start = session[0].ts;
+    const recorded_at = start.toISOString();
+
+    let asleepMin = 0, deepMin = 0, remMin = 0, lightMin = 0, awakeMin = 0;
+    let hrSum = 0, hrCount = 0;
+    let respSum = 0, respCount = 0;
+
+    for (const r of session) {
+      const s = r.stage;
+      const isAwake = s === "WAKE" || s === "AWAKE";
+      if (isAwake) awakeMin++;
+      else {
+        asleepMin++;
+        if (s === "DEEP") deepMin++;
+        else if (s === "REM") remMin++;
+        else if (s === "LIGHT") lightMin++;
+      }
+      if (r.hr != null && r.hr > 20 && r.hr < 220 && !isAwake) {
+        hrSum += r.hr; hrCount++;
+      }
+      if (r.resp != null && r.resp > 3 && r.resp < 60) {
+        respSum += r.resp; respCount++;
+      }
+    }
+
+    const totalMin = asleepMin + awakeMin;
+    if (totalMin < 5) continue;
+
+    const push = (metric_type: string, value: number, unit: string) => {
+      vitals.push({ metric_type, value: Math.round(value * 100) / 100, unit, recorded_at, source });
+    };
+
+    push("sleep_hours", asleepMin / 60, "h");
+    if (deepMin > 0) push("sleep_deep", deepMin / 60, "h");
+    if (awakeMin > 0) push("sleep_awake", awakeMin / 60, "h");
+    push("sleep_efficiency", (asleepMin / totalMin) * 100, "%");
+    if (hrCount > 0) push("sleep_bpm", hrSum / hrCount, "bpm");
+    if (respCount > 0) push("resp_rate", respSum / respCount, "brpm");
+  }
+
+  console.log(`[SleepStageCSV] ${fileName}: ${sessions.length} sessions → ${vitals.length} vitals`);
+  return vitals;
+}
+
 // =================== AUTOSLEEP CSV PARSER ===================
 
 function isAutoSleepCsv(headerLine: string): boolean {
@@ -957,9 +1074,12 @@ function parseFileContent(text: string, fileName: string): ParsedVital[] {
   // CSV files
   if (lower.endsWith(".csv")) {
     // Check if AutoSleep CSV first
-    const firstLine = text.split("\n")[0] || "";
+    const firstLine = (text.replace(/^\uFEFF/, "").split("\n")[0]) || "";
     if (isAutoSleepCsv(firstLine)) {
       return parseAutoSleepCsv(text);
+    }
+    if (isSleepStageCsv(firstLine)) {
+      return parseSleepStageCsv(text, fileName);
     }
     return parseGenericCsv(text, fileName);
   }
