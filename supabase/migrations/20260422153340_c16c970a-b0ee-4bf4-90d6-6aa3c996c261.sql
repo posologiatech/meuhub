@@ -1,0 +1,1 @@
+DELETE FROM public.wearable_vitals WHERE patient_id='58d9e651-cfec-4ac9-9c66-7c7408d6de44' AND created_at > now() - interval '3 hours' AND source IN ('CSV Genérico','AutoSleep','Oura','Garmin','Fitbit','WHOOP','Withings','Samsung Health','Polar','COROS','Suunto','Xiaomi/Mi Fit','Huawei Health');
