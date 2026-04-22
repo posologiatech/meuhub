@@ -187,6 +187,18 @@ export default function WearableVitals() {
     autoExpandIfEmpty();
   }, [invalidate, autoExpandIfEmpty]);
 
+  // On initial load: if the dashboard is empty for the current period but the patient has older data,
+  // auto-expand the period so the user always sees their vitals after a refresh.
+  const didAutoExpandRef = useRef(false);
+  useEffect(() => {
+    if (loading || isFetching) return;
+    if (!user || !selectedPatientId) return;
+    if (vitals.length > 0) { didAutoExpandRef.current = false; return; }
+    if (didAutoExpandRef.current) return;
+    didAutoExpandRef.current = true;
+    autoExpandIfEmpty();
+  }, [loading, isFetching, vitals.length, user, selectedPatientId, autoExpandIfEmpty]);
+
   const getMetricConfig = (type: string) => metricTypes.find(m => m.value === type) || metricTypes[0];
 
   const handleSave = async () => {
