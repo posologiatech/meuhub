@@ -257,18 +257,22 @@ export async function logAIUsage(
   model?: string
 ) {
   const cost = estimateCost(providerId, tokensInput, tokensOutput);
-  await supabaseAdmin
-    .from("ai_usage_log")
-    .insert({
-      user_id: userId,
-      provider: providerId,
-      model: model || PROVIDER_CONFIGS[providerId]?.model || "unknown",
-      prompt_type: promptType,
-      tokens_input: tokensInput,
-      tokens_output: tokensOutput,
-      estimated_cost_usd: cost,
-    })
-    .catch((e: any) => console.error("[ai-providers] Failed to log usage:", e));
+  try {
+    const { error } = await supabaseAdmin
+      .from("ai_usage_log")
+      .insert({
+        user_id: userId,
+        provider: providerId,
+        model: model || PROVIDER_CONFIGS[providerId]?.model || "unknown",
+        prompt_type: promptType,
+        tokens_input: tokensInput,
+        tokens_output: tokensOutput,
+        estimated_cost_usd: cost,
+      });
+    if (error) console.error("[ai-providers] Failed to log usage:", error);
+  } catch (e) {
+    console.error("[ai-providers] Failed to log usage:", e);
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════
