@@ -149,6 +149,44 @@ export default function WearableVitals() {
     queryClient.invalidateQueries({ queryKey: ["wearable-vitals"] });
   }, [queryClient]);
 
+  // After import (or initial load), if the selected period has no data but the patient has data
+  // somewhere in history, auto-expand the period so the user always sees the import result.
+  const autoExpandIfEmpty = useCallback(async () => {
+    if (!user || !selectedPatientId) return;
+    // Re-check after invalidation completes
+    setTimeout(async () => {
+      const since = subDays(new Date(), Number(period)).toISOString();
+      const { count: inWindow } = await supabase
+        .from("wearable_vitals")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id)
+        .eq("patient_id", selectedPatientId)
+        .gte("recorded_at", since);
+      if ((inWindow ?? 0) > 0) return;
+
+      const { data: latest } = await supabase
+        .from("wearable_vitals")
+        .select("recorded_at")
+        .eq("user_id", user.id)
+        .eq("patient_id", selectedPatientId)
+        .order("recorded_at", { ascending: false })
+        .limit(1);
+      if (!latest || latest.length === 0) return;
+      const latestDate = new Date(latest[0].recorded_at);
+      const days = Math.ceil((Date.now() - latestDate.getTime()) / (1000 * 60 * 60 * 24));
+      const next = days <= 7 ? "7" : days <= 30 ? "30" : days <= 90 ? "90" : "365";
+      if (next !== period) {
+        setPeriod(next);
+        toast({ title: "Período ajustado", description: `Mostrando últimos ${next} dias para incluir os dados importados.` });
+      }
+    }, 400);
+  }, [user, selectedPatientId, period]);
+
+  const handleAfterImport = useCallback(() => {
+    invalidate();
+    autoExpandIfEmpty();
+  }, [invalidate, autoExpandIfEmpty]);
+
   const getMetricConfig = (type: string) => metricTypes.find(m => m.value === type) || metricTypes[0];
 
   const handleSave = async () => {
@@ -282,7 +320,7 @@ export default function WearableVitals() {
               <SelectItem value="365">1 ano</SelectItem>
             </SelectContent>
           </Select>
-          <XmlVitalsImporter onImportComplete={invalidate} />
+          <XmlVitalsImporter onImportComplete={handleAfterImport} />
           {vitals.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => { setBulkDeleteMode("all"); setBulkDeleteOpen(true); }} className="text-destructive border-destructive/30 hover:bg-destructive/10">
               <CalendarX2 className="h-4 w-4 mr-2" /> Excluir Dados
