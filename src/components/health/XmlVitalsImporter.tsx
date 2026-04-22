@@ -708,9 +708,16 @@ function parseGenericCsv(text: string, fileName: string): ParsedVital[] {
       dateRaw = `${dateRaw} ${timeRaw}`;
     }
 
-    let parsed = parseDateFlexible(dateRaw);
+    // First try epoch (Mi Band / Zepp / Huawei pattern: numeric column "time" in ms)
+    let parsed: Date | null = null;
+    if (dateRaw) {
+      parsed = tryParseEpoch(dateRaw);
+    }
+    if (!parsed) {
+      parsed = parseDateFlexible(dateRaw);
+    }
     if (!parsed) continue; // Skip rows we can't date — better than fake "now"
-    const isDateOnly = !!dateRaw && !/\d{1,2}:\d{2}/.test(dateRaw);
+    const isDateOnly = !!dateRaw && !/\d{1,2}:\d{2}/.test(dateRaw) && !/^-?\d{10,}$/.test(dateRaw.trim());
     const rowSource = sourceColIdx >= 0 && cols[sourceColIdx] ? cols[sourceColIdx] : source;
 
     for (const m of columnMappings) {
