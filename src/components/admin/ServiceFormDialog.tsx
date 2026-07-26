@@ -26,6 +26,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
   const [isActive, setIsActive] = useState(true);
   const [displayOrder, setDisplayOrder] = useState(0);
   const [metricsEndpoint, setMetricsEndpoint] = useState("");
+  const [databaseUrl, setDatabaseUrl] = useState("");
+  const [databaseAccount, setDatabaseAccount] = useState("");
+  const [repositoryUrl, setRepositoryUrl] = useState("");
+  const [repositoryAccount, setRepositoryAccount] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -38,6 +42,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIsActive(service.is_active);
       setDisplayOrder(service.display_order);
       setMetricsEndpoint(service.metrics_endpoint || "");
+      setDatabaseUrl(service.database_url || "");
+      setDatabaseAccount(service.database_account || "");
+      setRepositoryUrl(service.repository_url || "");
+      setRepositoryAccount(service.repository_account || "");
     } else {
       setName("");
       setUrl("");
@@ -47,6 +55,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIsActive(true);
       setDisplayOrder(0);
       setMetricsEndpoint("");
+      setDatabaseUrl("");
+      setDatabaseAccount("");
+      setRepositoryUrl("");
+      setRepositoryAccount("");
     }
   }, [service, open]);
 
@@ -63,6 +75,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
         is_active: isActive,
         display_order: displayOrder,
         metrics_endpoint: metricsEndpoint || null,
+        database_url: databaseUrl || null,
+        database_account: databaseAccount || null,
+        repository_url: repositoryUrl || null,
+        repository_account: repositoryAccount || null,
       });
       onOpenChange(false);
     } finally {
@@ -103,10 +119,55 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
             </p>
           </div>
 
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="databaseUrl">Banco de Dados (URL)</Label>
+              <Input
+                id="databaseUrl"
+                type="url"
+                value={databaseUrl}
+                onChange={(e) => setDatabaseUrl(e.target.value)}
+                placeholder="https://supabase.com/dashboard/project/..."
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="databaseAccount">Conta do Banco</Label>
+              <Input
+                id="databaseAccount"
+                value={databaseAccount}
+                onChange={(e) => setDatabaseAccount(e.target.value)}
+                placeholder="ex: conta@posologia.app"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="repositoryUrl">Repositório (URL)</Label>
+              <Input
+                id="repositoryUrl"
+                type="url"
+                value={repositoryUrl}
+                onChange={(e) => setRepositoryUrl(e.target.value)}
+                placeholder="https://github.com/org/repo"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="repositoryAccount">Conta do Repositório</Label>
+              <Input
+                id="repositoryAccount"
+                value={repositoryAccount}
+                onChange={(e) => setRepositoryAccount(e.target.value)}
+                placeholder="ex: github.com/posologia"
+              />
+            </div>
+          </div>
+
           <div className="space-y-2">
             <Label htmlFor="description">Descrição</Label>
             <Textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
           </div>
+
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
