@@ -18,6 +18,10 @@ export interface Service {
   display_order: number;
   is_active: boolean;
   metrics_endpoint: string | null;
+  database_url: string | null;
+  database_account: string | null;
+  repository_url: string | null;
+  repository_account: string | null;
   created_at: string;
   updated_at: string;
 }
