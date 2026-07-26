@@ -26,6 +26,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
   const [isActive, setIsActive] = useState(true);
   const [displayOrder, setDisplayOrder] = useState(0);
   const [metricsEndpoint, setMetricsEndpoint] = useState("");
+  const [databaseUrl, setDatabaseUrl] = useState("");
+  const [databaseAccount, setDatabaseAccount] = useState("");
+  const [repositoryUrl, setRepositoryUrl] = useState("");
+  const [repositoryAccount, setRepositoryAccount] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -38,6 +42,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIsActive(service.is_active);
       setDisplayOrder(service.display_order);
       setMetricsEndpoint(service.metrics_endpoint || "");
+      setDatabaseUrl(service.database_url || "");
+      setDatabaseAccount(service.database_account || "");
+      setRepositoryUrl(service.repository_url || "");
+      setRepositoryAccount(service.repository_account || "");
     } else {
       setName("");
       setUrl("");
@@ -47,6 +55,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
       setIsActive(true);
       setDisplayOrder(0);
       setMetricsEndpoint("");
+      setDatabaseUrl("");
+      setDatabaseAccount("");
+      setRepositoryUrl("");
+      setRepositoryAccount("");
     }
   }, [service, open]);
 
