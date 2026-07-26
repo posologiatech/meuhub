@@ -75,6 +75,10 @@ export function ServiceFormDialog({ open, onOpenChange, service, categories, onS
         is_active: isActive,
         display_order: displayOrder,
         metrics_endpoint: metricsEndpoint || null,
+        database_url: databaseUrl || null,
+        database_account: databaseAccount || null,
+        repository_url: repositoryUrl || null,
+        repository_account: repositoryAccount || null,
       });
       onOpenChange(false);
     } finally {
