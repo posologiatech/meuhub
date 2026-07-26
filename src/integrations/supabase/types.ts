@@ -2188,6 +2188,8 @@ export type Database = {
         Row: {
           category_id: string | null
           created_at: string
+          database_account: string | null
+          database_url: string | null
           description: string | null
           display_order: number
           icon: string | null
@@ -2195,12 +2197,16 @@ export type Database = {
           is_active: boolean
           metrics_endpoint: string | null
           name: string
+          repository_account: string | null
+          repository_url: string | null
           updated_at: string
           url: string
         }
         Insert: {
           category_id?: string | null
           created_at?: string
+          database_account?: string | null
+          database_url?: string | null
           description?: string | null
           display_order?: number
           icon?: string | null
@@ -2208,12 +2214,16 @@ export type Database = {
           is_active?: boolean
           metrics_endpoint?: string | null
           name: string
+          repository_account?: string | null
+          repository_url?: string | null
           updated_at?: string
           url: string
         }
         Update: {
           category_id?: string | null
           created_at?: string
+          database_account?: string | null
+          database_url?: string | null
           description?: string | null
           display_order?: number
           icon?: string | null
@@ -2221,6 +2231,8 @@ export type Database = {
           is_active?: boolean
           metrics_endpoint?: string | null
           name?: string
+          repository_account?: string | null
+          repository_url?: string | null
           updated_at?: string
           url?: string
         }
