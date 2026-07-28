@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { fetchApiKeys, callAIText, callLovableGateway } from "../_shared/ai-providers.ts";
+import { fetchApiKeys, callAIText } from "../_shared/ai-providers.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -57,31 +57,9 @@ function formatDate(date: Date): string {
   return date.toLocaleDateString("pt-BR", { day: "numeric", month: "long", year: "numeric" });
 }
 
-async function generateCoverImage(supabaseAdmin: any, title: string, topicName: string): Promise<string | null> {
-  try {
-    console.log(`[COVER] Generating cover image for: ${title}`);
-    const prompt = `Create a modern, professional blog cover image for a scientific/medical article about "${topicName}". Abstract, dark teal and cyan tones. No text, no letters. Clean, editorial, minimalist. Dark background.`;
-    // Cover images always use Lovable Gateway (image generation)
-    const res = await callLovableGateway(
-      [{ role: "user", content: prompt }],
-      { model: "google/gemini-2.5-flash-image" }
-    );
-    const data = await res.json();
-    const imageUrl = data.choices?.[0]?.message?.images?.[0]?.image_url?.url;
-    if (!imageUrl) return null;
-
-    const base64Data = imageUrl.replace(/^data:image\/\w+;base64,/, "");
-    const bytes = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
-    const fileName = `cover-${Date.now()}-${Math.random().toString(36).substring(7)}.png`;
-    const { error: uploadError } = await supabaseAdmin.storage.from("blog-covers").upload(fileName, bytes, { contentType: "image/png", upsert: true });
-    if (uploadError) { console.error(`[COVER] Upload error: ${uploadError.message}`); return null; }
-    const { data: urlData } = supabaseAdmin.storage.from("blog-covers").getPublicUrl(fileName);
-    console.log(`[COVER] Image uploaded: ${urlData.publicUrl}`);
-    return urlData.publicUrl;
-  } catch (e) {
-    console.error("[COVER] Failed:", e);
-    return null;
-  }
+async function generateCoverImage(_supabaseAdmin: any, _title: string, _topicName: string): Promise<string | null> {
+  // Retorna imagem abstrata padrão para capas de artigos científicos
+  return "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=1200&auto=format&fit=crop&q=80";
 }
 
 async function createInitialPost(supabaseAdmin: any, apiKeys: any, topic: any) {

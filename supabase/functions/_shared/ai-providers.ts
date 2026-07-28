@@ -1,6 +1,6 @@
 /**
  * Shared AI Provider Module
- * Priority: Google → Groq → OpenAI → Anthropic → OpenRouter → Lovable AI Gateway (fallback)
+ * Priority: Google → Groq → OpenAI → Anthropic → OpenRouter
  */
 
 export interface ProviderConfig {
@@ -18,7 +18,6 @@ export const PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
   openai: { id: "openai", model: "gpt-4o-mini", costPer1kInput: 0.00015, costPer1kOutput: 0.0006 },
   anthropic: { id: "anthropic", model: "claude-3-5-haiku-20241022", costPer1kInput: 0.0008, costPer1kOutput: 0.004 },
   openrouter: { id: "openrouter", model: "auto", costPer1kInput: 0.001, costPer1kOutput: 0.002 },
-  lovable: { id: "lovable", model: "google/gemini-3-flash-preview", costPer1kInput: 0.0001, costPer1kOutput: 0.0004 },
 };
 
 const OPENAI_COMPAT_URLS: Record<string, string> = {
@@ -117,6 +116,75 @@ async function callGoogleNative(apiKey: string, messages: any[]): Promise<AIResu
   };
 }
 
+async function streamGoogleNative(apiKey: string, messages: any[]): Promise<Response> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages.filter((m: any) => m.role !== "system");
+  const contents = userMsgs.map((m: any) => ({
+    role: m.role === "user" ? "user" : "model",
+    parts: convertContentToGoogleParts(m.content),
+  }));
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=${apiKey}`;
+  const body: any = { contents };
+  if (systemMsg) body.system_instruction = { parts: [{ text: systemMsg }] };
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Google stream error ${res.status}`);
+
+  const reader = res.body?.getReader();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      if (!reader) {
+        controller.close();
+        return;
+      }
+      let buffer = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const jsonStr = line.slice(6).trim();
+              if (!jsonStr) continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                const text = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (text) {
+                  const openaiSSE = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`;
+                  controller.enqueue(encoder.encode(openaiSSE));
+                }
+              } catch (_) {}
+            }
+          }
+        }
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      } catch (err) {
+        controller.error(err);
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      "Connection": "keep-alive",
+    },
+  });
+}
+
 async function callGoogleNativeWithTools(
   apiKey: string,
   messages: any[],
@@ -211,39 +279,76 @@ async function callAnthropicNative(apiKey: string, model: string, messages: any[
   };
 }
 
-// ─── Lovable AI Gateway ──────────────────────────────────────────────
-export async function callLovableGateway(
-  messages: any[],
-  opts?: { model?: string; tools?: any[]; toolChoice?: any; stream?: boolean }
-): Promise<Response> {
-  const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
-  if (!LOVABLE_API_KEY) throw new Error("NO_PROVIDER");
-  const body: any = {
-    model: opts?.model || "google/gemini-3-flash-preview",
-    messages,
-    stream: opts?.stream || false,
-  };
-  if (opts?.tools) body.tools = opts.tools;
-  if (opts?.toolChoice) body.tool_choice = opts.toolChoice;
-  const res = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+async function streamAnthropicNative(apiKey: string, model: string, messages: any[]): Promise<Response> {
+  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
+  const userMsgs = messages
+    .filter((m: any) => m.role !== "system")
+    .map((m: any) => ({ role: m.role, content: m.content }));
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${LOVABLE_API_KEY}`,
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ model, max_tokens: 4096, system: systemMsg, messages: userMsgs, stream: true }),
   });
-  if (!res.ok) {
-    if (res.status === 429) throw new Error("RATE_LIMIT");
-    if (res.status === 402) throw new Error("NO_CREDITS");
-    throw new Error(`Lovable gateway error ${res.status}`);
-  }
-  return res;
+  if (!res.ok) throw new Error(`Anthropic stream error ${res.status}`);
+
+  const reader = res.body?.getReader();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  const stream = new ReadableStream({
+    async start(controller) {
+      if (!reader) {
+        controller.close();
+        return;
+      }
+      let buffer = "";
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const jsonStr = line.slice(6).trim();
+              if (!jsonStr || jsonStr === "[DONE]") continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                if (parsed.type === "content_block_delta" && parsed.delta?.text) {
+                  const openaiSSE = `data: ${JSON.stringify({ choices: [{ delta: { content: parsed.delta.text } }] })}\n\n`;
+                  controller.enqueue(encoder.encode(openaiSSE));
+                }
+              } catch (_) {}
+            }
+          }
+        }
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      } catch (err) {
+        controller.error(err);
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      "Connection": "keep-alive",
+    },
+  });
 }
 
 // ─── Cost estimation ─────────────────────────────────────────────────
 export function estimateCost(providerId: string, tokensInput: number, tokensOutput: number): number {
-  const cfg = PROVIDER_CONFIGS[providerId] || PROVIDER_CONFIGS.lovable;
+  const cfg = PROVIDER_CONFIGS[providerId] || PROVIDER_CONFIGS.google;
   return (tokensInput * cfg.costPer1kInput + tokensOutput * cfg.costPer1kOutput) / 1000;
 }
 
@@ -280,8 +385,7 @@ export async function logAIUsage(
 // ═══════════════════════════════════════════════════════════════════════
 export async function callAIText(
   messages: any[],
-  apiKeys: ApiKeys,
-  opts?: { lovableModel?: string }
+  apiKeys: ApiKeys
 ): Promise<AIResult & { provider: string }> {
   // 1. Google first
   const googleCfg = apiKeys.google;
@@ -326,16 +430,7 @@ export async function callAIText(
     }
   }
 
-  // 4. Lovable AI Gateway (fallback)
-  console.log("[ai-providers] Falling back to Lovable AI Gateway");
-  const res = await callLovableGateway(messages, { model: opts?.lovableModel });
-  const data = await res.json();
-  return {
-    content: data.choices?.[0]?.message?.content || "",
-    tokensInput: data.usage?.prompt_tokens || 0,
-    tokensOutput: data.usage?.completion_tokens || 0,
-    provider: "lovable",
-  };
+  throw new Error("NO_PROVIDER");
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -345,8 +440,7 @@ export async function callAITools(
   messages: any[],
   tools: any[],
   toolChoice: any,
-  apiKeys: ApiKeys,
-  opts?: { lovableModel?: string }
+  apiKeys: ApiKeys
 ): Promise<AIToolResult & { provider: string }> {
   // 1. Google first (native function calling)
   const googleCfg = apiKeys.google;
@@ -387,22 +481,7 @@ export async function callAITools(
     }
   }
 
-  // 3. Lovable AI Gateway (fallback)
-  console.log("[ai-providers] Falling back to Lovable AI Gateway (tools)");
-  const res = await callLovableGateway(messages, {
-    tools,
-    toolChoice,
-    model: opts?.lovableModel,
-  });
-  const data = await res.json();
-  const tc = data.choices?.[0]?.message?.tool_calls?.[0];
-  if (!tc?.function?.arguments) throw new Error("AI: no tool call from any provider");
-  return {
-    toolArgs: JSON.parse(tc.function.arguments),
-    tokensInput: data.usage?.prompt_tokens || 0,
-    tokensOutput: data.usage?.completion_tokens || 0,
-    provider: "lovable",
-  };
+  throw new Error("NO_PROVIDER");
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -410,11 +489,21 @@ export async function callAITools(
 // ═══════════════════════════════════════════════════════════════════════
 export async function streamAI(
   messages: any[],
-  apiKeys: ApiKeys,
-  opts?: { lovableModel?: string }
+  apiKeys: ApiKeys
 ): Promise<{ response: Response; provider: string }> {
-  // Streaming uses OpenAI SSE format — Google native API uses different format, so skip it
-  // Try OpenAI-compat providers
+  // 1. Google Native SSE stream
+  const googleCfg = apiKeys.google;
+  if (googleCfg?.key && googleCfg.enabled) {
+    try {
+      console.log("[ai-providers] Trying: google (stream)");
+      const res = await streamGoogleNative(googleCfg.key, messages);
+      return { response: res, provider: "google" };
+    } catch (e) {
+      console.error("[ai-providers] google (stream) failed:", e);
+    }
+  }
+
+  // 2. OpenAI-compat providers (Groq, OpenAI, OpenRouter)
   for (const pid of ["groq", "openai", "openrouter"] as const) {
     const cfg = apiKeys[pid];
     if (!cfg?.key || !cfg.enabled) continue;
@@ -433,10 +522,19 @@ export async function streamAI(
     }
   }
 
-  // Lovable AI Gateway (fallback)
-  console.log("[ai-providers] Falling back to Lovable AI Gateway (stream)");
-  const res = await callLovableGateway(messages, { stream: true, model: opts?.lovableModel });
-  return { response: res, provider: "lovable" };
+  // 3. Anthropic
+  const anthCfg = apiKeys.anthropic;
+  if (anthCfg?.key && anthCfg.enabled) {
+    try {
+      console.log("[ai-providers] Trying: anthropic (stream)");
+      const res = await streamAnthropicNative(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages);
+      return { response: res, provider: "anthropic" };
+    } catch (e) {
+      console.error("[ai-providers] anthropic (stream) failed:", e);
+    }
+  }
+
+  throw new Error("NO_PROVIDER");
 }
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -452,13 +550,13 @@ export function handleAIError(e: unknown, corsHeaders: Record<string, string>): 
   }
   if (msg === "NO_CREDITS") {
     return new Response(
-      JSON.stringify({ error: "Créditos insuficientes. Configure uma API key no painel ou adicione créditos ao Lovable." }),
+      JSON.stringify({ error: "Créditos do provedor de IA esgotados. Verifique sua chave de API no painel de administração." }),
       { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
   if (msg === "NO_PROVIDER") {
     return new Response(
-      JSON.stringify({ error: "Nenhum provedor de IA disponível. Configure uma API key no painel administrativo." }),
+      JSON.stringify({ error: "Nenhum provedor de IA disponível. Por favor, adicione e ative uma chave de API válida (Google AI, Groq, OpenAI, Anthropic ou OpenRouter) no painel de administração." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
