@@ -8,6 +8,7 @@ import {
   HeartPulse,
   ChevronLeft,
   Settings,
+  BookOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -73,8 +74,18 @@ export default function HealthLayout({ children }: { children: ReactNode }) {
 
           {/* Right: actions */}
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => navigate("/health/docs")}
+              title="Documentação do Sistema"
+            >
+              <BookOpen className="h-4 w-4 text-primary" />
+              <span className="hidden sm:inline">Docs</span>
+            </Button>
             {isAdmin && (
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate("/health/admin")} title="Admin">
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground" onClick={() => navigate("/health/admin")} title="Painel Admin">
                 <Settings className="h-4 w-4" />
               </Button>
             )}

@@ -110,16 +110,22 @@ export default function Admin() {
       <PipelineBanner onNavigate={() => setActiveTab("pipeline")} />
 
       {/* Tab Navigation */}
-      <div className="flex gap-1 overflow-x-auto pb-4 border-b border-border mb-6">
-        {tabs.map((tab) => {
-          const isAct = activeTab === tab.id;
-          return (
-            <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isAct ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
-              <tab.icon className="h-3.5 w-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="flex items-center gap-1 overflow-x-auto pb-4 border-b border-border mb-6">
+        <div className="flex gap-1 items-center">
+          {tabs.map((tab) => {
+            const isAct = activeTab === tab.id;
+            return (
+              <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${isAct ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+                <tab.icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        <button onClick={() => navigate("/health/docs")} className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap text-primary hover:bg-primary/10 ml-auto border border-primary/20 transition-colors">
+          <BookOpen className="h-3.5 w-3.5" />
+          Ver Documentação
+        </button>
       </div>
 
       <div>
