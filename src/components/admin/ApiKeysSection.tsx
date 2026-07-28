@@ -137,7 +137,7 @@ export function ApiKeysSection() {
         <div className="border-b border-border p-4">
           <h2 className="text-lg font-semibold text-card-foreground">Chaves de API — Provedores de IA</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Configure chaves de provedores externos. O sistema priorizará essas chaves e usará o Lovable AI como fallback.
+            Configure chaves de provedores externos para habilitar as integrações de IA do sistema.
           </p>
         </div>
 
