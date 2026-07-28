@@ -11,6 +11,8 @@ import {
   BookOpen, Layers, UserCheck, ClipboardList, Upload, Sparkles, TrendingUp
 } from "lucide-react";
 
+import { INITIAL_CHANGELOG } from "@/data/systemKnowledge";
+
 interface Section {
   id: string;
   title: string;
@@ -19,6 +21,7 @@ interface Section {
 
 const sections: Section[] = [
   { id: "overview", title: "Visão Geral", icon: BookOpen },
+  { id: "changelog", title: "Histórico de Atualizações", icon: TrendingUp },
   { id: "patients", title: "Gestão de Pacientes", icon: Users },
   { id: "lab-exams", title: "Exames Laboratoriais", icon: Activity },
   { id: "imaging", title: "Exames de Imagem", icon: Camera },
@@ -82,6 +85,43 @@ export default function Docs() {
               <li>• <strong>API REST</strong> — Integração com sistemas externos + webhooks</li>
               <li>• <strong>Analytics Populacional</strong> — Dados agregados e anonimizados</li>
             </ul>
+          </DocSection>
+
+          {/* Changelog */}
+          <DocSection id="changelog" title="Histórico de Atualizações do Sistema (Changelog)" icon={TrendingUp}>
+            <p>
+              Registro completo de lançamentos, melhorias, correções e novas funcionalidades do <strong>MeuHub</strong> com data e hora exatas da atualização.
+            </p>
+            <div className="space-y-4 mt-4">
+              {INITIAL_CHANGELOG.map((item) => (
+                <div key={item.id} className="p-4 rounded-xl border border-border bg-card space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20 font-mono text-xs">
+                        {item.version}
+                      </Badge>
+                      <span className="font-semibold text-foreground text-sm">{item.title}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono">
+                      <span>🕒 {item.datetime}</span>
+                      <span>• {item.author}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{item.description}</p>
+                  <div className="pt-2 border-t border-border/50">
+                    <p className="text-[11px] font-semibold text-foreground mb-1">Principais alterações:</p>
+                    <ul className="space-y-1 text-xs text-muted-foreground">
+                      {item.changes.map((change, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <ChevronRight className="h-3 w-3 text-primary shrink-0 mt-0.5" />
+                          <span>{change}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              ))}
+            </div>
           </DocSection>
 
           {/* Patients */}

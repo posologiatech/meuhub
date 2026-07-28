@@ -29,8 +29,10 @@ import { ServersSection } from "@/components/admin/ServersSection";
 import { BookmarksSection } from "@/components/admin/BookmarksSection";
 import { PipelineSection } from "@/components/admin/PipelineSection";
 import { PipelineBanner } from "@/components/admin/PipelineBanner";
+import ChangelogSection from "@/components/admin/ChangelogSection";
+import { History } from "lucide-react";
 
-type AdminTab = "links" | "stats" | "blog" | "ideas" | "invites" | "pipeline" | "ai" | "integration" | "settings";
+type AdminTab = "links" | "stats" | "blog" | "ideas" | "invites" | "pipeline" | "integration" | "ai" | "changelog" | "settings";
 type LinksSubTab = "services" | "servers" | "bookmarks";
 
 export default function Admin() {
@@ -91,6 +93,7 @@ export default function Admin() {
     { id: "invites", label: "Convites", icon: Mail },
     { id: "pipeline", label: "Pipeline", icon: Rocket },
     { id: "integration", label: "Integração", icon: KeyRound },
+    { id: "changelog", label: "Changelog", icon: History },
     { id: "ai", label: t("admin.ai_design"), icon: Sparkles },
     { id: "settings", label: t("admin.settings"), icon: Settings },
   ];
@@ -216,6 +219,7 @@ export default function Admin() {
         {activeTab === "invites" && <InvitesSection />}
         {activeTab === "pipeline" && <PipelineSection />}
         {activeTab === "integration" && <IntegrationGuide services={services} />}
+        {activeTab === "changelog" && <ChangelogSection />}
         {activeTab === "ai" && (
           <div className="space-y-8">
             <ContentEditorSection settings={siteSettings} />
