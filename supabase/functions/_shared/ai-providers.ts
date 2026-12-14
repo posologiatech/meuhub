@@ -1,6 +1,6 @@
 /**
  * Shared AI Provider Module
- * Priority: Google → Groq → OpenAI → Anthropic → OpenRouter
+ * Priority: Anthropic (primary) → Google (secondary) → Groq → OpenAI → OpenRouter
  */
 
 export interface ProviderConfig {
@@ -10,13 +10,13 @@ export interface ProviderConfig {
   costPer1kOutput: number;
 }
 
-export const PROVIDERS_ORDER = ["google", "groq", "openai", "anthropic", "openrouter"] as const;
+export const PROVIDERS_ORDER = ["anthropic", "google", "groq", "openai", "openrouter"] as const;
 
 export const PROVIDER_CONFIGS: Record<string, ProviderConfig> = {
   google: { id: "google", model: "gemini-2.0-flash", costPer1kInput: 0.0001, costPer1kOutput: 0.0004 },
   groq: { id: "groq", model: "llama-3.3-70b-versatile", costPer1kInput: 0.00059, costPer1kOutput: 0.00079 },
   openai: { id: "openai", model: "gpt-4o-mini", costPer1kInput: 0.00015, costPer1kOutput: 0.0006 },
-  anthropic: { id: "anthropic", model: "claude-3-5-haiku-20241022", costPer1kInput: 0.0008, costPer1kOutput: 0.004 },
+  anthropic: { id: "anthropic", model: "claude-sonnet-5-5", costPer1kInput: 0.003, costPer1kOutput: 0.015 },
   openrouter: { id: "openrouter", model: "auto", costPer1kInput: 0.001, costPer1kOutput: 0.002 },
 };
 
@@ -256,43 +256,108 @@ async function callOpenAICompat(
 }
 
 // ─── Anthropic API ───────────────────────────────────────────────────
-async function callAnthropicNative(apiKey: string, model: string, messages: any[]): Promise<AIResult> {
-  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
-  const userMsgs = messages
+function convertContentToAnthropic(content: any): any {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return JSON.stringify(content);
+  return content.map((c: any) => {
+    if (c.type === "text") return { type: "text", text: c.text };
+    if (c.type === "image_url" && c.image_url?.url) {
+      const url: string = c.image_url.url;
+      if (url.startsWith("data:")) {
+        const [header, b64] = url.split(",");
+        const mediaType = header.match(/data:(.*?);/)?.[1] || "image/jpeg";
+        return { type: "image", source: { type: "base64", media_type: mediaType, data: b64 } };
+      }
+      return { type: "image", source: { type: "url", url } };
+    }
+    return { type: "text", text: JSON.stringify(c) };
+  });
+}
+
+function buildAnthropicMessages(messages: any[]) {
+  const system = messages
+    .filter((m: any) => m.role === "system")
+    .map((m: any) => (typeof m.content === "string" ? m.content : JSON.stringify(m.content)))
+    .join("\n\n");
+  const msgs = messages
     .filter((m: any) => m.role !== "system")
-    .map((m: any) => ({ role: m.role, content: m.content }));
+    .map((m: any) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: convertContentToAnthropic(m.content),
+    }));
+  return { system, msgs };
+}
+
+const ANTHROPIC_HEADERS = (apiKey: string) => ({
+  "x-api-key": apiKey,
+  "anthropic-version": "2023-06-01",
+  "Content-Type": "application/json",
+});
+
+async function callAnthropicNative(apiKey: string, model: string, messages: any[]): Promise<AIResult> {
+  const { system, msgs } = buildAnthropicMessages(messages);
+  const body: any = { model, max_tokens: 8192, messages: msgs };
+  if (system) body.system = system;
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ model, max_tokens: 4096, system: systemMsg, messages: userMsgs }),
+    headers: ANTHROPIC_HEADERS(apiKey),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`Anthropic error ${res.status}`);
   const data = await res.json();
   return {
-    content: data.content?.[0]?.text || "",
+    content: (data.content || []).filter((b: any) => b.type === "text").map((b: any) => b.text).join(""),
+    tokensInput: data.usage?.input_tokens || 0,
+    tokensOutput: data.usage?.output_tokens || 0,
+  };
+}
+
+async function callAnthropicNativeWithTools(
+  apiKey: string,
+  model: string,
+  messages: any[],
+  tools: any[],
+  toolChoice: any
+): Promise<AIToolResult> {
+  const { system, msgs } = buildAnthropicMessages(messages);
+  const body: any = {
+    model,
+    max_tokens: 8192,
+    messages: msgs,
+    tools: tools.map((t: any) => ({
+      name: t.function.name,
+      description: t.function.description,
+      input_schema: t.function.parameters || { type: "object", properties: {} },
+    })),
+  };
+  if (system) body.system = system;
+  const fnName = toolChoice?.function?.name;
+  body.tool_choice = fnName ? { type: "tool", name: fnName } : { type: "any" };
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: ANTHROPIC_HEADERS(apiKey),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`Anthropic tools error ${res.status}`);
+  const data = await res.json();
+  const toolUse = (data.content || []).find((b: any) => b.type === "tool_use");
+  if (!toolUse) throw new Error("Anthropic: no tool_use in response");
+  return {
+    toolArgs: toolUse.input,
     tokensInput: data.usage?.input_tokens || 0,
     tokensOutput: data.usage?.output_tokens || 0,
   };
 }
 
 async function streamAnthropicNative(apiKey: string, model: string, messages: any[]): Promise<Response> {
-  const systemMsg = messages.find((m: any) => m.role === "system")?.content || "";
-  const userMsgs = messages
-    .filter((m: any) => m.role !== "system")
-    .map((m: any) => ({ role: m.role, content: m.content }));
+  const { system, msgs } = buildAnthropicMessages(messages);
+  const reqBody: any = { model, max_tokens: 8192, messages: msgs, stream: true };
+  if (system) reqBody.system = system;
 
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ model, max_tokens: 4096, system: systemMsg, messages: userMsgs, stream: true }),
+    headers: ANTHROPIC_HEADERS(apiKey),
+    body: JSON.stringify(reqBody),
   });
   if (!res.ok) throw new Error(`Anthropic stream error ${res.status}`);
 
@@ -387,7 +452,19 @@ export async function callAIText(
   messages: any[],
   apiKeys: ApiKeys
 ): Promise<AIResult & { provider: string }> {
-  // 1. Google first
+  // 1. Anthropic (primary)
+  const anthCfg = apiKeys.anthropic;
+  if (anthCfg?.key && anthCfg.enabled) {
+    try {
+      console.log("[ai-providers] Trying: anthropic");
+      const r = await callAnthropicNative(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages);
+      return { ...r, provider: "anthropic" };
+    } catch (e) {
+      console.error("[ai-providers] anthropic failed:", e);
+    }
+  }
+
+  // 2. Google (secondary)
   const googleCfg = apiKeys.google;
   if (googleCfg?.key && googleCfg.enabled) {
     try {
@@ -399,7 +476,7 @@ export async function callAIText(
     }
   }
 
-  // 2. Groq, OpenAI, OpenRouter (OpenAI-compat)
+  // 3. Groq, OpenAI, OpenRouter (OpenAI-compat)
   for (const pid of ["groq", "openai", "openrouter"] as const) {
     const cfg = apiKeys[pid];
     if (!cfg?.key || !cfg.enabled) continue;
@@ -418,18 +495,6 @@ export async function callAIText(
     }
   }
 
-  // 3. Anthropic
-  const anthCfg = apiKeys.anthropic;
-  if (anthCfg?.key && anthCfg.enabled) {
-    try {
-      console.log("[ai-providers] Trying: anthropic");
-      const r = await callAnthropicNative(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages);
-      return { ...r, provider: "anthropic" };
-    } catch (e) {
-      console.error("[ai-providers] anthropic failed:", e);
-    }
-  }
-
   throw new Error("NO_PROVIDER");
 }
 
@@ -442,7 +507,19 @@ export async function callAITools(
   toolChoice: any,
   apiKeys: ApiKeys
 ): Promise<AIToolResult & { provider: string }> {
-  // 1. Google first (native function calling)
+  // 1. Anthropic (primary, native tool use)
+  const anthCfg = apiKeys.anthropic;
+  if (anthCfg?.key && anthCfg.enabled) {
+    try {
+      console.log("[ai-providers] Trying: anthropic (tools)");
+      const r = await callAnthropicNativeWithTools(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages, tools, toolChoice);
+      return { ...r, provider: "anthropic" };
+    } catch (e) {
+      console.error("[ai-providers] anthropic (tools) failed:", e);
+    }
+  }
+
+  // 2. Google (secondary, native function calling)
   const googleCfg = apiKeys.google;
   if (googleCfg?.key && googleCfg.enabled) {
     try {
@@ -454,7 +531,7 @@ export async function callAITools(
     }
   }
 
-  // 2. OpenAI-compat providers (support tool calling)
+  // 3. OpenAI-compat providers (support tool calling)
   for (const pid of ["groq", "openai", "openrouter"] as const) {
     const cfg = apiKeys[pid];
     if (!cfg?.key || !cfg.enabled) continue;
@@ -491,7 +568,19 @@ export async function streamAI(
   messages: any[],
   apiKeys: ApiKeys
 ): Promise<{ response: Response; provider: string }> {
-  // 1. Google Native SSE stream
+  // 1. Anthropic (primary)
+  const anthCfg = apiKeys.anthropic;
+  if (anthCfg?.key && anthCfg.enabled) {
+    try {
+      console.log("[ai-providers] Trying: anthropic (stream)");
+      const res = await streamAnthropicNative(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages);
+      return { response: res, provider: "anthropic" };
+    } catch (e) {
+      console.error("[ai-providers] anthropic (stream) failed:", e);
+    }
+  }
+
+  // 2. Google Native SSE stream (secondary)
   const googleCfg = apiKeys.google;
   if (googleCfg?.key && googleCfg.enabled) {
     try {
@@ -503,7 +592,7 @@ export async function streamAI(
     }
   }
 
-  // 2. OpenAI-compat providers (Groq, OpenAI, OpenRouter)
+  // 3. OpenAI-compat providers (Groq, OpenAI, OpenRouter)
   for (const pid of ["groq", "openai", "openrouter"] as const) {
     const cfg = apiKeys[pid];
     if (!cfg?.key || !cfg.enabled) continue;
@@ -519,18 +608,6 @@ export async function streamAI(
       return { response: res, provider: pid };
     } catch (e) {
       console.error(`[ai-providers] ${pid} (stream) failed:`, e);
-    }
-  }
-
-  // 3. Anthropic
-  const anthCfg = apiKeys.anthropic;
-  if (anthCfg?.key && anthCfg.enabled) {
-    try {
-      console.log("[ai-providers] Trying: anthropic (stream)");
-      const res = await streamAnthropicNative(anthCfg.key, PROVIDER_CONFIGS.anthropic.model, messages);
-      return { response: res, provider: "anthropic" };
-    } catch (e) {
-      console.error("[ai-providers] anthropic (stream) failed:", e);
     }
   }
 
@@ -556,7 +633,7 @@ export function handleAIError(e: unknown, corsHeaders: Record<string, string>): 
   }
   if (msg === "NO_PROVIDER") {
     return new Response(
-      JSON.stringify({ error: "Nenhum provedor de IA disponível. Por favor, adicione e ative uma chave de API válida (Google AI, Groq, OpenAI, Anthropic ou OpenRouter) no painel de administração." }),
+      JSON.stringify({ error: "Nenhum provedor de IA disponível. Por favor, adicione e ative uma chave de API válida (Anthropic, Google AI, Groq, OpenAI ou OpenRouter) no painel de administração." }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

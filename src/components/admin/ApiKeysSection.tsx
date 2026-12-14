@@ -15,10 +15,10 @@ interface ProviderConfig {
 }
 
 const PROVIDERS: ProviderConfig[] = [
+  { id: "anthropic", name: "Anthropic", prefix: "sk-ant-", docsUrl: "https://console.anthropic.com/settings/keys", placeholder: "sk-ant-..." },
+  { id: "google", name: "Google AI", prefix: "AIza", docsUrl: "https://aistudio.google.com/apikey", placeholder: "AIza..." },
   { id: "groq", name: "Groq", prefix: "gsk_", docsUrl: "https://console.groq.com/keys", placeholder: "gsk_..." },
   { id: "openai", name: "OpenAI", prefix: "sk-", docsUrl: "https://platform.openai.com/api-keys", placeholder: "sk-..." },
-  { id: "google", name: "Google AI", prefix: "AIza", docsUrl: "https://aistudio.google.com/apikey", placeholder: "AIza..." },
-  { id: "anthropic", name: "Anthropic", prefix: "sk-ant-", docsUrl: "https://console.anthropic.com/settings/keys", placeholder: "sk-ant-..." },
   { id: "openrouter", name: "OpenRouter", prefix: "sk-or-", docsUrl: "https://openrouter.ai/keys", placeholder: "sk-or-..." },
 ];
 
@@ -230,7 +230,7 @@ export function ApiKeysSection() {
       <div className="rounded-lg border border-border bg-muted/30 p-4">
         <h3 className="text-sm font-semibold text-card-foreground mb-1">Como funciona o fallback</h3>
         <p className="text-sm text-muted-foreground">
-          O sistema tenta usar os provedores configurados na ordem: <strong>Groq → OpenAI → Google AI → Anthropic → OpenRouter</strong>.
+          O sistema tenta usar os provedores configurados na ordem: <strong>Anthropic (primária) → Google AI (secundária) → Groq → OpenAI → OpenRouter</strong>.
           Se nenhum funcionar ou nenhuma chave estiver configurada, o Lovable AI Gateway é usado automaticamente.
         </p>
       </div>
